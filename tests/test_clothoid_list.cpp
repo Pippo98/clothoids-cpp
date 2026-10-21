@@ -1,7 +1,9 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "clothoids/clothoid_list.hpp"
@@ -254,16 +256,73 @@ TEST_CASE("list transformations", "[list]") {
   }
 }
 
-TEST_CASE("static list capacity", "[list]") {
-  clothoids::StaticClothoidList<3> L;
+TEST_CASE("fixed capacity list", "[list]") {
+  clothoids::ClothoidListBuffer<3> buffer;
+  clothoids::FixedClothoidList L(buffer.segments, buffer.abscissae);
   std::vector<double> ws(clothoids::list_workspace_size(5));
   CHECK(L.capacity() == 3);
   CHECK(L.build_G1(px, py) == Status::capacity_exceeded);
   CHECK(L.build_G2(px, py, 0, 0, ws) == Status::capacity_exceeded);
   CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, ws) == Status::ok);
   CHECK(L.num_segments() == 3);
+  CHECK(L.segments().data() == buffer.segments.data());  // no copy
   CHECK_FALSE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)));
   std::vector<double> small(clothoids::list_workspace_size(4) - 1);
   CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, small) ==
         Status::capacity_exceeded);
+
+  // the capacity is limited by the shorter of the two arrays
+  std::array<ClothoidCurve, 10> segs;
+  std::array<double, 4> abscissae;
+  CHECK(clothoids::FixedClothoidList(segs, abscissae).capacity() == 3);
+  CHECK(clothoids::FixedClothoidList(segs, std::span<double>()).capacity() ==
+        0);
+}
+
+TEST_CASE("copies between lists", "[list]") {
+  ClothoidList L;
+  REQUIRE(L.build_G2(px, py, 0.3, -0.2) == Status::ok);
+
+  clothoids::ClothoidListBuffer<8> buffer;
+  clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae);
+  REQUIRE(F.assign(L) == Status::ok);
+  CHECK(F.num_segments() == L.num_segments());
+  CHECK(F.length() == L.length());
+  CHECK(F.eval(1.2) == L.eval(1.2));
+  clothoids::ClothoidListBuffer<2> tiny;
+  clothoids::FixedClothoidList T(tiny.segments, tiny.abscissae);
+  CHECK(T.assign(L) == Status::capacity_exceeded);
+
+  ClothoidList C(L);  // copy
+  CHECK(C.segments().data() != L.segments().data());
+  CHECK(C.eval(2.0) == L.eval(2.0));
+  L.make_closed();
+  ClothoidList D;
+  D = L;                         // copy assignment keeps the closure flag
+  CHECK(D.is_closed());
+  ClothoidList M(std::move(D));  // move
+  CHECK(M.is_closed());
+  CHECK(M.num_segments() == L.num_segments());
+  CHECK(D.empty());
+  ClothoidList N;
+  N = std::move(M);
+  CHECK(N.eval(3.0) == L.eval(3.0));
+  CHECK(M.empty());
+  REQUIRE(M.assign(F) == Status::ok);  // a moved-from list is reusable
+  CHECK(M.num_segments() == F.num_segments());
+}
+
+TEST_CASE("workspace sizes at compile and run time agree", "[list]") {
+  CHECK(clothoids::spline_workspace_size_v<0> ==
+        clothoids::spline_workspace_size(0));
+  CHECK(clothoids::spline_workspace_size_v<2> ==
+        clothoids::spline_workspace_size(2));
+  CHECK(clothoids::spline_workspace_size_v<7> ==
+        clothoids::spline_workspace_size(7));
+  CHECK(clothoids::spline_workspace_size_v<1000> ==
+        clothoids::spline_workspace_size(1000));
+  CHECK(clothoids::list_workspace_size_v<1> ==
+        clothoids::list_workspace_size(1));
+  CHECK(clothoids::list_workspace_size_v<33> ==
+        clothoids::list_workspace_size(33));
 }

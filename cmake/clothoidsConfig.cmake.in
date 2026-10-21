@@ -1,4 +1,17 @@
 @PACKAGE_INIT@
 
 include("${CMAKE_CURRENT_LIST_DIR}/clothoidsTargets.cmake")
+
+# clothoids::clothoids: the shared library when BUILD_SHARED_LIBS is set (or
+# only that one is installed), the static one otherwise.
+if(NOT TARGET clothoids::clothoids)
+  add_library(clothoids::clothoids INTERFACE IMPORTED)
+  if(TARGET clothoids::clothoids_shared AND
+     (BUILD_SHARED_LIBS OR NOT TARGET clothoids::clothoids_static))
+    target_link_libraries(clothoids::clothoids INTERFACE clothoids::clothoids_shared)
+  else()
+    target_link_libraries(clothoids::clothoids INTERFACE clothoids::clothoids_static)
+  endif()
+endif()
+
 check_required_components(clothoids)

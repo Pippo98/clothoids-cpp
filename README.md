@@ -9,9 +9,9 @@ A small, fast C++20 library for G2 clothoid curves:
   solvers;
 - G2 clothoid splines through points: assigned end angles (P1), periodic (P2)
   and optimal end angles for six functionals (P4..P9);
-- `ClothoidList`, a sequence of clothoids evaluated by arc length, with
-  dynamic (`std::vector`) or static (fixed capacity, no heap) storage;
-- Python and MATLAB/Octave interfaces built on the same code.
+- `ClothoidList`, a sequence of clothoids evaluated by arc length, and
+  `FixedClothoidList`, the same on caller-provided (e.g. static) memory;
+- Python, MATLAB/Octave, C and Maple interfaces built on the same code.
 
 It is a reimplementation of the G2 part of
 [ebertolazzi/Clothoids](https://github.com/ebertolazzi/Clothoids) (branch
@@ -24,34 +24,64 @@ thousand problems; the bugs found on the way are listed in
 
 Only CMake (>= 3.25) and a C++20 compiler are needed. The third-party code
 (Catch2 for the tests, pybind11 for the Python module) are git submodules in
-`external/`.
+`external/`, needed only by the tests and the Python module.
 
 ```sh
 git clone --recurse-submodules <url> clothoids   # or: git submodule update --init
 cmake -S clothoids -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-ctest --test-dir build
+# with the tests:
+cmake -S clothoids -B build -DCLOTHOIDS_BUILD_TESTS=ON && cmake --build build && ctest --test-dir build
 ```
 
-| Option                     | Default          | Meaning                                         |
-|----------------------------|------------------|-------------------------------------------------|
-| `CLOTHOIDS_BUILD_TESTS`    | ON at top level  | Catch2 unit tests                               |
-| `CLOTHOIDS_BUILD_EXAMPLES` | ON at top level  | programs in `examples/`                         |
-| `CLOTHOIDS_BUILD_PYTHON`   | OFF              | Python module (needs the Python headers)        |
-| `CLOTHOIDS_BUILD_MATLAB`   | OFF              | MEX file (needs MATLAB, found by `FindMatlab`)  |
-| `CLOTHOIDS_INSTALL`        | ON at top level  | install rules and CMake package                 |
-| `BUILD_SHARED_LIBS`        | OFF              | standard CMake switch                           |
+The sources are compiled once, as position independent code, and the same
+object files make both libraries:
+
+| Target | File |
+|--------|------|
+| `clothoids::clothoids_static` | `libclothoids.a` (`clothoids_static.lib` on Windows) |
+| `clothoids::clothoids_shared` | `libclothoids.so` / `.dylib` / `clothoids.dll` |
+| `clothoids::clothoids` | the shared one if `BUILD_SHARED_LIBS` is set (or it is the only one built), else the static one |
+
+| Option                       | Default          | Meaning                                         |
+|------------------------------|------------------|-------------------------------------------------|
+| `CLOTHOIDS_BUILD_STATIC`     | ON               | static library                                  |
+| `CLOTHOIDS_BUILD_SHARED`     | ON               | shared library                                  |
+| `CLOTHOIDS_BUILD_TESTS`      | OFF              | Catch2 unit tests, run against both libraries   |
+| `CLOTHOIDS_BUILD_EXAMPLES`   | ON at top level  | programs in `examples/`                         |
+| `CLOTHOIDS_BUILD_BENCHMARKS` | OFF              | `benchmarks/`, linked with both libraries       |
+| `CLOTHOIDS_BUILD_PYTHON`     | OFF              | Python module (needs the Python headers)        |
+| `CLOTHOIDS_BUILD_MATLAB`     | OFF              | MEX file (needs MATLAB, found by `FindMatlab`)  |
+| `CLOTHOIDS_BUILD_C_API`      | OFF              | C interface `libclothoids_c`, used by Maple     |
+| `CLOTHOIDS_ENABLE_IPO`       | OFF              | link time optimization, see [Performance](#performance) |
+| `CLOTHOIDS_INSTALL`          | ON at top level  | install rules and CMake package                 |
 
 When the submodules are not checked out, installed Catch2 and pybind11 are
 used through `find_package`.
 
 ### Using the library from CMake
 
+The project can be added with `add_subdirectory`, `FetchContent` or
+`find_package`. As a subproject it builds only the libraries: tests,
+examples, benchmarks and install rules are off, nothing global is changed and
+every target and option has the `clothoids` prefix.
+
 ```cmake
-add_subdirectory(clothoids)            # or FetchContent, or:
-find_package(clothoids REQUIRED)       # after cmake --install
-target_link_libraries(my_target PRIVATE clothoids::clothoids)
+include(FetchContent)
+FetchContent_Declare(clothoids
+  GIT_REPOSITORY <url>
+  GIT_TAG        <tag or commit>
+  GIT_SUBMODULES "")             # Catch2 and pybind11 are not needed
+FetchContent_MakeAvailable(clothoids)
+# or: add_subdirectory(clothoids), or find_package(clothoids REQUIRED) after
+# cmake --install
+
+target_link_libraries(my_target PRIVATE clothoids::clothoids)        # or
+target_link_libraries(my_target PRIVATE clothoids::clothoids_static) # explicit
 ```
+
+Set `CLOTHOIDS_BUILD_SHARED` (or `CLOTHOIDS_BUILD_STATIC`) to `OFF` before
+`FetchContent_MakeAvailable` to build one library only.
 
 ## Quick start
 
@@ -89,8 +119,16 @@ More in [`examples/`](examples).
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
-| `clothoids/clothoid_list.hpp` | `ClothoidList`, `StaticClothoidList<N>` |
+| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>` |
 | `clothoids/clothoids.hpp` | all of the above |
+
+The headers contain declarations and documentation only: every function is
+defined in `src/` (the templates `fresnel_moments<N>`,
+`generalized_fresnel_moments<N>` and `G2Solution<N>` are instantiated there
+for the supported `N`). The only expressions left in the headers are the
+constants of `config.hpp` and the compile time sizes
+`spline_workspace_size_v<N>` and `list_workspace_size_v<N>`, needed to size
+static arrays.
 
 Conventions:
 
@@ -105,9 +143,13 @@ Conventions:
   `(-sin θ, cos θ)`. The SAE convention is the same with the offset negated.
 - Abscissae outside `[0, length]` extend the first or last segment; for a
   closed list (`build_G2_cyclic`, `make_closed`) they are wrapped.
-- `ClothoidList::locate(s, hint)` finds the segment in O(1) when the list is
-  sampled in order (and in O(log n) otherwise); all the const functions are
-  thread safe.
+- `locate(s, hint)` finds the segment in O(1) when a list is sampled in order
+  (and in O(log n) otherwise); all the const functions are thread safe.
+- `ClothoidList` and `FixedClothoidList` share every algorithm through
+  `ClothoidListBase` (a function can take `const ClothoidListBase &`); they
+  differ only in where the segments live. `ClothoidList` is copyable and
+  movable; `FixedClothoidList` is neither (it does not own its memory), use
+  `assign` to copy a list into it.
 
 ### Spline targets
 
@@ -136,15 +178,19 @@ the static API is checked not to call `operator new`.
 #include <clothoids/clothoids.hpp>
 
 constexpr std::size_t max_points = 32;
-clothoids::StaticClothoidList<max_points + 3> path;   // inline storage
-std::array<double, clothoids::list_workspace_size(max_points)> workspace;
+// static memory: the segments and the scratch space of the solvers
+clothoids::ClothoidListBuffer<max_points + 3> buffer;
+std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
 
+clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae);
 clothoids::Status st = path.build_G2(x, y, theta0, theta1, workspace);
 ```
 
 The spline functions take their scratch memory as a span:
 `spline_workspace_size(n)` reals for `spline_angles_*`,
-`list_workspace_size(n)` for the list builders (about 28 doubles per point).
+`list_workspace_size(n)` for the list builders (about 28 doubles per point);
+the `_v<N>` forms are the same numbers as constant expressions. A
+`FixedClothoidList` returns `Status::capacity_exceeded` instead of growing.
 Precondition violations (e.g. an out of range segment index) are checked by
 `CLOTHOIDS_ASSERT`, which defaults to `assert` and can be redefined.
 
@@ -184,6 +230,31 @@ See `bindings/matlab/clothoids_example.m`. MATLAB and Octave were not available
 while writing the gateway: it is tested on an emulation of the C MEX API
 (`matlab_gateway_emulated` test), not on MATLAB itself.
 
+## C and Maple
+
+`bindings/c/include/clothoids_c.h` is a plain C interface (arrays of doubles,
+status codes, no handles) in the shared library `libclothoids_c`, built with
+`-DCLOTHOIDS_BUILD_C_API=ON`. The library is self-contained (the static
+library is linked in) and exports only its `clothoids_*` functions, so it can
+be loaded by any foreign function interface.
+
+`bindings/maple/Clothoids.mpl` is a Maple package on top of it, through
+`define_external`:
+
+```maple
+read "bindings/maple/Clothoids.mpl":
+Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):
+with(Clothoids):
+P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, theta0, kappa0, dkappa, L]
+S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
+ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
+```
+
+See `bindings/maple/example.mpl`. Maple was not available while writing the
+package: the C interface is tested by loading the library with `dlopen` and
+calling it through function pointers as `define_external` does
+(`c_api_dlopen` test), the Maple code itself is untested.
+
 ## Performance
 
 Time per operation in microseconds, same inputs, both libraries built in
@@ -192,20 +263,20 @@ Produced by `tools/reference_generator/compare_performance`.
 
 | Operation | original | this | speedup |
 |-----------|---------:|-----:|--------:|
-| `fresnel_cs` | 0.045 | 0.024 | 1.8x |
-| generalized Fresnel, 3 moments, `|a| < 0.01` | 2.52 | 0.28 | 9.0x |
-| generalized Fresnel, 3 moments, `|a| < 10` | 0.077 | 0.059 | 1.3x |
-| `ClothoidCurve::eval` | 0.108 | 0.051 | 2.1x |
-| `build_G1` | 0.42 | 0.35 | 1.2x |
-| `build_G1_D` | 0.71 | 0.36 | 2.0x |
-| G2 three-arc Hermite | 3.44 | 2.11 | 1.6x |
-| G2 spline P1, 27 points | 153 | 64 | 2.4x |
-| G2 spline P1, 200 points | 10262 | 1490 | 6.9x |
-| G2 cyclic spline, 27 points | 144 | 76 | 1.9x |
-| G2 cyclic spline, 200 points | 6678 | 969 | 6.9x |
-| optimal spline P6, 12 points | 424 | 262 | 1.6x |
-| optimal spline P7, 12 points | 578 | 298 | 1.9x |
-| `ClothoidList::eval`, 199 segments | 1.08 | 0.17 | 6.2x |
+| `fresnel_cs` | 0.039 | 0.023 | 1.7x |
+| generalized Fresnel, 3 moments, `|a| < 0.01` | 2.46 | 0.27 | 9.0x |
+| generalized Fresnel, 3 moments, `|a| < 10` | 0.076 | 0.059 | 1.3x |
+| `ClothoidCurve::eval` | 0.107 | 0.051 | 2.1x |
+| `build_G1` | 0.42 | 0.34 | 1.2x |
+| `build_G1_D` | 0.70 | 0.35 | 2.0x |
+| G2 three-arc Hermite | 3.39 | 2.11 | 1.6x |
+| G2 spline P1, 27 points | 153 | 65 | 2.4x |
+| G2 spline P1, 200 points | 10237 | 1448 | 7.1x |
+| G2 cyclic spline, 27 points | 145 | 74 | 2.0x |
+| G2 cyclic spline, 200 points | 6567 | 970 | 6.8x |
+| optimal spline P6, 12 points | 417 | 266 | 1.6x |
+| optimal spline P7, 12 points | 577 | 298 | 1.9x |
+| `ClothoidList::eval`, 199 segments | 1.08 | 0.18 | 6.2x |
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
 `/dev/null` during the measure), with the reduced BFGS of this library.
@@ -215,6 +286,54 @@ iteration of the spline solvers (here an O(n) tridiagonal LU), a mutex and a
 `std::map` lookup on every list evaluation (here a binary search), a fixed
 47-moment series with Lommel functions iterated to 1e-50 for small `|a|`
 (here adaptive), allocations in every curve copy (here a 48 byte value type).
+
+### Fixed or dynamic list, static or shared library
+
+`benchmarks/benchmark_lists.cpp` (`-DCLOTHOIDS_BUILD_BENCHMARKS=ON`), compiled
+once and linked with each library; nanoseconds per operation:
+
+| Operation | `ClothoidList` | `FixedClothoidList` |
+|-----------|---------------:|--------------------:|
+| `build_G2`, 8 points, new list and workspace allocated at each call | 20542 | 20526 |
+| `build_G2`, 27 points, same | 65556 | 65051 |
+| `build_G2`, 200 points, same | 1466535 | 1459461 |
+| `eval` at random abscissae, 199 segments | 270.8 | 270.4 |
+| `theta` at sorted abscissae, 199 segments | 9.7 | 9.7 |
+| `push_back` of 256 segments into an empty list, per segment | 6.8 | 3.4 |
+
+The storage makes no difference for building and evaluating: a spline solve
+costs tens of microseconds or more, its two or three allocations (the
+workspace and the segments, about 28 doubles per point) well under one, and
+the evaluation runs the same code on the same arrays. Only filling a new
+`ClothoidList` one segment at a time is slower, by the reallocations of the
+growing storage (`reserve` removes them). The reason to use
+`FixedClothoidList` is a bounded, heap-free memory use, not speed.
+
+The static and the shared library give the same times (within 1%) on all
+the rows above. The difference shows only on calls that do almost nothing:
+`ClothoidCurve::theta(s) + kappa(s)` takes 1.43 ns with the static library and
+2.00 ns with the shared one (the call goes through the dynamic linker
+indirection).
+
+### Function bodies out of the headers
+
+Since the headers contain no function bodies, a call to a trivial accessor is
+a real function call, unless link time optimization inlines it. Measured on
+the same program:
+
+| Operation | bodies in the headers | in `src/` | in `src/`, ThinLTO |
+|-----------|----------------------:|----------:|-------------------:|
+| `theta(s) + kappa(s)` of a `ClothoidCurve` | 0.86 | 1.43 | 0.86 |
+| `eval_D(s)` of a `ClothoidCurve` | 2.58 | 4.84 | 2.60 |
+| `theta(s)` of a list of 9 segments | 2.58 | 4.50 | 2.66 |
+| `eval(s)` of a `ClothoidCurve` | 52.0 | 52.0 | 49.4 |
+
+Everything that evaluates a Fresnel integral (positions, the solvers, all the
+rows of the first table) is unaffected. To get the inlining back configure
+with `-DCLOTHOIDS_ENABLE_IPO=ON` and build the program with link time
+optimization too (`CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`, same compiler): the
+static library then contains compiler intermediate code instead of machine
+code, which is why it is off by default.
 
 ## Validation
 
@@ -265,12 +384,15 @@ and projections, I/O of curves, the Asymptote library, target P3
 ## Layout
 
 ```
-include/clothoids/   public headers
+include/clothoids/   public headers (declarations only)
 src/                 implementation (linear_algebra.hpp is private)
 tests/               Catch2 tests and reference data
 examples/            example programs
+benchmarks/          fixed against dynamic lists, static against shared library
 bindings/python/     pybind11 module and its tests
 bindings/matlab/     MEX gateway, example, MEX API emulation for the tests
+bindings/c/          C interface (libclothoids_c) and its dlopen test
+bindings/maple/      Maple package on the C interface, example
 tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration

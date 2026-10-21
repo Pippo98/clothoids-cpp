@@ -1,0 +1,194 @@
+/* Calls the C interface through dlopen/dlsym, as a foreign function
+   interface (Maple's define_external) does. */
+
+#include <dlfcn.h>
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "clothoids_c.h"
+
+static int failures = 0;
+
+static void check(int ok, const char *what) {
+  if (!ok) {
+    printf("FAILED: %s\n", what);
+    ++failures;
+  }
+}
+
+static int near(double a, double b, double tol) {
+  return fabs(a - b) <= tol;
+}
+
+typedef const char *(*status_name_fn)(int);
+typedef int (*fresnel_fn)(double, double *);
+typedef int (*g1_fn)(double, double, double, double, double, double, double *);
+typedef int (*g2_fn)(const double *, const double *, double *);
+typedef int (
+    *angles_fn)(int, const double *, const double *, double, double, double *);
+typedef int (*angles_cyclic_fn)(int, const double *, const double *, double *);
+typedef int (
+    *angles_optimal_fn)(int, const double *, const double *, int, double *);
+typedef int (*list_g2_fn)(int,
+                          const double *,
+                          const double *,
+                          double,
+                          double,
+                          int,
+                          double *,
+                          int *);
+typedef int (*list_g2k_fn)(int,
+                           const double *,
+                           const double *,
+                           double,
+                           double,
+                           double,
+                           double,
+                           int,
+                           double *,
+                           int *);
+typedef int (*list_g1_fn)(int,
+                          const double *,
+                          const double *,
+                          const double *,
+                          int,
+                          double *,
+                          int *);
+typedef int (*list_g1_guess_fn)(int,
+                                const double *,
+                                const double *,
+                                int,
+                                double *,
+                                int *);
+typedef int (*list_eval_fn)(int,
+                            const double *,
+                            int,
+                            int,
+                            const double *,
+                            double,
+                            double *,
+                            double *,
+                            double *,
+                            double *);
+
+static void *sym(void *lib, const char *name) {
+  void *f = dlsym(lib, name);
+  if (f == NULL) {
+    printf("FAILED: symbol %s not exported\n", name);
+    ++failures;
+  }
+  return f;
+}
+
+int main(int argc, char **argv) {
+  if (argc != 2) {
+    printf("usage: %s <path of the clothoids_c library>\n", argv[0]);
+    return 1;
+  }
+  void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
+  if (lib == NULL) {
+    printf("FAILED: dlopen: %s\n", dlerror());
+    return 1;
+  }
+  status_name_fn status_name = (status_name_fn)sym(lib,
+                                                   "clothoids_status_name");
+  fresnel_fn fresnel         = (fresnel_fn)sym(lib, "clothoids_fresnel_cs");
+  g1_fn g1                   = (g1_fn)sym(lib, "clothoids_build_G1");
+  g2_fn g2_3arc              = (g2_fn)sym(lib, "clothoids_G2_3arc");
+  angles_fn angles           = (angles_fn)sym(lib, "clothoids_spline_angles");
+  angles_cyclic_fn cyclic    = (angles_cyclic_fn)sym(
+      lib,
+      "clothoids_spline_angles_cyclic");
+  angles_optimal_fn optimal = (angles_optimal_fn)sym(
+      lib,
+      "clothoids_spline_angles_optimal");
+  list_g1_fn list_g1        = (list_g1_fn)sym(lib, "clothoids_list_G1");
+  list_g1_guess_fn list_g1g = (list_g1_guess_fn)sym(lib,
+                                                    "clothoids_list_G1_guess");
+  list_g2_fn list_g2        = (list_g2_fn)sym(lib, "clothoids_list_G2");
+  list_g2k_fn list_g2k      = (list_g2k_fn)sym(lib, "clothoids_list_G2_kappa");
+  list_eval_fn list_eval    = (list_eval_fn)sym(lib, "clothoids_list_eval");
+  if (failures > 0) {
+    return 1;
+  }
+
+  /* status names and Fresnel integrals */
+  check(strcmp(status_name(CLOTHOIDS_NOT_CONVERGED), "not_converged") == 0,
+        "status name");
+  double cs[2];
+  check(fresnel(1.0, cs) == CLOTHOIDS_OK &&
+            near(cs[0], 0.7798934003768228, 1e-14) &&
+            near(cs[1], 0.4382591473903548, 1e-14),
+        "fresnel");
+
+  /* G1 */
+  double c[6];
+  check(g1(0, 0, 0.3, 2, 1, -0.4, c) == CLOTHOIDS_OK && c[5] > 2, "G1");
+  check(g1(1, 1, 0, 1, 1, 0, c) == CLOTHOIDS_INVALID_INPUT,
+        "G1 coincident points");
+
+  /* G2 three arcs, evaluated at its end */
+  const double p0[4] = { 0, 0, 0.5, 0.2 };
+  const double p1[4] = { 6, 2, -1.0, -0.3 };
+  double arcs[18];
+  check(g2_3arc(p0, p1, arcs) == CLOTHOIDS_OK, "G2 3arc");
+  const double s_end = arcs[5] + arcs[11] + arcs[17];
+  double ex, ey, eth, ek;
+  check(list_eval(3, arcs, 0, 1, &s_end, 0.0, &ex, &ey, &eth, &ek) ==
+                CLOTHOIDS_OK &&
+            near(ex, 6, 1e-9) && near(ey, 2, 1e-9) && near(ek, -0.3, 1e-9),
+        "G2 3arc end state");
+
+  /* splines */
+  const double x[5] = { 0, 1, 2, 3, 4 };
+  const double y[5] = { 0, 1, 0.5, 2, 1 };
+  double theta[5];
+  check(angles(5, x, y, 0.3, -0.2, theta) == CLOTHOIDS_OK && theta[0] == 0.3 &&
+            theta[4] == -0.2,
+        "spline angles");
+  check(optimal(5, x, y, CLOTHOIDS_MIN_JERK2, theta) == CLOTHOIDS_OK,
+        "optimal angles");
+  check(optimal(5, x, y, 17, theta) == CLOTHOIDS_INVALID_INPUT,
+        "invalid target");
+  const double cx[6] = { 0, 2, 4, 4, 2, 0 };
+  const double cy[6] = { 0, 3, 2, 0, -1, 0 };
+  double ctheta[6];
+  check(cyclic(6, cx, cy, ctheta) == CLOTHOIDS_OK, "cyclic angles");
+
+  /* lists */
+  double segs[6 * 8];
+  int nseg = -1;
+  check(
+      list_g2(5, x, y, 0.3, -0.2, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4,
+      "list G2");
+  check(list_g2(5, x, y, 0.3, -0.2, 3, segs, &nseg) ==
+                CLOTHOIDS_CAPACITY_EXCEEDED &&
+            nseg == 0,
+        "list G2 capacity");
+  check(
+      list_g2k(5, x, y, 0.3, 0.1, -0.2, -0.1, 8, segs, &nseg) == CLOTHOIDS_OK &&
+          nseg == 8,
+      "list G2 with curvatures");
+  check(list_g1g(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4,
+        "list G1, guessed angles");
+  check(list_g1(5, x, y, theta, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4,
+        "list G1");
+
+  /* the curvature is continuous along a G2 list */
+  check(list_g2(5, x, y, 0.3, -0.2, 8, segs, &nseg) == CLOTHOIDS_OK,
+        "list G2 again");
+  const double s1   = segs[5]; /* length of the first segment */
+  const double s[2] = { s1 - 1e-9, s1 + 1e-9 };
+  double px[2], py[2], pth[2], pk[2];
+  check(list_eval(nseg, segs, 0, 2, s, 0.0, px, py, pth, pk) == CLOTHOIDS_OK &&
+            near(pk[0], pk[1], 1e-6) && near(px[0], 1, 1e-6) &&
+            near(py[0], 1, 1e-6),
+        "G2 continuity at the first joint");
+
+  dlclose(lib);
+  if (failures == 0) {
+    printf("all C interface checks passed\n");
+  }
+  return failures == 0 ? 0 : 1;
+}

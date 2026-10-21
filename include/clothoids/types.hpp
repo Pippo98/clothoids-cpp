@@ -16,7 +16,7 @@ namespace clothoids {
     real_type x{ 0 };
     real_type y{ 0 };
 
-    friend constexpr bool operator==(const Vec2 &, const Vec2 &) = default;
+    friend bool operator==(const Vec2 &, const Vec2 &) = default;
   };
 
   // Position, heading and curvature of a curve at one abscissa; it is also the
@@ -27,8 +27,7 @@ namespace clothoids {
     real_type theta{ 0 };
     real_type kappa{ 0 };
 
-    friend constexpr bool operator==(const CurveState &,
-                                     const CurveState &) = default;
+    friend bool operator==(const CurveState &, const CurveState &) = default;
   };
 
   // Closed interval [min, max].
@@ -36,9 +35,8 @@ namespace clothoids {
     real_type min{ 0 };
     real_type max{ 0 };
 
-    [[nodiscard]] constexpr real_type width() const noexcept {
-      return max - min;
-    }
+    // max - min
+    [[nodiscard]] real_type width() const noexcept;
   };
 
   // Outcome of every operation that can fail.
@@ -48,25 +46,10 @@ namespace clothoids {
     not_converged,  // the iterative solver hit the iteration limit
     singular,       // singular linear system
     out_of_range,   // the solution exists but is not admissible
-    capacity_exceeded,  // a static container or workspace is too small
+    capacity_exceeded,  // a fixed capacity list or a workspace is too small
   };
 
-  [[nodiscard]] constexpr std::string_view to_string(Status s) noexcept {
-    switch (s) {
-      case Status::ok:
-        return "ok";
-      case Status::invalid_input:
-        return "invalid_input";
-      case Status::not_converged:
-        return "not_converged";
-      case Status::singular:
-        return "singular";
-      case Status::out_of_range:
-        return "out_of_range";
-      case Status::capacity_exceeded:
-        return "capacity_exceeded";
-    }
-    return "unknown";
-  }
+  // Name of the status, e.g. "not_converged".
+  [[nodiscard]] std::string_view to_string(Status s) noexcept;
 
 }  // namespace clothoids

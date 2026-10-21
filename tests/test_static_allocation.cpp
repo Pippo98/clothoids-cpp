@@ -48,8 +48,9 @@ namespace {
   constexpr std::size_t npts = 24;
 
   // Static storage, as on a microcontroller.
-  clothoids::StaticClothoidList<npts + 3> list;
-  std::array<double, clothoids::list_workspace_size(npts)> workspace;
+  clothoids::ClothoidListBuffer<npts + 3> buffer;
+  clothoids::FixedClothoidList list(buffer.segments, buffer.abscissae);
+  std::array<double, clothoids::list_workspace_size_v<npts>> workspace;
   std::array<double, npts> x;
   std::array<double, npts> y;
 

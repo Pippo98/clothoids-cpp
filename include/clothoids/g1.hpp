@@ -22,9 +22,7 @@ namespace clothoids {
     int iterations{ 0 };
     ClothoidCurve curve{};
 
-    [[nodiscard]] constexpr bool ok() const noexcept {
-      return status == Status::ok;
-    }
+    [[nodiscard]] bool ok() const noexcept;
   };
 
   // Partial derivatives of one quantity with respect to the two angles.
@@ -47,9 +45,7 @@ namespace clothoids {
     ClothoidCurve curve{};
     G1Derivatives derivatives{};
 
-    [[nodiscard]] constexpr bool ok() const noexcept {
-      return status == Status::ok;
-    }
+    [[nodiscard]] bool ok() const noexcept;
   };
 
   // Clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.

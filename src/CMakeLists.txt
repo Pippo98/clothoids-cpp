@@ -1,30 +1,75 @@
 set(CLOTHOIDS_SOURCES
+  ${CMAKE_CURRENT_SOURCE_DIR}/angles.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_curve.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_list.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/types.cpp)
 # also used by the test that builds the library without exceptions
 set(CLOTHOIDS_SOURCES ${CLOTHOIDS_SOURCES} PARENT_SCOPE)
 
-add_library(clothoids ${CLOTHOIDS_SOURCES})
-add_library(clothoids::clothoids ALIAS clothoids)
+# The sources are compiled once, as position independent code, and the same
+# object files make the static and the shared library.
+add_library(clothoids_objects OBJECT ${CLOTHOIDS_SOURCES})
+target_include_directories(clothoids_objects PUBLIC ${clothoids_SOURCE_DIR}/include)
+target_compile_features(clothoids_objects PUBLIC cxx_std_20)
+target_link_libraries(clothoids_objects PRIVATE clothoids_warnings)
+set_target_properties(clothoids_objects PROPERTIES
+  CXX_EXTENSIONS OFF
+  POSITION_INDEPENDENT_CODE ON)
 
-target_include_directories(clothoids PUBLIC
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
-  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-target_compile_features(clothoids PUBLIC cxx_std_20)
-set_target_properties(clothoids PROPERTIES CXX_EXTENSIONS OFF)
-target_link_libraries(clothoids PRIVATE $<BUILD_INTERFACE:clothoids_warnings>)
-
-# The Python and MATLAB modules are shared objects that link the library.
-if(CLOTHOIDS_BUILD_PYTHON OR CLOTHOIDS_BUILD_MATLAB)
-  set_target_properties(clothoids PROPERTIES POSITION_INDEPENDENT_CODE ON)
+# With link time optimization the small accessors of ClothoidCurve and of the
+# lists can be inlined into the code that calls them, but the static library
+# then contains compiler specific intermediate code: its users must link with
+# the same compiler and link time optimization enabled.
+if(CLOTHOIDS_ENABLE_IPO)
+  include(CheckIPOSupported)
+  check_ipo_supported(RESULT _ipo_supported OUTPUT _ipo_error)
+  if(NOT _ipo_supported)
+    message(FATAL_ERROR "CLOTHOIDS_ENABLE_IPO: ${_ipo_error}")
+  endif()
+  set_target_properties(clothoids_objects PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
 endif()
 
-set_target_properties(clothoids PROPERTIES
-  VERSION ${PROJECT_VERSION}
-  SOVERSION ${PROJECT_VERSION_MAJOR}
-  EXPORT_NAME clothoids)
+function(clothoids_library target type)
+  add_library(${target} ${type} $<TARGET_OBJECTS:clothoids_objects>)
+  add_library(clothoids::${target} ALIAS ${target})
+  target_include_directories(${target} PUBLIC
+    $<BUILD_INTERFACE:${clothoids_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
+  target_compile_features(${target} PUBLIC cxx_std_20)
+  set_target_properties(${target} PROPERTIES EXPORT_NAME ${target})
+endfunction()
+
+if(CLOTHOIDS_BUILD_STATIC)
+  clothoids_library(clothoids_static STATIC)
+  # libclothoids.a; on Windows clothoids_static.lib, not to clash with the
+  # import library of the DLL
+  if(NOT WIN32)
+    set_target_properties(clothoids_static PROPERTIES OUTPUT_NAME clothoids)
+  endif()
+endif()
+
+if(CLOTHOIDS_BUILD_SHARED)
+  clothoids_library(clothoids_shared SHARED)
+  set_target_properties(clothoids_shared PROPERTIES
+    OUTPUT_NAME clothoids
+    VERSION ${PROJECT_VERSION}
+    SOVERSION ${PROJECT_VERSION_MAJOR}
+    WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()
+
+if(NOT CLOTHOIDS_BUILD_STATIC AND NOT CLOTHOIDS_BUILD_SHARED)
+  message(FATAL_ERROR "Enable CLOTHOIDS_BUILD_STATIC or CLOTHOIDS_BUILD_SHARED")
+endif()
+
+# clothoids::clothoids is the shared library when BUILD_SHARED_LIBS is set (or
+# only that one is built), the static one otherwise.
+if(TARGET clothoids_shared AND (BUILD_SHARED_LIBS OR NOT TARGET clothoids_static))
+  add_library(clothoids::clothoids ALIAS clothoids_shared)
+else()
+  add_library(clothoids::clothoids ALIAS clothoids_static)
+endif()

@@ -1,11 +1,18 @@
 include(CMakePackageConfigHelpers)
 
-install(TARGETS clothoids
+set(_clothoids_targets)
+foreach(_t clothoids_static clothoids_shared)
+  if(TARGET ${_t})
+    list(APPEND _clothoids_targets ${_t})
+  endif()
+endforeach()
+
+install(TARGETS ${_clothoids_targets}
   EXPORT clothoidsTargets
   ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
   LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
   RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(DIRECTORY ${PROJECT_SOURCE_DIR}/include/clothoids
+install(DIRECTORY ${clothoids_SOURCE_DIR}/include/clothoids
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 install(EXPORT clothoidsTargets

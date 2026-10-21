@@ -1,4 +1,7 @@
-add_executable(clothoids_tests
+include(Catch)
+
+# The test sources are compiled once and linked with each library variant.
+add_library(clothoids_test_objects OBJECT
   test_clothoid_curve.cpp
   test_clothoid_list.cpp
   test_fresnel.cpp
@@ -6,23 +9,30 @@ add_executable(clothoids_tests
   test_g2_hermite.cpp
   test_spline_g2.cpp
   test_static_allocation.cpp)
-target_include_directories(clothoids_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(clothoids_tests PRIVATE
-  clothoids::clothoids
-  Catch2::Catch2WithMain
-  clothoids_warnings)
-set_target_properties(clothoids_tests PROPERTIES CXX_EXTENSIONS OFF)
+target_include_directories(clothoids_test_objects PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}
+  ${clothoids_SOURCE_DIR}/include)
+target_compile_features(clothoids_test_objects PRIVATE cxx_std_20)
+target_link_libraries(clothoids_test_objects PRIVATE Catch2::Catch2 clothoids_warnings)
+set_target_properties(clothoids_test_objects PROPERTIES CXX_EXTENSIONS OFF)
 
-include(Catch)
-catch_discover_tests(clothoids_tests)
+foreach(variant static shared)
+  if(TARGET clothoids_${variant})
+    add_executable(clothoids_tests_${variant} $<TARGET_OBJECTS:clothoids_test_objects>)
+    target_link_libraries(clothoids_tests_${variant} PRIVATE
+      clothoids::clothoids_${variant}
+      Catch2::Catch2WithMain)
+    catch_discover_tests(clothoids_tests_${variant} TEST_SUFFIX " (${variant})")
+  endif()
+endforeach()
 
 # The library must build and run without exceptions and RTTI, as on
 # embedded targets.
 if(NOT MSVC)
   add_executable(clothoids_no_exceptions
-    ${PROJECT_SOURCE_DIR}/examples/static_storage.cpp
+    ${clothoids_SOURCE_DIR}/examples/static_storage.cpp
     ${CLOTHOIDS_SOURCES})
-  target_include_directories(clothoids_no_exceptions PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_include_directories(clothoids_no_exceptions PRIVATE ${clothoids_SOURCE_DIR}/include)
   target_compile_features(clothoids_no_exceptions PRIVATE cxx_std_20)
   target_compile_options(clothoids_no_exceptions PRIVATE -fno-exceptions -fno-rtti)
   target_link_libraries(clothoids_no_exceptions PRIVATE clothoids_warnings)
@@ -31,9 +41,9 @@ endif()
 
 # The MATLAB gateway on an emulation of the C MEX API (no MATLAB needed).
 add_executable(clothoids_mex_emulation
-  ${PROJECT_SOURCE_DIR}/bindings/matlab/clothoids_mex.cpp
-  ${PROJECT_SOURCE_DIR}/bindings/matlab/emulation/mex_emulation_test.cpp)
+  ${clothoids_SOURCE_DIR}/bindings/matlab/clothoids_mex.cpp
+  ${clothoids_SOURCE_DIR}/bindings/matlab/emulation/mex_emulation_test.cpp)
 target_include_directories(clothoids_mex_emulation PRIVATE
-  ${PROJECT_SOURCE_DIR}/bindings/matlab/emulation)
+  ${clothoids_SOURCE_DIR}/bindings/matlab/emulation)
 target_link_libraries(clothoids_mex_emulation PRIVATE clothoids::clothoids)
 add_test(NAME matlab_gateway_emulated COMMAND clothoids_mex_emulation)

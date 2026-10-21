@@ -706,6 +706,23 @@ namespace clothoids {
 
   }  // namespace
 
+  template <std::size_t N>
+  bool G2Solution<N>::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  template <std::size_t N>
+  real_type G2Solution<N>::length() const noexcept {
+    real_type L = 0;
+    for (const ClothoidCurve &c : segments) {
+      L += c.length();
+    }
+    return L;
+  }
+
+  template struct G2Solution<2>;
+  template struct G2Solution<3>;
+
   G2Solution<2> solve_G2_2arc(const CurveState &p0,
                               const CurveState &p1,
                               const G2Options &options) noexcept {

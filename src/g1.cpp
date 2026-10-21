@@ -86,6 +86,14 @@ namespace clothoids {
 
   }  // namespace
 
+  bool G1Result::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  bool G1ResultD::ok() const noexcept {
+    return status == Status::ok;
+  }
+
   G1Result build_G1(real_type x0,
                     real_type y0,
                     real_type theta0,
