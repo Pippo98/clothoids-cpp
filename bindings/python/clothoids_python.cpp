@@ -1,0 +1,820 @@
+// Python module: a thin layer over the C++ library (no code of its own).
+//
+// Points and vectors are returned as (x, y) tuples, sequences of abscissae
+// give (xs, ys) lists. Failures are reported through the returned Status,
+// as in C++.
+
+#include <pybind11/operators.h>
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
+#include <array>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "clothoids/clothoids.hpp"
+
+namespace py = pybind11;
+using namespace clothoids;
+
+namespace {
+
+  using Points = std::vector<double>;
+
+  std::tuple<double, double> tuple(Vec2 v) {
+    return { v.x, v.y };
+  }
+
+  // Evaluate f on every abscissa.
+  template <class F>
+  std::pair<Points, Points> sample(const Points &s, F &&f) {
+    std::pair<Points, Points> r;
+    r.first.reserve(s.size());
+    r.second.reserve(s.size());
+    for (double si : s) {
+      const Vec2 p = f(si);
+      r.first.push_back(p.x);
+      r.second.push_back(p.y);
+    }
+    return r;
+  }
+
+  std::string repr(const ClothoidCurve &c) {
+    std::ostringstream os;
+    os.precision(10);
+    os << "ClothoidCurve(x0=" << c.x_begin() << ", y0=" << c.y_begin()
+       << ", theta0=" << c.theta_begin() << ", kappa0=" << c.kappa_begin()
+       << ", dkappa=" << c.dkappa() << ", length=" << c.length() << ")";
+    return os.str();
+  }
+
+  template <std::size_t N>
+  std::pair<Points, Points> moments(double a, double b, double c) {
+    const FresnelMoments<N> m = generalized_fresnel_moments<N>(a, b, c);
+    return { Points(m.C.begin(), m.C.end()), Points(m.S.begin(), m.S.end()) };
+  }
+
+  // Result of the spline angle solvers.
+  struct SplineAngles {
+    Status status{ Status::not_converged };
+    int iterations{ 0 };
+    Points theta;
+  };
+
+  void check_sizes(const Points &x, const Points &y) {
+    if (x.size() != y.size()) {
+      throw std::invalid_argument("x and y must have the same size");
+    }
+  }
+
+  template <std::size_t N>
+  void bind_g2_solution(py::module_ &m, const char *name) {
+    using S = G2Solution<N>;
+    py::class_<S>(m, name)
+        .def_readonly("status", &S::status)
+        .def_readonly("iterations", &S::iterations)
+        .def_property_readonly("segments",
+                               [](const S &s) {
+                                 return std::vector<ClothoidCurve>(
+                                     s.segments.begin(),
+                                     s.segments.end());
+                               })
+        .def_property_readonly("ok", &S::ok)
+        .def_property_readonly("length", &S::length);
+  }
+
+}  // namespace
+
+PYBIND11_MODULE(clothoids, m) {
+  m.doc() =
+      "G2 clothoid curves, G2 Hermite interpolation and G2 clothoid splines";
+
+  py::enum_<Status>(m, "Status")
+      .value("ok", Status::ok)
+      .value("invalid_input", Status::invalid_input)
+      .value("not_converged", Status::not_converged)
+      .value("singular", Status::singular)
+      .value("out_of_range", Status::out_of_range)
+      .value("capacity_exceeded", Status::capacity_exceeded);
+
+  py::enum_<SplineTarget>(m, "SplineTarget")
+      .value("min_end_dkappa", SplineTarget::min_end_dkappa)
+      .value("min_end_lengths", SplineTarget::min_end_lengths)
+      .value("min_length", SplineTarget::min_length)
+      .value("min_kappa2", SplineTarget::min_kappa2)
+      .value("min_dkappa2", SplineTarget::min_dkappa2)
+      .value("min_jerk2", SplineTarget::min_jerk2);
+
+  py::class_<CurveState>(m, "CurveState")
+      .def(py::init<>())
+      .def(py::init([](double x, double y, double theta, double kappa) {
+             return CurveState{ x, y, theta, kappa };
+           }),
+           py::arg("x"),
+           py::arg("y"),
+           py::arg("theta"),
+           py::arg("kappa"))
+      .def_readwrite("x", &CurveState::x)
+      .def_readwrite("y", &CurveState::y)
+      .def_readwrite("theta", &CurveState::theta)
+      .def_readwrite("kappa", &CurveState::kappa)
+      .def(py::self == py::self)
+      .def("__repr__", [](const CurveState &p) {
+        std::ostringstream os;
+        os << "CurveState(x=" << p.x << ", y=" << p.y << ", theta=" << p.theta
+           << ", kappa=" << p.kappa << ")";
+        return os.str();
+      });
+
+  // -- Fresnel --------------------------------------------------------------
+  m.def(
+      "fresnel_cs",
+      [](double x) {
+        const FresnelCS f = fresnel_cs(x);
+        return std::make_tuple(f.C, f.S);
+      },
+      py::arg("x"),
+      "(C(x), S(x)), C(x) = int_0^x cos(pi/2 t^2) dt");
+  m.def(
+      "generalized_fresnel_cs",
+      [](double a, double b, double c) {
+        const FresnelCS f = generalized_fresnel_cs(a, b, c);
+        return std::make_tuple(f.C, f.S);
+      },
+      py::arg("a"),
+      py::arg("b"),
+      py::arg("c"),
+      "int_0^1 cos|sin(a/2 t^2 + b t + c) dt");
+  m.def(
+      "generalized_fresnel_moments",
+      [](int n, double a, double b, double c) {
+        switch (n) {
+          case 1:
+            return moments<1>(a, b, c);
+          case 2:
+            return moments<2>(a, b, c);
+          case 3:
+            return moments<3>(a, b, c);
+          case 4:
+            return moments<4>(a, b, c);
+          case 5:
+            return moments<5>(a, b, c);
+          default:
+            throw std::invalid_argument("n must be in 1..5");
+        }
+      },
+      py::arg("n"),
+      py::arg("a"),
+      py::arg("b"),
+      py::arg("c"),
+      "([X_0..X_{n-1}], [Y_0..Y_{n-1}]), X_k = int_0^1 t^k cos(a/2 t^2 + b t "
+      "+ c) dt");
+
+  // -- ClothoidCurve --------------------------------------------------------
+  py::class_<ClothoidCurve>(m, "ClothoidCurve")
+      .def(py::init<>())
+      .def(py::init<double, double, double, double, double, double>(),
+           py::arg("x0"),
+           py::arg("y0"),
+           py::arg("theta0"),
+           py::arg("kappa0"),
+           py::arg("dkappa"),
+           py::arg("length"))
+      .def_property_readonly("x_begin", &ClothoidCurve::x_begin)
+      .def_property_readonly("y_begin", &ClothoidCurve::y_begin)
+      .def_property_readonly("theta_begin", &ClothoidCurve::theta_begin)
+      .def_property_readonly("kappa_begin", &ClothoidCurve::kappa_begin)
+      .def_property_readonly("dkappa", &ClothoidCurve::dkappa)
+      .def_property_readonly("length", &ClothoidCurve::length)
+      .def_property_readonly("x_end", &ClothoidCurve::x_end)
+      .def_property_readonly("y_end", &ClothoidCurve::y_end)
+      .def_property_readonly("theta_end", &ClothoidCurve::theta_end)
+      .def_property_readonly("kappa_end", &ClothoidCurve::kappa_end)
+      .def("state_begin", &ClothoidCurve::state_begin)
+      .def("state_end", &ClothoidCurve::state_end)
+      .def("theta", &ClothoidCurve::theta, py::arg("s"))
+      .def("kappa", &ClothoidCurve::kappa, py::arg("s"))
+      .def("state", &ClothoidCurve::state, py::arg("s"))
+      .def(
+          "eval",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.eval(s));
+          },
+          py::arg("s"))
+      .def(
+          "eval",
+          [](const ClothoidCurve &c, const Points &s) {
+            return sample(s, [&](double t) {
+              return c.eval(t);
+            });
+          },
+          py::arg("s"))
+      .def(
+          "eval_D",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.eval_D(s));
+          },
+          py::arg("s"))
+      .def(
+          "eval_DD",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.eval_DD(s));
+          },
+          py::arg("s"))
+      .def(
+          "eval_DDD",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.eval_DDD(s));
+          },
+          py::arg("s"))
+      .def(
+          "eval_ISO",
+          [](const ClothoidCurve &c, double s, double offset) {
+            return tuple(c.eval_ISO(s, offset));
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "eval_ISO",
+          [](const ClothoidCurve &c, const Points &s, double offset) {
+            return sample(s, [&](double t) {
+              return c.eval_ISO(t, offset);
+            });
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "tangent",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.tangent(s));
+          },
+          py::arg("s"))
+      .def(
+          "normal",
+          [](const ClothoidCurve &c, double s) {
+            return tuple(c.normal(s));
+          },
+          py::arg("s"))
+      .def("integral_curvature2", &ClothoidCurve::integral_curvature2)
+      .def("integral_jerk2", &ClothoidCurve::integral_jerk2)
+      .def("integral_snap2", &ClothoidCurve::integral_snap2)
+      .def("theta_range",
+           [](const ClothoidCurve &c) {
+             const Interval r = c.theta_range();
+             return std::make_tuple(r.min, r.max);
+           })
+      .def("kappa_range",
+           [](const ClothoidCurve &c) {
+             const Interval r = c.kappa_range();
+             return std::make_tuple(r.min, r.max);
+           })
+      .def("theta_total_variation", &ClothoidCurve::theta_total_variation)
+      .def("kappa_total_variation", &ClothoidCurve::kappa_total_variation)
+      .def("translate", &ClothoidCurve::translate, py::arg("dx"), py::arg("dy"))
+      .def("rotate",
+           &ClothoidCurve::rotate,
+           py::arg("angle"),
+           py::arg("cx"),
+           py::arg("cy"))
+      .def("scale", &ClothoidCurve::scale, py::arg("factor"))
+      .def("reverse", &ClothoidCurve::reverse)
+      .def("trim", &ClothoidCurve::trim, py::arg("s_begin"), py::arg("s_end"))
+      .def("change_curvilinear_origin",
+           &ClothoidCurve::change_curvilinear_origin,
+           py::arg("s0"),
+           py::arg("length"))
+      .def(py::self == py::self)
+      .def("__copy__",
+           [](const ClothoidCurve &c) {
+             return c;
+           })
+      .def("__deepcopy__",
+           [](const ClothoidCurve &c, py::dict) {
+             return c;
+           })
+      .def("__repr__", &repr);
+
+  // -- G1 -------------------------------------------------------------------
+  py::class_<G1Result>(m, "G1Result")
+      .def_readonly("status", &G1Result::status)
+      .def_readonly("iterations", &G1Result::iterations)
+      .def_readonly("curve", &G1Result::curve)
+      .def_property_readonly("ok", &G1Result::ok);
+  py::class_<AngleSensitivity>(m, "AngleSensitivity")
+      .def_readonly("d_theta0", &AngleSensitivity::d_theta0)
+      .def_readonly("d_theta1", &AngleSensitivity::d_theta1);
+  py::class_<G1Derivatives>(m, "G1Derivatives")
+      .def_readonly("length", &G1Derivatives::length)
+      .def_readonly("kappa0", &G1Derivatives::kappa0)
+      .def_readonly("dkappa", &G1Derivatives::dkappa)
+      .def_readonly("kappa1", &G1Derivatives::kappa1);
+  py::class_<G1ResultD>(m, "G1ResultD")
+      .def_readonly("status", &G1ResultD::status)
+      .def_readonly("iterations", &G1ResultD::iterations)
+      .def_readonly("curve", &G1ResultD::curve)
+      .def_readonly("derivatives", &G1ResultD::derivatives)
+      .def_property_readonly("ok", &G1ResultD::ok);
+
+  m.def(
+      "build_G1",
+      [](double x0,
+         double y0,
+         double theta0,
+         double x1,
+         double y1,
+         double theta1,
+         double tolerance,
+         int max_iterations) {
+        return build_G1(x0,
+                        y0,
+                        theta0,
+                        x1,
+                        y1,
+                        theta1,
+                        G1Options{ tolerance, max_iterations });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("tolerance")      = G1Options{}.tolerance,
+      py::arg("max_iterations") = G1Options{}.max_iterations);
+  m.def(
+      "build_G1_D",
+      [](double x0,
+         double y0,
+         double theta0,
+         double x1,
+         double y1,
+         double theta1,
+         double tolerance,
+         int max_iterations) {
+        return build_G1_D(x0,
+                          y0,
+                          theta0,
+                          x1,
+                          y1,
+                          theta1,
+                          G1Options{ tolerance, max_iterations });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("tolerance")      = G1Options{}.tolerance,
+      py::arg("max_iterations") = G1Options{}.max_iterations);
+
+  // -- G2 Hermite -----------------------------------------------------------
+  bind_g2_solution<2>(m, "G2Solution2");
+  bind_g2_solution<3>(m, "G2Solution3");
+  m.def(
+      "solve_G2_2arc",
+      [](const CurveState &p0,
+         const CurveState &p1,
+         double tolerance,
+         int max_iterations) {
+        return solve_G2_2arc(p0, p1, G2Options{ tolerance, max_iterations });
+      },
+      py::arg("p0"),
+      py::arg("p1"),
+      py::arg("tolerance")      = G2Options{}.tolerance,
+      py::arg("max_iterations") = G2Options{}.max_iterations);
+  m.def(
+      "solve_G2_CLC",
+      [](const CurveState &p0,
+         const CurveState &p1,
+         double tolerance,
+         int max_iterations) {
+        return solve_G2_CLC(p0, p1, G2Options{ tolerance, max_iterations });
+      },
+      py::arg("p0"),
+      py::arg("p1"),
+      py::arg("tolerance")      = G2Options{}.tolerance,
+      py::arg("max_iterations") = G2Options{}.max_iterations);
+  m.def(
+      "solve_G2_3arc",
+      [](const CurveState &p0,
+         const CurveState &p1,
+         double tolerance,
+         int max_iterations,
+         double max_angle_variation,
+         double max_angle_divergence) {
+        return solve_G2_3arc(p0,
+                             p1,
+                             G2ThreeArcOptions{ tolerance,
+                                                max_iterations,
+                                                max_angle_variation,
+                                                max_angle_divergence });
+      },
+      py::arg("p0"),
+      py::arg("p1"),
+      py::arg("tolerance")           = G2ThreeArcOptions{}.tolerance,
+      py::arg("max_iterations")      = G2ThreeArcOptions{}.max_iterations,
+      py::arg("max_angle_variation") = G2ThreeArcOptions{}.max_angle_variation,
+      py::arg(
+          "max_angle_divergence") = G2ThreeArcOptions{}.max_angle_divergence);
+  m.def(
+      "solve_G2_3arc_fixed_length",
+      [](double length0,
+         const CurveState &p0,
+         double length1,
+         const CurveState &p1,
+         double tolerance,
+         int max_iterations) {
+        G2ThreeArcOptions opt;
+        opt.tolerance      = tolerance;
+        opt.max_iterations = max_iterations;
+        return solve_G2_3arc_fixed_length(length0, p0, length1, p1, opt);
+      },
+      py::arg("length0"),
+      py::arg("p0"),
+      py::arg("length1"),
+      py::arg("p1"),
+      py::arg("tolerance")      = G2ThreeArcOptions{}.tolerance,
+      py::arg("max_iterations") = G2ThreeArcOptions{}.max_iterations);
+
+  // -- splines --------------------------------------------------------------
+  py::class_<SplineOptions>(m, "SplineOptions")
+      .def(py::init<>())
+      .def_readwrite("tolerance", &SplineOptions::tolerance)
+      .def_readwrite("max_iterations", &SplineOptions::max_iterations)
+      .def_readwrite("min_damping", &SplineOptions::min_damping)
+      .def_readwrite("gradient_tolerance", &SplineOptions::gradient_tolerance)
+      .def_readwrite("max_optimizer_iterations",
+                     &SplineOptions::max_optimizer_iterations);
+  py::class_<SplineAngles>(m, "SplineAngles")
+      .def_readonly("status", &SplineAngles::status)
+      .def_readonly("iterations", &SplineAngles::iterations)
+      .def_readonly("theta", &SplineAngles::theta)
+      .def_property_readonly("ok", [](const SplineAngles &a) {
+        return a.status == Status::ok;
+      });
+
+  // Run one of the spline solvers with a workspace allocated here.
+  auto spline = [](const Points &x, const Points &y, auto &&solve) {
+    check_sizes(x, y);
+    SplineAngles r;
+    r.theta.resize(x.size());
+    std::vector<double> ws(spline_workspace_size(x.size()));
+    const SplineResult res = solve(std::span<double>(r.theta), ws);
+    r.status               = res.status;
+    r.iterations           = res.iterations;
+    return r;
+  };
+
+  m.def(
+      "guess_spline_angles",
+      [](const Points &x, const Points &y) {
+        check_sizes(x, y);
+        if (x.size() < 2) {
+          throw std::invalid_argument("at least two points are needed");
+        }
+        Points theta(x.size());
+        guess_spline_angles(x, y, theta);
+        return theta;
+      },
+      py::arg("x"),
+      py::arg("y"));
+  m.def(
+      "spline_angles_G2",
+      [spline](const Points &x,
+               const Points &y,
+               double theta_init,
+               double theta_end,
+               const SplineOptions &opt) {
+        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2(x, y, theta_init, theta_end, th, ws, opt);
+        });
+      },
+      py::arg("x"),
+      py::arg("y"),
+      py::arg("theta_init"),
+      py::arg("theta_end"),
+      py::arg("options") = SplineOptions{});
+  m.def(
+      "spline_angles_G2_cyclic",
+      [spline](const Points &x, const Points &y, const SplineOptions &opt) {
+        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2_cyclic(x, y, th, ws, opt);
+        });
+      },
+      py::arg("x"),
+      py::arg("y"),
+      py::arg("options") = SplineOptions{});
+  m.def(
+      "spline_angles_G2_optimal",
+      [spline](const Points &x,
+               const Points &y,
+               SplineTarget target,
+               const SplineOptions &opt) {
+        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2_optimal(x, y, target, th, ws, opt);
+        });
+      },
+      py::arg("x"),
+      py::arg("y"),
+      py::arg("target"),
+      py::arg("options") = SplineOptions{});
+
+  // -- ClothoidList -----------------------------------------------------------
+  py::class_<ClothoidList>(m, "ClothoidList")
+      .def(py::init<>())
+      .def("clear", &ClothoidList::clear)
+      .def(
+          "push_back",
+          [](ClothoidList &L, const ClothoidCurve &c) {
+            return L.push_back(c);
+          },
+          py::arg("curve"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, double kappa0, double dkappa, double length) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.push_back(kappa0, dkappa, length);
+          },
+          py::arg("kappa0"),
+          py::arg("dkappa"),
+          py::arg("length"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, const G2Solution<2> &s) {
+            return L.push_back(s);
+          },
+          py::arg("solution"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, const G2Solution<3> &s) {
+            return L.push_back(s);
+          },
+          py::arg("solution"))
+      .def(
+          "push_back_G1",
+          [](ClothoidList &L, double x1, double y1, double theta1) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.push_back_G1(x1, y1, theta1);
+          },
+          py::arg("x1"),
+          py::arg("y1"),
+          py::arg("theta1"))
+      .def(
+          "build_G1",
+          [](ClothoidList &L, const Points &x, const Points &y) {
+            check_sizes(x, y);
+            return L.build_G1(x, y);
+          },
+          py::arg("x"),
+          py::arg("y"))
+      .def(
+          "build_G1",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             const Points &theta) {
+            check_sizes(x, y);
+            return L.build_G1(x, y, theta);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("theta"))
+      .def(
+          "build_G2",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             double theta_init,
+             double theta_end,
+             const SplineOptions &opt) {
+            check_sizes(x, y);
+            return L.build_G2(x, y, theta_init, theta_end, opt);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("theta_init"),
+          py::arg("theta_end"),
+          py::arg("options") = SplineOptions{})
+      .def(
+          "build_G2",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             double theta_init,
+             double kappa_init,
+             double theta_end,
+             double kappa_end,
+             const SplineOptions &opt) {
+            check_sizes(x, y);
+            return L.build_G2(x,
+                              y,
+                              theta_init,
+                              kappa_init,
+                              theta_end,
+                              kappa_end,
+                              opt);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("theta_init"),
+          py::arg("kappa_init"),
+          py::arg("theta_end"),
+          py::arg("kappa_end"),
+          py::arg("options") = SplineOptions{})
+      .def(
+          "build_G2_cyclic",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             const SplineOptions &opt) {
+            check_sizes(x, y);
+            return L.build_G2_cyclic(x, y, opt);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("options") = SplineOptions{})
+      .def(
+          "build_G2_optimal",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             SplineTarget target,
+             const SplineOptions &opt) {
+            check_sizes(x, y);
+            return L.build_G2_optimal(x, y, target, opt);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("target"),
+          py::arg("options") = SplineOptions{})
+      .def_property_readonly("num_segments", &ClothoidList::num_segments)
+      .def_property_readonly("length", &ClothoidList::length)
+      .def_property_readonly("is_closed", &ClothoidList::is_closed)
+      .def("make_closed", &ClothoidList::make_closed)
+      .def("make_open", &ClothoidList::make_open)
+      .def(
+          "segment",
+          [](const ClothoidList &L, std::size_t i) {
+            if (i >= L.num_segments()) {
+              throw py::index_error("segment index out of range");
+            }
+            return L.segment(i);
+          },
+          py::arg("i"))
+      .def_property_readonly("segments",
+                             [](const ClothoidList &L) {
+                               return std::vector<ClothoidCurve>(
+                                   L.segments().begin(),
+                                   L.segments().end());
+                             })
+      .def_property_readonly("abscissae",
+                             [](const ClothoidList &L) {
+                               return Points(L.abscissae().begin(),
+                                             L.abscissae().end());
+                             })
+      .def("__len__", &ClothoidList::num_segments)
+      .def("__getitem__",
+           [](const ClothoidList &L, std::size_t i) {
+             if (i >= L.num_segments()) {
+               throw py::index_error("segment index out of range");
+             }
+             return L.segment(i);
+           })
+      .def(
+          "find_segment",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.find_segment(s);
+          },
+          py::arg("s"))
+      .def(
+          "locate",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            const SegmentLocation l = L.locate(s);
+            return std::make_tuple(l.index, l.s);
+          },
+          py::arg("s"))
+      .def(
+          "eval",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return tuple(L.eval(s));
+          },
+          py::arg("s"))
+      .def(
+          "eval",
+          [](const ClothoidList &L, const Points &s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            std::size_t hint = 0;  // fast for sorted abscissae
+            return sample(s, [&](double t) {
+              const SegmentLocation l = L.locate(t, hint);
+              hint                    = l.index;
+              return L.segment(l.index).eval(l.s);
+            });
+          },
+          py::arg("s"))
+      .def(
+          "eval_ISO",
+          [](const ClothoidList &L, double s, double offset) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return tuple(L.eval_ISO(s, offset));
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "eval_ISO",
+          [](const ClothoidList &L, const Points &s, double offset) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return sample(s, [&](double t) {
+              return L.eval_ISO(t, offset);
+            });
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "theta",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.theta(s);
+          },
+          py::arg("s"))
+      .def(
+          "kappa",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.kappa(s);
+          },
+          py::arg("s"))
+      .def(
+          "state",
+          [](const ClothoidList &L, double s) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.state(s);
+          },
+          py::arg("s"))
+      .def("state_begin",
+           [](const ClothoidList &L) {
+             if (L.empty()) {
+               throw std::invalid_argument("empty list");
+             }
+             return L.state_begin();
+           })
+      .def("state_end",
+           [](const ClothoidList &L) {
+             if (L.empty()) {
+               throw std::invalid_argument("empty list");
+             }
+             return L.state_end();
+           })
+      .def("translate", &ClothoidList::translate, py::arg("dx"), py::arg("dy"))
+      .def("rotate",
+           &ClothoidList::rotate,
+           py::arg("angle"),
+           py::arg("cx"),
+           py::arg("cy"))
+      .def("scale", &ClothoidList::scale, py::arg("factor"))
+      .def("reverse", &ClothoidList::reverse)
+      .def("__copy__",
+           [](const ClothoidList &L) {
+             return L;
+           })
+      .def("__deepcopy__",
+           [](const ClothoidList &L, py::dict) {
+             return L;
+           })
+      .def("__repr__", [](const ClothoidList &L) {
+        std::ostringstream os;
+        os << "ClothoidList(num_segments=" << L.num_segments()
+           << ", length=" << L.length() << (L.is_closed() ? ", closed" : "")
+           << ")";
+        return os.str();
+      });
+}

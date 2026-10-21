@@ -1,5 +1,6 @@
-# Standalone project: builds the generator of tests/data/reference_data.hpp
-# against an already built checkout of the original library.
+# Standalone project with the tools that need the ORIGINAL library:
+#   generate_reference   writes tests/data/reference_data.hpp
+#   compare_performance  times the same computations with both libraries
 #
 #   cmake -S tools/reference_generator -B build-refgen \
 #         -DCLOTHOIDS_ORIGINAL_DIR=/path/to/ebertolazzi/Clothoids \
@@ -34,4 +35,21 @@ foreach(lib Clothoids UtilsLite GenericContainer quarticRootsFlocke)
   find_library(_lib_${lib} NAMES ${lib}
     PATHS "${CLOTHOIDS_ORIGINAL_DIR}/lib/lib" "${CLOTHOIDS_ORIGINAL_DIR}/lib3rd/lib" NO_DEFAULT_PATH REQUIRED)
   target_link_libraries(generate_reference PRIVATE ${_lib_${lib}})
+endforeach()
+
+# This project, to compare it with the original.
+add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../.. clothoids EXCLUDE_FROM_ALL)
+
+add_executable(compare_performance compare_performance.cpp)
+target_compile_features(compare_performance PRIVATE cxx_std_20)
+target_compile_definitions(compare_performance PRIVATE FMT_HEADER_ONLY)
+target_include_directories(compare_performance PRIVATE
+  "${CLOTHOIDS_ORIGINAL_UTILS_SRC}"
+  "${CLOTHOIDS_ORIGINAL_UTILS_SRC}/Utils"
+  "${CLOTHOIDS_ORIGINAL_DIR}/lib/include"
+  "${CLOTHOIDS_ORIGINAL_DIR}/lib3rd/include"
+  "${CLOTHOIDS_ORIGINAL_DIR}/lib3rd/include/Utils")
+target_link_libraries(compare_performance PRIVATE clothoids::clothoids)
+foreach(lib Clothoids UtilsLite GenericContainer quarticRootsFlocke)
+  target_link_libraries(compare_performance PRIVATE ${_lib_${lib}})
 endforeach()

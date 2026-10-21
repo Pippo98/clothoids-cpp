@@ -18,6 +18,8 @@ if(PROJECT_IS_TOP_LEVEL)
   endif()
 endif()
 
+include(GNUInstallDirs)
+
 # Warnings for the targets of this project only (never propagated).
 add_library(clothoids_warnings INTERFACE)
 if(MSVC)

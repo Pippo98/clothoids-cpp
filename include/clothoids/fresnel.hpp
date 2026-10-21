@@ -52,6 +52,15 @@ namespace clothoids {
   [[nodiscard]] FresnelMoments<N>
   generalized_fresnel_moments(real_type a, real_type b, real_type c) noexcept;
 
+  // As above, with cos(c) and sin(c) in place of c: saves two trigonometric
+  // evaluations when c does not change between calls.
+  template <std::size_t N>
+  [[nodiscard]] FresnelMoments<N> generalized_fresnel_moments(
+      real_type a,
+      real_type b,
+      real_type cos_c,
+      real_type sin_c) noexcept;
+
   // The templates are instantiated in fresnel.cpp for every supported N.
   extern template FresnelMoments<1> fresnel_moments<1>(real_type) noexcept;
   extern template FresnelMoments<2> fresnel_moments<2>(real_type) noexcept;
@@ -68,5 +77,31 @@ namespace clothoids {
       generalized_fresnel_moments<4>(real_type, real_type, real_type) noexcept;
   extern template FresnelMoments<5>
       generalized_fresnel_moments<5>(real_type, real_type, real_type) noexcept;
+
+  extern template FresnelMoments<1> generalized_fresnel_moments<1>(
+      real_type,
+      real_type,
+      real_type,
+      real_type) noexcept;
+  extern template FresnelMoments<2> generalized_fresnel_moments<2>(
+      real_type,
+      real_type,
+      real_type,
+      real_type) noexcept;
+  extern template FresnelMoments<3> generalized_fresnel_moments<3>(
+      real_type,
+      real_type,
+      real_type,
+      real_type) noexcept;
+  extern template FresnelMoments<4> generalized_fresnel_moments<4>(
+      real_type,
+      real_type,
+      real_type,
+      real_type) noexcept;
+  extern template FresnelMoments<5> generalized_fresnel_moments<5>(
+      real_type,
+      real_type,
+      real_type,
+      real_type) noexcept;
 
 }  // namespace clothoids

@@ -20,6 +20,8 @@ namespace clothoids {
       int iterations{ 0 };
       real_type r{ 0 };       // chord length
       real_type phi0{ 0 };    // angles relative to the chord
+      real_type cos_phi0{ 1 };
+      real_type sin_phi0{ 0 };
       real_type delta{ 0 };   // phi1 - phi0
       real_type A{ 0 };       // dkappa L^2 / 2
       real_type length{ 0 };  // L
@@ -44,6 +46,8 @@ namespace clothoids {
       const real_type phi0 = remove_2pi(theta0 - phi);
       const real_type phi1 = remove_2pi(theta1 - phi);
       c.phi0               = phi0;
+      c.cos_phi0           = std::cos(phi0);
+      c.sin_phi0           = std::sin(phi0);
       c.delta              = phi1 - phi0;
 
       // Initial guess.
@@ -61,7 +65,8 @@ namespace clothoids {
       do {
         const FresnelMoments<3> m = generalized_fresnel_moments<3>(2 * A,
                                                                    c.delta - A,
-                                                                   phi0);
+                                                                   c.cos_phi0,
+                                                                   c.sin_phi0);
         g                         = m.S[0];
         const real_type dg        = m.C[2] - m.C[1];
         A -= g / dg;
@@ -93,8 +98,11 @@ namespace clothoids {
     if (c.status != Status::ok) {
       return res;
     }
-    const FresnelCS f = generalized_fresnel_cs(2 * c.A, c.delta - c.A, c.phi0);
-    const real_type L = c.r / f.C;
+    const FresnelMoments<1> f = generalized_fresnel_moments<1>(2 * c.A,
+                                                               c.delta - c.A,
+                                                               c.cos_phi0,
+                                                               c.sin_phi0);
+    const real_type L         = c.r / f.C[0];
     if (!(L > 0)) {
       res.status = Status::out_of_range;
       return res;
@@ -123,7 +131,8 @@ namespace clothoids {
     // derivatives (the linear system below is invariant under rotations).
     const FresnelMoments<3> m = generalized_fresnel_moments<3>(2 * c.A,
                                                                c.delta - c.A,
-                                                               c.phi0);
+                                                               c.cos_phi0,
+                                                               c.sin_phi0);
     const real_type L         = c.r / m.C[0];
     if (!(L > 0)) {
       res.status = Status::out_of_range;

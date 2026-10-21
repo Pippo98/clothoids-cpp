@@ -1,11 +1,15 @@
-add_library(clothoids
-  clothoid_curve.cpp
-  clothoid_list.cpp
-  fresnel.cpp
-  g1.cpp
-  g2_hermite.cpp
-  linear_algebra.cpp
-  spline_g2.cpp)
+set(CLOTHOIDS_SOURCES
+  ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_curve.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_list.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp)
+# also used by the test that builds the library without exceptions
+set(CLOTHOIDS_SOURCES ${CLOTHOIDS_SOURCES} PARENT_SCOPE)
+
+add_library(clothoids ${CLOTHOIDS_SOURCES})
 add_library(clothoids::clothoids ALIAS clothoids)
 
 target_include_directories(clothoids PUBLIC

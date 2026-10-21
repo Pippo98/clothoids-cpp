@@ -59,6 +59,10 @@ namespace clothoids {
         m_k1                = m_p1.kappa * m_lambda;
         m_DeltaK            = m_k1 - m_k0;
         m_DeltaTheta        = m_th1 - m_th0;
+        m_cos0              = std::cos(m_th0);
+        m_sin0              = std::sin(m_th0);
+        m_cos1              = std::cos(m_th1);
+        m_sin1              = std::sin(m_th1);
 
         detail::Solve2x2 solver;
         real_type X[2]{ 0.5, 2 };
@@ -131,21 +135,28 @@ namespace clothoids {
         A_2                = alpha * (aK - K);
       }
 
+      // The angle th enters through cos_th and sin_th (fixed in the solve).
       void eval_G(real_type alpha,
                   real_type L,
-                  real_type th,
+                  real_type cos_th,
+                  real_type sin_th,
                   real_type k,
                   real_type G[2]) const noexcept {
         real_type A;
         eval_A(alpha, L, A);
-        const FresnelCS f = generalized_fresnel_cs(A, alpha * k * L, th);
-        G[0]              = alpha * f.C;
-        G[1]              = alpha * f.S;
+        const FresnelMoments<1> f = generalized_fresnel_moments<1>(
+            A,
+            alpha * k * L,
+            cos_th,
+            sin_th);
+        G[0] = alpha * f.C[0];
+        G[1] = alpha * f.S[0];
       }
 
       void eval_G(real_type alpha,
                   real_type L,
-                  real_type th,
+                  real_type cos_th,
+                  real_type sin_th,
                   real_type k,
                   real_type G[2],
                   real_type G_1[2],
@@ -156,7 +167,8 @@ namespace clothoids {
         const real_type Lk        = L * k;
         const FresnelMoments<3> m = generalized_fresnel_moments<3>(A,
                                                                    ak * L,
-                                                                   th);
+                                                                   cos_th,
+                                                                   sin_th);
         const auto &X             = m.C;
         const auto &Y             = m.S;
 
@@ -173,10 +185,10 @@ namespace clothoids {
         const real_type alpha = vars[0];
         const real_type L     = vars[1];
         real_type G[2];
-        eval_G(alpha, L, m_th0, m_k0, G);
+        eval_G(alpha, L, m_cos0, m_sin0, m_k0, G);
         F[0] = G[0] - 2 / L;
         F[1] = G[1];
-        eval_G(alpha - 1, L, m_th1, m_k1, G);
+        eval_G(alpha - 1, L, m_cos1, m_sin1, m_k1, G);
         F[0] -= G[0];
         F[1] -= G[1];
       }
@@ -188,7 +200,7 @@ namespace clothoids {
         const real_type L     = vars[1];
         real_type G[2], G_1[2], G_2[2];
 
-        eval_G(alpha, L, m_th0, m_k0, G, G_1, G_2);
+        eval_G(alpha, L, m_cos0, m_sin0, m_k0, G, G_1, G_2);
         F[0]    = G[0] - 2 / L;
         F[1]    = G[1];
         J[0][0] = G_1[0];
@@ -196,7 +208,7 @@ namespace clothoids {
         J[0][1] = G_2[0] + 2 / (L * L);
         J[1][1] = G_2[1];
 
-        eval_G(alpha - 1, L, m_th1, m_k1, G, G_1, G_2);
+        eval_G(alpha - 1, L, m_cos1, m_sin1, m_k1, G, G_1, G_2);
         F[0] -= G[0];
         F[1] -= G[1];
         J[0][0] -= G_1[0];
@@ -239,6 +251,7 @@ namespace clothoids {
       real_type m_k1{ 0 };
       real_type m_DeltaK{ 0 };
       real_type m_DeltaTheta{ 0 };
+      real_type m_cos0{ 1 }, m_sin0{ 0 }, m_cos1{ 1 }, m_sin1{ 0 };
     };
 
     // ---------------------------------------------------------------------
@@ -483,6 +496,10 @@ namespace clothoids {
       }
 
       void setup_coefficients() noexcept {
+        m_cos0 = std::cos(m_th0);
+        m_sin0 = std::sin(m_th0);
+        m_cos1 = std::cos(m_th1);
+        m_sin1 = std::sin(m_th1);
         m_K0 *= m_s0;
         m_K1 *= m_s1;
         const real_type t0 = 2 * m_th0 + m_K0;
@@ -524,18 +541,24 @@ namespace clothoids {
                                 (thM * (m_c7 - 2 * sM) + m_c8 * sM + m_c9);
         const real_type KM    = dsMsM * (m_c10 * thM + m_c11 * sM + m_c12);
 
+        const real_type cos_thM    = std::cos(thM);
+        const real_type sin_thM    = std::sin(thM);
         const FresnelMoments<3> A  = generalized_fresnel_moments<3>(dK0,
                                                                     m_K0,
-                                                                    m_th0);
+                                                                    m_cos0,
+                                                                    m_sin0);
         const FresnelMoments<3> B  = generalized_fresnel_moments<3>(dK1,
                                                                     -m_K1,
-                                                                    m_th1);
+                                                                    m_cos1,
+                                                                    m_sin1);
         const FresnelMoments<3> Mp = generalized_fresnel_moments<3>(dKM,
                                                                     KM,
-                                                                    thM);
+                                                                    cos_thM,
+                                                                    sin_thM);
         const FresnelMoments<3> Mm = generalized_fresnel_moments<3>(dKM,
                                                                     -KM,
-                                                                    thM);
+                                                                    cos_thM,
+                                                                    sin_thM);
 
         // in the reference problem dx = 2, dy = 0
         const real_type t0 = Mp.C[0] + Mm.C[0];
@@ -678,6 +701,7 @@ namespace clothoids {
       real_type m_c0{ 0 }, m_c1{ 0 }, m_c2{ 0 }, m_c3{ 0 }, m_c4{ 0 };
       real_type m_c5{ 0 }, m_c6{ 0 }, m_c7{ 0 }, m_c8{ 0 }, m_c9{ 0 };
       real_type m_c10{ 0 }, m_c11{ 0 }, m_c12{ 0 }, m_c13{ 0 }, m_c14{ 0 };
+      real_type m_cos0{ 1 }, m_sin0{ 0 }, m_cos1{ 1 }, m_sin1{ 0 };
     };
 
   }  // namespace

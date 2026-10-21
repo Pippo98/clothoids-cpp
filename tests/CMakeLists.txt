@@ -15,3 +15,25 @@ set_target_properties(clothoids_tests PROPERTIES CXX_EXTENSIONS OFF)
 
 include(Catch)
 catch_discover_tests(clothoids_tests)
+
+# The library must build and run without exceptions and RTTI, as on
+# embedded targets.
+if(NOT MSVC)
+  add_executable(clothoids_no_exceptions
+    ${PROJECT_SOURCE_DIR}/examples/static_storage.cpp
+    ${CLOTHOIDS_SOURCES})
+  target_include_directories(clothoids_no_exceptions PRIVATE ${PROJECT_SOURCE_DIR}/include)
+  target_compile_features(clothoids_no_exceptions PRIVATE cxx_std_20)
+  target_compile_options(clothoids_no_exceptions PRIVATE -fno-exceptions -fno-rtti)
+  target_link_libraries(clothoids_no_exceptions PRIVATE clothoids_warnings)
+  add_test(NAME no_exceptions_no_rtti COMMAND clothoids_no_exceptions)
+endif()
+
+# The MATLAB gateway on an emulation of the C MEX API (no MATLAB needed).
+add_executable(clothoids_mex_emulation
+  ${PROJECT_SOURCE_DIR}/bindings/matlab/clothoids_mex.cpp
+  ${PROJECT_SOURCE_DIR}/bindings/matlab/emulation/mex_emulation_test.cpp)
+target_include_directories(clothoids_mex_emulation PRIVATE
+  ${PROJECT_SOURCE_DIR}/bindings/matlab/emulation)
+target_link_libraries(clothoids_mex_emulation PRIVATE clothoids::clothoids)
+add_test(NAME matlab_gateway_emulated COMMAND clothoids_mex_emulation)

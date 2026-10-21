@@ -250,149 +250,164 @@ namespace clothoids {
       }
     }
 
+    // C(y), S(y); SinU and CosU are sin and cos of pi/2 y^2, used when
+    // |y| >= 1 (the callers often need them too).
+    FresnelCS fresnel_cs(real_type y, real_type SinU, real_type CosU) noexcept {
+      constexpr real_type eps = 1e-15;
+      const real_type x       = std::abs(y);
+      FresnelCS r;
+
+      if (x < 1) {
+        // Power series.
+        const real_type s = half_pi * (x * x);
+        const real_type t = -s * s;
+        real_type term;
+
+        real_type twofn   = 0;
+        real_type fact    = 1;
+        real_type denterm = 1;
+        real_type numterm = 1;
+        real_type sum     = 1;
+        do {
+          twofn += 2;
+          fact *= twofn * (twofn - 1);
+          denterm += 4;
+          numterm *= t;
+          term = numterm / (fact * denterm);
+          sum += term;
+        } while (std::abs(term) > eps * std::abs(sum));
+        r.C = x * sum;
+
+        twofn   = 1;
+        fact    = 1;
+        denterm = 3;
+        numterm = 1;
+        sum     = 1.0 / 3.0;
+        do {
+          twofn += 2;
+          fact *= twofn * (twofn - 1);
+          denterm += 4;
+          numterm *= t;
+          term = numterm / (fact * denterm);
+          sum += term;
+        } while (std::abs(term) > eps * std::abs(sum));
+        r.S = half_pi * sum * (x * x * x);
+      } else if (x < 6) {
+        // Rational approximation of f and g.
+        real_type sumn = 0;
+        real_type sumd = fd[11];
+        for (int k = 10; k >= 0; --k) {
+          sumn = fn[k] + x * sumn;
+          sumd = fd[k] + x * sumd;
+        }
+        const real_type f = sumn / sumd;
+
+        sumn = 0;
+        sumd = gd[11];
+        for (int k = 10; k >= 0; --k) {
+          sumn = gn[k] + x * sumn;
+          sumd = gd[k] + x * sumd;
+        }
+        const real_type g = sumn / sumd;
+        r.C               = 0.5 + f * SinU - g * CosU;
+        r.S               = 0.5 - f * CosU - g * SinU;
+      } else {
+        // Asymptotic expansions of f and g. For x >= 6 the ratio of two
+        // consecutive terms stays below 0.05 for the first 20 terms, so the
+        // loops always converge well before the bound.
+        constexpr real_type eps10 = 0.1 * eps;
+        constexpr int max_terms   = 20;
+        const real_type s         = pi * (x * x);
+        const real_type t         = -1 / (s * s);
+
+        real_type numterm = -1;
+        real_type term    = 1;
+        real_type sum     = 1;
+        for (int i = 0; i < max_terms; ++i) {
+          numterm += 4;
+          term *= numterm * (numterm - 2) * t;
+          sum += term;
+          if (std::abs(term) <= eps10 * std::abs(sum)) {
+            break;
+          }
+        }
+        const real_type f = sum / (pi * x);
+
+        numterm = -1;
+        term    = 1;
+        sum     = 1;
+        for (int i = 0; i < max_terms; ++i) {
+          numterm += 4;
+          term *= numterm * (numterm + 2) * t;
+          sum += term;
+          if (std::abs(term) <= eps10 * std::abs(sum)) {
+            break;
+          }
+        }
+        const real_type px = pi * x;
+        const real_type g  = sum / (px * px * x);
+        r.C                = 0.5 + f * SinU - g * CosU;
+        r.S                = 0.5 - f * CosU - g * SinU;
+      }
+      if (y < 0) {
+        r.C = -r.C;
+        r.S = -r.S;
+      }
+      return r;
+    }
+
   }  // namespace
 
   FresnelCS fresnel_cs(real_type y) noexcept {
-    constexpr real_type eps = 1e-15;
-    const real_type x       = std::abs(y);
-    FresnelCS r;
-
-    if (x < 1) {
-      // Power series.
-      const real_type s = half_pi * (x * x);
-      const real_type t = -s * s;
-      real_type term;
-
-      real_type twofn   = 0;
-      real_type fact    = 1;
-      real_type denterm = 1;
-      real_type numterm = 1;
-      real_type sum     = 1;
-      do {
-        twofn += 2;
-        fact *= twofn * (twofn - 1);
-        denterm += 4;
-        numterm *= t;
-        term = numterm / (fact * denterm);
-        sum += term;
-      } while (std::abs(term) > eps * std::abs(sum));
-      r.C = x * sum;
-
-      twofn   = 1;
-      fact    = 1;
-      denterm = 3;
-      numterm = 1;
-      sum     = 1.0 / 3.0;
-      do {
-        twofn += 2;
-        fact *= twofn * (twofn - 1);
-        denterm += 4;
-        numterm *= t;
-        term = numterm / (fact * denterm);
-        sum += term;
-      } while (std::abs(term) > eps * std::abs(sum));
-      r.S = half_pi * sum * (x * x * x);
-    } else if (x < 6) {
-      // Rational approximation of f and g.
-      real_type sumn = 0;
-      real_type sumd = fd[11];
-      for (int k = 10; k >= 0; --k) {
-        sumn = fn[k] + x * sumn;
-        sumd = fd[k] + x * sumd;
-      }
-      const real_type f = sumn / sumd;
-
-      sumn = 0;
-      sumd = gd[11];
-      for (int k = 10; k >= 0; --k) {
-        sumn = gn[k] + x * sumn;
-        sumd = gd[k] + x * sumd;
-      }
-      const real_type g    = sumn / sumd;
-      const real_type U    = half_pi * (x * x);
-      const real_type SinU = std::sin(U);
-      const real_type CosU = std::cos(U);
-      r.C                  = 0.5 + f * SinU - g * CosU;
-      r.S                  = 0.5 - f * CosU - g * SinU;
-    } else {
-      // Asymptotic expansions of f and g. For x >= 6 the ratio of two
-      // consecutive terms stays below 0.05 for the first 20 terms, so the
-      // loops always converge well before the bound.
-      constexpr real_type eps10 = 0.1 * eps;
-      constexpr int max_terms   = 20;
-      const real_type s         = pi * (x * x);
-      const real_type t         = -1 / (s * s);
-
-      real_type numterm = -1;
-      real_type term    = 1;
-      real_type sum     = 1;
-      for (int i = 0; i < max_terms; ++i) {
-        numterm += 4;
-        term *= numterm * (numterm - 2) * t;
-        sum += term;
-        if (std::abs(term) <= eps10 * std::abs(sum)) {
-          break;
-        }
-      }
-      const real_type f = sum / (pi * x);
-
-      numterm = -1;
-      term    = 1;
-      sum     = 1;
-      for (int i = 0; i < max_terms; ++i) {
-        numterm += 4;
-        term *= numterm * (numterm + 2) * t;
-        sum += term;
-        if (std::abs(term) <= eps10 * std::abs(sum)) {
-          break;
-        }
-      }
-      const real_type px   = pi * x;
-      const real_type g    = sum / (px * px * x);
-      const real_type U    = half_pi * (x * x);
-      const real_type SinU = std::sin(U);
-      const real_type CosU = std::cos(U);
-      r.C                  = 0.5 + f * SinU - g * CosU;
-      r.S                  = 0.5 - f * CosU - g * SinU;
+    if (std::abs(y) < 1) {
+      return fresnel_cs(y, 0, 0);
     }
-    if (y < 0) {
-      r.C = -r.C;
-      r.S = -r.S;
-    }
-    return r;
+    const real_type U = half_pi * (y * y);
+    return fresnel_cs(y, std::sin(U), std::cos(U));
   }
 
   template <std::size_t N>
   FresnelMoments<N> fresnel_moments(real_type t) noexcept {
     static_assert(N >= 1);
-    FresnelMoments<N> m;
-    const FresnelCS cs = fresnel_cs(t);
-    m.C[0]             = cs.C;
-    m.S[0]             = cs.S;
-    if constexpr (N > 1) {
-      // int_0^t s^k cos(pi/2 s^2) ds by parts:
-      //   C_k = (t^{k-1} sin(pi/2 t^2) - (k-1) S_{k-2}) / pi
-      //   S_k = ((k-1) C_{k-2} - t^{k-1} cos(pi/2 t^2)) / pi
+    if constexpr (N == 1) {
+      const FresnelCS cs = fresnel_cs(t);
+      return { { cs.C }, { cs.S } };
+    } else {
+      FresnelMoments<N> m;
       const real_type tt = half_pi * (t * t);
       const real_type ss = std::sin(tt);
       const real_type cc = std::cos(tt);
-      m.C[1]             = ss * one_over_pi;
-      m.S[1]             = (1 - cc) * one_over_pi;
-      real_type tk1      = 1;
+      const FresnelCS cs = fresnel_cs(t, ss, cc);
+      m.C[0]             = cs.C;
+      m.S[0]             = cs.S;
+      // int_0^t s^k cos(pi/2 s^2) ds by parts:
+      //   C_k = (t^{k-1} sin(pi/2 t^2) - (k-1) S_{k-2}) / pi
+      //   S_k = ((k-1) C_{k-2} - t^{k-1} cos(pi/2 t^2)) / pi
+      m.C[1]        = ss * one_over_pi;
+      m.S[1]        = (1 - cc) * one_over_pi;
+      real_type tk1 = 1;
       for (std::size_t k = 2; k < N; ++k) {
         tk1 *= t;
         const auto km1 = static_cast<real_type>(k - 1);
         m.C[k]         = one_over_pi * ((tk1 * ss) - km1 * m.S[k - 2]);
         m.S[k]         = one_over_pi * (km1 * m.C[k - 2] - (tk1 * cc));
       }
+      return m;
     }
-    return m;
   }
 
   template <std::size_t N>
   FresnelMoments<N> generalized_fresnel_moments(real_type a,
                                                 real_type b,
                                                 real_type c) noexcept {
+    return generalized_fresnel_moments<N>(a, b, std::cos(c), std::sin(c));
+  }
+
+  template <std::size_t N>
+  FresnelMoments<N> generalized_fresnel_moments(real_type a,
+                                                real_type b,
+                                                real_type cosc,
+                                                real_type sinc) noexcept {
     static_assert(N >= 1 && N <= max_fresnel_moments);
     FresnelMoments<N> m;
     if (std::abs(a) < small_a_threshold) {
@@ -400,8 +415,6 @@ namespace clothoids {
     } else {
       eval_xy_a_large<N>(a, b, m.C.data(), m.S.data());
     }
-    const real_type cosc = std::cos(c);
-    const real_type sinc = std::sin(c);
     for (std::size_t k = 0; k < N; ++k) {
       const real_type xx = m.C[k];
       const real_type yy = m.S[k];
@@ -436,6 +449,27 @@ namespace clothoids {
                                                             real_type,
                                                             real_type) noexcept;
   template FresnelMoments<5> generalized_fresnel_moments<5>(real_type,
+                                                            real_type,
+                                                            real_type) noexcept;
+
+  template FresnelMoments<1> generalized_fresnel_moments<1>(real_type,
+                                                            real_type,
+                                                            real_type,
+                                                            real_type) noexcept;
+  template FresnelMoments<2> generalized_fresnel_moments<2>(real_type,
+                                                            real_type,
+                                                            real_type,
+                                                            real_type) noexcept;
+  template FresnelMoments<3> generalized_fresnel_moments<3>(real_type,
+                                                            real_type,
+                                                            real_type,
+                                                            real_type) noexcept;
+  template FresnelMoments<4> generalized_fresnel_moments<4>(real_type,
+                                                            real_type,
+                                                            real_type,
+                                                            real_type) noexcept;
+  template FresnelMoments<5> generalized_fresnel_moments<5>(real_type,
+                                                            real_type,
                                                             real_type,
                                                             real_type) noexcept;
 
