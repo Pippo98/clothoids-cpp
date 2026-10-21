@@ -71,6 +71,8 @@ namespace {
 
 }  // namespace
 
+// Linked with the static library the check covers the library code on every
+// platform; with the shared one on Windows it is trivially true (see below).
 TEST_CASE("the static API does not allocate", "[static]") {
   for (std::size_t i = 0; i < npts; ++i) {
     const double t = 2 * clothoids::pi * static_cast<double>(i) / (npts - 1);
@@ -110,9 +112,13 @@ TEST_CASE("the static API does not allocate", "[static]") {
 }
 
 TEST_CASE("allocations are counted", "[static]") {
-  // sanity check of the counter itself
+  // Sanity check of the counter, with an allocation of this executable: a
+  // Windows DLL keeps the operator new of its C runtime, so through the
+  // shared library the allocations are counted only on ELF and Mach-O
+  // systems. A direct call of operator new cannot be optimized away.
   const std::size_t before = allocations.load();
-  clothoids::ClothoidList dynamic;
-  dynamic.push_back(clothoids::ClothoidCurve(0, 0, 0, 0, 0, 1));
-  CHECK(allocations.load() > before);
+  void *p                  = ::operator new(16);
+  const std::size_t after  = allocations.load();
+  ::operator delete(p);
+  CHECK(after == before + 1);
 }
