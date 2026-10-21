@@ -20,24 +20,21 @@
 
 namespace clothoids {
 
-  // Solution of a G2 Hermite problem made of N clothoids.
+  // Solution of a G2 Hermite problem made of N clothoids (N = 2 or 3).
   template <std::size_t N>
   struct G2Solution {
     Status status{ Status::not_converged };
     int iterations{ 0 };
     std::array<ClothoidCurve, N> segments{};
 
-    [[nodiscard]] constexpr bool ok() const noexcept {
-      return status == Status::ok;
-    }
-    [[nodiscard]] constexpr real_type length() const noexcept {
-      real_type L = 0;
-      for (const ClothoidCurve &c : segments) {
-        L += c.length();
-      }
-      return L;
-    }
+    [[nodiscard]] bool ok() const noexcept;
+    // Sum of the lengths of the segments.
+    [[nodiscard]] real_type length() const noexcept;
   };
+
+  // Instantiated in g2_hermite.cpp.
+  extern template struct G2Solution<2>;
+  extern template struct G2Solution<3>;
 
   struct G2Options {
     real_type tolerance{ 1e-10 };

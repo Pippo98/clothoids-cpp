@@ -10,8 +10,9 @@ namespace {
 
   constexpr std::size_t max_points = 32;
 
-  clothoids::StaticClothoidList<max_points + 3> path;
-  std::array<double, clothoids::list_workspace_size(max_points)> workspace;
+  clothoids::ClothoidListBuffer<max_points + 3> buffer;
+  clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae);
+  std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
 
 }  // namespace
 

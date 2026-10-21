@@ -9,5 +9,4 @@
 #include "clothoids/g1.hpp"
 #include "clothoids/g2_hermite.hpp"
 #include "clothoids/spline_g2.hpp"
-#include "clothoids/static_vector.hpp"
 #include "clothoids/types.hpp"

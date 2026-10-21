@@ -38,23 +38,8 @@ namespace clothoids {
     min_jerk2,        // P9: int kappa'(s)^2 + kappa(s)^4 ds
   };
 
-  [[nodiscard]] constexpr std::string_view to_string(SplineTarget t) noexcept {
-    switch (t) {
-      case SplineTarget::min_end_dkappa:
-        return "min_end_dkappa";
-      case SplineTarget::min_end_lengths:
-        return "min_end_lengths";
-      case SplineTarget::min_length:
-        return "min_length";
-      case SplineTarget::min_kappa2:
-        return "min_kappa2";
-      case SplineTarget::min_dkappa2:
-        return "min_dkappa2";
-      case SplineTarget::min_jerk2:
-        return "min_jerk2";
-    }
-    return "unknown";
-  }
+  // Name of the target, e.g. "min_jerk2".
+  [[nodiscard]] std::string_view to_string(SplineTarget t) noexcept;
 
   struct SplineOptions {
     // Newton method on the curvature continuity equations: stop when the mean
@@ -72,16 +57,19 @@ namespace clothoids {
     Status status{ Status::not_converged };
     int iterations{ 0 };
 
-    [[nodiscard]] constexpr bool ok() const noexcept {
-      return status == Status::ok;
-    }
+    [[nodiscard]] bool ok() const noexcept;
   };
 
   // Number of reals of the workspace for npts points.
-  [[nodiscard]] constexpr std::size_t spline_workspace_size(
-      std::size_t npts) noexcept {
-    return npts < 2 ? 0 : 12 * (npts - 1) + 15 * npts;
-  }
+  [[nodiscard]] std::size_t spline_workspace_size(std::size_t npts) noexcept;
+
+  // spline_workspace_size(NPTS) as a constant expression, to size static
+  // storage: std::array<double, spline_workspace_size_v<32>>.
+  template <std::size_t NPTS>
+  inline constexpr std::size_t spline_workspace_size_v = NPTS < 2
+                                                             ? 0
+                                                             : 12 * (NPTS - 1) +
+                                                                   15 * NPTS;
 
   // Initial guess of the angles: the direction at each interior point is the
   // average of the directions of the two adjacent chords weighted with the

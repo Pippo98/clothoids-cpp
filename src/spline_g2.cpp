@@ -896,6 +896,33 @@ namespace clothoids {
 
   }  // namespace
 
+  std::string_view to_string(SplineTarget t) noexcept {
+    switch (t) {
+      case SplineTarget::min_end_dkappa:
+        return "min_end_dkappa";
+      case SplineTarget::min_end_lengths:
+        return "min_end_lengths";
+      case SplineTarget::min_length:
+        return "min_length";
+      case SplineTarget::min_kappa2:
+        return "min_kappa2";
+      case SplineTarget::min_dkappa2:
+        return "min_dkappa2";
+      case SplineTarget::min_jerk2:
+        return "min_jerk2";
+    }
+    return "unknown";
+  }
+
+  bool SplineResult::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  // Same formula as spline_workspace_size_v (the tests check they agree).
+  std::size_t spline_workspace_size(std::size_t npts) noexcept {
+    return npts < 2 ? 0 : 12 * (npts - 1) + 15 * npts;
+  }
+
   void guess_spline_angles(std::span<const real_type> x,
                            std::span<const real_type> y,
                            std::span<real_type> theta) noexcept {
