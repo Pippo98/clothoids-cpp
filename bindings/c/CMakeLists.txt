@@ -23,14 +23,17 @@ endif()
 
 if(CLOTHOIDS_INSTALL AND CLOTHOIDS_BUILD_C_API)
   install(TARGETS clothoids_c
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-  install(FILES include/clothoids_c.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT c_api
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT c_api
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT c_api)
+  install(FILES include/clothoids_c.h
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    COMPONENT c_api)
   install(FILES
     ${clothoids_SOURCE_DIR}/bindings/maple/Clothoids.mpl
     ${clothoids_SOURCE_DIR}/bindings/maple/example.mpl
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/clothoids/maple)
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/clothoids/maple
+    COMPONENT c_api)
 endif()
 
 # Load the library at run time and call it through plain function pointers,

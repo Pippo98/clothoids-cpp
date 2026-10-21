@@ -92,6 +92,7 @@ namespace {
 PYBIND11_MODULE(clothoids, m) {
   m.doc() =
       "G2 clothoid curves, G2 Hermite interpolation and G2 clothoid splines";
+  m.attr("__version__") = CLOTHOIDS_VERSION;
 
   py::enum_<Status>(m, "Status")
       .value("ok", Status::ok)

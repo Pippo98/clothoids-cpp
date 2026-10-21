@@ -197,6 +197,17 @@ Precondition violations (e.g. an out of range segment index) are checked by
 ## Python
 
 ```sh
+pip install git+https://github.com/Pippo98/cloth.git
+```
+
+pip runs the same CMake build through
+[scikit-build-core](https://scikit-build-core.readthedocs.io) (`pyproject.toml`):
+it needs CMake >= 3.25 and a C++20 compiler (pip installs CMake itself when a
+recent enough one is not found) and gives a self-contained extension module
+(the static library is linked in). `pip install .` does the same from a
+checkout. For development, without pip:
+
+```sh
 cmake -S . -B build -DCLOTHOIDS_BUILD_PYTHON=ON && cmake --build build
 PYTHONPATH=build/bindings/python python3
 ```
@@ -212,7 +223,9 @@ xs, ys = path.eval([path.length * k / 100 for k in range(101)])
 
 Points are `(x, y)` tuples and sequences of abscissae give `(xs, ys)` lists, so
 NumPy is not needed; any sequence of numbers is accepted as input.
-`cmake --install` puts the module in `CLOTHOIDS_PYTHON_INSTALL_DIR`.
+`cmake --install` puts the module in `CLOTHOIDS_PYTHON_INSTALL_DIR` (install
+component `python`; the C++ headers and libraries are the component
+`development`, the C interface `c_api`, the MEX file `matlab`).
 
 ## MATLAB and Octave
 
