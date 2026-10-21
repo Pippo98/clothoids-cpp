@@ -7,8 +7,10 @@
 //
 // The optimal targets P4..P9 are solved in the reduced space: for given end
 // angles (a, b) the interior angles are the solution of P1, and the
-// functional f(a, b) is minimized with BFGS. Its gradient comes from one
-// transposed tridiagonal solve (adjoint method).
+// functional f(a, b) is minimized with a projected BFGS method on the box
+// where the G1 clothoids are continuous. The gradient of f comes from one
+// transposed tridiagonal solve (adjoint method). The original library solves
+// the same problem in the full space with an interior point method (PIPAL).
 
 #include "clothoids/spline_g2.hpp"
 
@@ -383,6 +385,9 @@ namespace clothoids {
             }
           }
         } while (alpha > opt.min_damping);
+        // TOFIX: as in the original, once alpha reaches min_damping the last
+        // trial step is taken even if it reduces neither the residual nor
+        // the Newton correction.
 
         converged = norm_f0 < opt.tolerance;
         if (!trial_ok) {
