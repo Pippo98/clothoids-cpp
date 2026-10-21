@@ -141,12 +141,23 @@ TEST_CASE("G2 splines match the original library", "[spline]") {
 
     // P1 and P2 solve a square system: same solution. P4..P9 are found by a
     // different optimizer (reduced BFGS instead of PIPAL): same minimizer up
-    // to the tolerances of the two methods.
+    // to the tolerances of the two methods. A point symmetric set of points
+    // has two mirror minimizers of equal value (the spline traversed
+    // backwards): the rounding of the platform decides which one is found.
     const double tol = row.target <= 2 ? 1e-9 : 1e-6;
+    bool same        = true;
+    bool mirrored    = row.target >= 4;
     for (std::size_t i = 0; i < n; ++i) {
-      INFO("theta[" << i << "] = " << theta[i] << " reference "
-                    << theta_ref[i]);
-      CHECK(test::angle_distance(theta[i], theta_ref[i]) < tol);
+      same     = same && test::angle_distance(theta[i], theta_ref[i]) < tol;
+      mirrored = mirrored &&
+                 test::angle_distance(theta[i], theta_ref[n - 1 - i]) < tol;
+    }
+    if (!same && !mirrored) {
+      for (std::size_t i = 0; i < n; ++i) {
+        INFO("theta[" << i << "] = " << theta[i] << " reference "
+                      << theta_ref[i]);
+        CHECK(test::angle_distance(theta[i], theta_ref[i]) < tol);
+      }
     }
     if (row.target == 1) {
       CHECK(theta.front() == row.theta_init);

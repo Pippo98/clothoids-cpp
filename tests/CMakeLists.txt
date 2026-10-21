@@ -46,4 +46,8 @@ add_executable(clothoids_mex_emulation
 target_include_directories(clothoids_mex_emulation PRIVATE
   ${clothoids_SOURCE_DIR}/bindings/matlab/emulation)
 target_link_libraries(clothoids_mex_emulation PRIVATE clothoids::clothoids)
+if(MSVC)
+  # the emulated mexErrMsgIdAndTxt throws through extern "C" functions
+  target_compile_options(clothoids_mex_emulation PRIVATE /EHc-)
+endif()
 add_test(NAME matlab_gateway_emulated COMMAND clothoids_mex_emulation)
