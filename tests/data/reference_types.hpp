@@ -1,0 +1,116 @@
+// Row types of the golden data in reference_data.hpp.
+//
+// The data is produced by tools/reference_generator, which runs the original
+// library (ebertolazzi/Clothoids, branch Clothoids3.0).
+#pragma once
+
+namespace reference {
+
+  struct FresnelRow {
+    double x;
+    double C;
+    double S;
+    double C_moments[5];  // int_0^x t^k cos(pi/2 t^2) dt, k = 0..4
+    double S_moments[5];  // int_0^x t^k sin(pi/2 t^2) dt, k = 0..4
+  };
+
+  struct GeneralizedFresnelRow {
+    double a;
+    double b;
+    double c;
+    double C0;    // scalar overload
+    double S0;
+    double C[5];  // int_0^1 t^k cos(a/2 t^2 + b t + c) dt, k = 0..4
+    double S[5];
+  };
+
+  struct CurveParams {
+    double x0;
+    double y0;
+    double theta0;
+    double kappa0;
+    double dkappa;
+    double length;
+  };
+
+  struct CurveEvalRow {
+    CurveParams curve;
+    double s;
+    double x;
+    double y;
+    double theta;
+    double kappa;
+    double x_D;
+    double y_D;
+    double x_DD;
+    double y_DD;
+    double x_DDD;
+    double y_DDD;
+    double x_offset;  // ISO offset 0.37
+    double y_offset;
+    double integral_curvature2;
+  };
+
+  struct G1Row {
+    double x0;
+    double y0;
+    double theta0;
+    double x1;
+    double y1;
+    double theta1;
+    int ok;
+    double length;
+    double kappa0;
+    double dkappa;
+    double L_L;  // dL/dtheta0
+    double L_R;  // dL/dtheta1
+    double k_L;
+    double k_R;
+    double dk_L;
+    double dk_R;
+  };
+
+  struct G2HermiteRow {
+    double x0;
+    double y0;
+    double theta0;
+    double kappa0;
+    double x1;
+    double y1;
+    double theta1;
+    double kappa1;
+    int iterations;  // < 0 means failure
+    CurveParams segments[3];
+  };
+
+  // target: 1 = P1, 2 = P2 (cyclic), 4..9 = P4..P9
+  struct SplineRow {
+    const char *dataset;
+    int target;
+    double theta_init;
+    double theta_end;
+    int ok;
+    const double *x;
+    const double *y;
+    const double *theta;
+    int npts;
+  };
+
+  // kind: "G1" (angles guessed), "G2K" (end angles and curvatures), "G2C"
+  // (cyclic)
+  struct ListRow {
+    const char *kind;
+    const char *dataset;
+    double theta0;
+    double kappa0;
+    double theta1;
+    double kappa1;
+    int ok;
+    const double *x;
+    const double *y;
+    int npts;
+    const CurveParams *segments;
+    int nseg;
+  };
+
+}  // namespace reference

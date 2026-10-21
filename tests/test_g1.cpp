@@ -1,0 +1,145 @@
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+
+#include "clothoids/g1.hpp"
+#include "data/reference_data.hpp"
+#include "test_helpers.hpp"
+
+using Catch::Matchers::WithinAbs;
+using clothoids::build_G1;
+using clothoids::build_G1_D;
+using clothoids::Status;
+
+TEST_CASE("G1 interpolation matches the original library", "[g1]") {
+  int solved = 0;
+  for (const auto &row : reference::g1) {
+    INFO("theta0 = " << row.theta0 << " theta1 = " << row.theta1 << " from ("
+                     << row.x0 << "," << row.y0 << ") to (" << row.x1 << ","
+                     << row.y1 << ")");
+    const auto r = build_G1(row.x0,
+                            row.y0,
+                            row.theta0,
+                            row.x1,
+                            row.y1,
+                            row.theta1);
+    REQUIRE(r.ok() == (row.ok == 1));
+    if (!r.ok()) {
+      continue;
+    }
+    ++solved;
+    const clothoids::ClothoidCurve &c = r.curve;
+    CHECK(test::scaled_error(c.length(), row.length) < 1e-10);
+    CHECK(test::scaled_error(c.kappa_begin(), row.kappa0) < 1e-10);
+    CHECK(test::scaled_error(c.dkappa(), row.dkappa) < 1e-10);
+    // the curve interpolates the data
+    const clothoids::Vec2 e = c.end_point();
+    CHECK_THAT(e.x, WithinAbs(row.x1, 1e-10));
+    CHECK_THAT(e.y, WithinAbs(row.y1, 1e-10));
+    CHECK(test::angle_distance(c.theta_end(), row.theta1) < 1e-10);
+    CHECK(c.theta_begin() == row.theta0);
+
+    const auto d = build_G1_D(row.x0,
+                              row.y0,
+                              row.theta0,
+                              row.x1,
+                              row.y1,
+                              row.theta1);
+    REQUIRE(d.ok());
+    CHECK(test::scaled_error(d.curve.length(), row.length) < 1e-10);
+    const clothoids::G1Derivatives &D = d.derivatives;
+    CHECK(test::scaled_error(D.length.d_theta0, row.L_L) < 1e-8);
+    CHECK(test::scaled_error(D.length.d_theta1, row.L_R) < 1e-8);
+    CHECK(test::scaled_error(D.kappa0.d_theta0, row.k_L) < 1e-8);
+    CHECK(test::scaled_error(D.kappa0.d_theta1, row.k_R) < 1e-8);
+    CHECK(test::scaled_error(D.dkappa.d_theta0, row.dk_L) < 1e-8);
+    CHECK(test::scaled_error(D.dkappa.d_theta1, row.dk_R) < 1e-8);
+  }
+  CHECK(solved > 100);
+}
+
+TEST_CASE("G1 derivatives agree with finite differences", "[g1]") {
+  constexpr double h = 1e-6;
+  for (double th0 : { -2.0, -0.3, 0.0, 1.1 }) {
+    for (double th1 : { -1.4, 0.2, 2.5 }) {
+      INFO("theta0 = " << th0 << " theta1 = " << th1);
+      const auto d = build_G1_D(-1, 0.5, th0, 2, 1, th1);
+      REQUIRE(d.ok());
+      auto at = [&](double a, double b) {
+        const auto r = build_G1(-1, 0.5, a, 2, 1, b);
+        REQUIRE(r.ok());
+        return r.curve;
+      };
+      const auto p0                     = at(th0 + h, th1);
+      const auto m0                     = at(th0 - h, th1);
+      const auto p1                     = at(th0, th1 + h);
+      const auto m1                     = at(th0, th1 - h);
+      const clothoids::G1Derivatives &D = d.derivatives;
+      CHECK_THAT(D.length.d_theta0,
+                 WithinAbs((p0.length() - m0.length()) / (2 * h), 1e-6));
+      CHECK_THAT(D.length.d_theta1,
+                 WithinAbs((p1.length() - m1.length()) / (2 * h), 1e-6));
+      CHECK_THAT(
+          D.kappa0.d_theta0,
+          WithinAbs((p0.kappa_begin() - m0.kappa_begin()) / (2 * h), 1e-6));
+      CHECK_THAT(
+          D.kappa0.d_theta1,
+          WithinAbs((p1.kappa_begin() - m1.kappa_begin()) / (2 * h), 1e-6));
+      CHECK_THAT(D.dkappa.d_theta0,
+                 WithinAbs((p0.dkappa() - m0.dkappa()) / (2 * h), 1e-6));
+      CHECK_THAT(D.dkappa.d_theta1,
+                 WithinAbs((p1.dkappa() - m1.dkappa()) / (2 * h), 1e-6));
+      CHECK_THAT(D.kappa1.d_theta0,
+                 WithinAbs((p0.kappa_end() - m0.kappa_end()) / (2 * h), 1e-6));
+      CHECK_THAT(D.kappa1.d_theta1,
+                 WithinAbs((p1.kappa_end() - m1.kappa_end()) / (2 * h), 1e-6));
+    }
+  }
+}
+
+TEST_CASE("G1 special and invalid configurations", "[g1]") {
+  SECTION("straight line") {
+    const auto r = build_G1(0,
+                            0,
+                            0.4,
+                            3 * std::cos(0.4),
+                            3 * std::sin(0.4),
+                            0.4);
+    REQUIRE(r.ok());
+    CHECK_THAT(r.curve.length(), WithinAbs(3, 1e-12));
+    CHECK_THAT(r.curve.kappa_begin(), WithinAbs(0, 1e-12));
+    CHECK_THAT(r.curve.dkappa(), WithinAbs(0, 1e-12));
+  }
+  SECTION("circle arc") {
+    const auto r = build_G1(1,
+                            0,
+                            clothoids::half_pi,
+                            -1,
+                            0,
+                            -clothoids::half_pi);
+    REQUIRE(r.ok());
+    CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-12));
+    CHECK_THAT(r.curve.dkappa(), WithinAbs(0, 1e-12));
+    CHECK_THAT(r.curve.length(), WithinAbs(clothoids::pi, 1e-12));
+  }
+  SECTION("angles are taken modulo 2 pi") {
+    const auto a = build_G1(0, 0, 0.3, 1, 1, -0.2);
+    const auto b = build_G1(0,
+                            0,
+                            0.3 + clothoids::two_pi,
+                            1,
+                            1,
+                            -0.2 - 2 * clothoids::two_pi);
+    REQUIRE(a.ok());
+    REQUIRE(b.ok());
+    CHECK_THAT(a.curve.length(), WithinAbs(b.curve.length(), 1e-12));
+  }
+  SECTION("coincident points") {
+    CHECK(build_G1(1, 1, 0, 1, 1, 0).status == Status::invalid_input);
+    CHECK(build_G1_D(1, 1, 0, 1, 1, 0).status == Status::invalid_input);
+  }
+  SECTION("not a number") {
+    CHECK_FALSE(build_G1(0, 0, std::nan(""), 1, 0, 0).ok());
+    CHECK_FALSE(build_G1(0, 0, 0, std::nan(""), 0, 0).ok());
+  }
+}

@@ -1,0 +1,47 @@
+---
+BasedOnStyle: Chromium
+AlignConsecutiveAssignments:
+  Enabled: true
+AlignConsecutiveMacros:
+  Enabled: true
+  PadOperators: true
+AlignTrailingComments:
+  OverEmptyLines: 2
+AllowAllArgumentsOnNextLine: false
+AllowShortBlocksOnASingleLine: Empty
+AllowShortEnumsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortLambdasOnASingleLine: Empty
+BinPackArguments: false
+BraceWrapping:
+  AfterCaseLabel: false
+  AfterClass: false
+  AfterControlStatement: Never
+  AfterEnum: false
+  AfterFunction: false
+  AfterNamespace: false
+  AfterObjCDeclaration: false
+  AfterStruct: false
+  AfterUnion: false
+  AfterExternBlock: false
+  BeforeCatch: false
+  BeforeElse: false
+  BeforeLambdaBody: false
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
+BracedInitializerIndentWidth: 2
+BreakBeforeBraces: Custom
+Cpp11BracedListStyle: false
+IncludeBlocks: Regroup
+NamespaceIndentation: All
+PackConstructorInitializers: Never
+PenaltyBreakAssignment: 1000
+PenaltyBreakString: 100
+PenaltyExcessCharacter: 100000
+PointerAlignment: Right
+QualifierAlignment: Left
+TabWidth: "2"
+ConstructorInitializerAllOnOneLineOrOnePerLine: false

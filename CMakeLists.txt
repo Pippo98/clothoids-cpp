@@ -1,0 +1,58 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(clothoids
+  VERSION 0.1.0
+  DESCRIPTION "G2 clothoid curves, G2 Hermite interpolation and clothoid splines"
+  LANGUAGES CXX)
+
+option(CLOTHOIDS_BUILD_TESTS    "Build the unit tests (Catch2)"          ${PROJECT_IS_TOP_LEVEL})
+option(CLOTHOIDS_BUILD_EXAMPLES "Build the examples"                     ${PROJECT_IS_TOP_LEVEL})
+option(CLOTHOIDS_BUILD_PYTHON   "Build the Python module (pybind11)"     OFF)
+option(CLOTHOIDS_BUILD_MATLAB   "Build the MATLAB MEX interface"         OFF)
+option(CLOTHOIDS_INSTALL        "Generate the install and package rules" ${PROJECT_IS_TOP_LEVEL})
+
+if(PROJECT_IS_TOP_LEVEL)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+  if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+  endif()
+endif()
+
+# Warnings for the targets of this project only (never propagated).
+add_library(clothoids_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(clothoids_warnings INTERFACE /W4)
+else()
+  target_compile_options(clothoids_warnings INTERFACE
+    -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion)
+endif()
+
+add_subdirectory(src)
+
+if(CLOTHOIDS_BUILD_TESTS)
+  enable_testing()
+  # Catch2 from the git submodule, or an installed one.
+  if(EXISTS ${PROJECT_SOURCE_DIR}/external/Catch2/CMakeLists.txt)
+    add_subdirectory(external/Catch2 EXCLUDE_FROM_ALL SYSTEM)
+    list(APPEND CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/external/Catch2/extras)
+  else()
+    find_package(Catch2 3 REQUIRED)
+  endif()
+  add_subdirectory(tests)
+endif()
+
+if(CLOTHOIDS_BUILD_EXAMPLES)
+  add_subdirectory(examples)
+endif()
+
+if(CLOTHOIDS_BUILD_PYTHON)
+  add_subdirectory(bindings/python)
+endif()
+
+if(CLOTHOIDS_BUILD_MATLAB)
+  add_subdirectory(bindings/matlab)
+endif()
+
+if(CLOTHOIDS_INSTALL)
+  include(cmake/install.cmake)
+endif()

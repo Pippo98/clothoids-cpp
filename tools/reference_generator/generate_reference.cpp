@@ -1,0 +1,622 @@
+// Reference data generator.
+//
+// Links against the ORIGINAL library (https://github.com/ebertolazzi/Clothoids,
+// branch Clothoids3.0) and writes a C++ header with golden values that the
+// unit tests of this project compare against. It is not part of the normal
+// build: see tools/reference_generator/README.md.
+
+#include <cmath>
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <vector>
+
+#include "Clothoids.hh"
+
+namespace {
+
+  using G2lib::real_type;
+
+  constexpr real_type PI = 3.14159265358979323846264338328;
+
+  FILE *out = nullptr;
+
+  void emit_array(const char *name, const std::vector<real_type> &v) {
+    std::fprintf(out, "inline constexpr double %s[] = {", name);
+    for (std::size_t i = 0; i < v.size(); ++i)
+      std::fprintf(out, "%s%.17g", i == 0 ? "" : ", ", v[i]);
+    std::fprintf(out, "};\n");
+  }
+
+  void emit_curve(const G2lib::ClothoidCurve &c) {
+    std::fprintf(out,
+                 "{%.17g, %.17g, %.17g, %.17g, %.17g, %.17g}",
+                 c.x_begin(),
+                 c.y_begin(),
+                 c.theta_begin(),
+                 c.kappa_begin(),
+                 c.dkappa(),
+                 c.length());
+  }
+
+  // ---------------------------------------------------------------------------
+  void fresnel() {
+    std::fprintf(out, "inline constexpr FresnelRow fresnel[] = {\n");
+    std::vector<real_type> xs;
+    for (int i = -80; i <= 80; ++i)
+      xs.push_back(i * 0.125);
+    for (real_type x : { 0.999,
+                         1.0,
+                         1.001,
+                         5.999,
+                         6.0,
+                         6.001,
+                         12.3,
+                         25.0,
+                         100.0,
+                         -0.3333,
+                         1e-8 })
+      xs.push_back(x);
+    for (real_type x : xs) {
+      real_type C, S;
+      G2lib::FresnelCS(x, C, S);
+      real_type Cm[5], Sm[5];
+      G2lib::FresnelCS(5, x, Cm, Sm);
+      std::fprintf(out,
+                   "  {%.17g, %.17g, %.17g, {%.17g, %.17g, %.17g, %.17g, "
+                   "%.17g}, {%.17g, %.17g, %.17g, %.17g, %.17g}},\n",
+                   x,
+                   C,
+                   S,
+                   Cm[0],
+                   Cm[1],
+                   Cm[2],
+                   Cm[3],
+                   Cm[4],
+                   Sm[0],
+                   Sm[1],
+                   Sm[2],
+                   Sm[3],
+                   Sm[4]);
+    }
+    std::fprintf(out, "};\n\n");
+
+    std::fprintf(
+        out,
+        "inline constexpr GeneralizedFresnelRow generalized_fresnel[] = {\n");
+    for (real_type a : { -80.0,
+                         -7.0,
+                         -0.5,
+                         -0.0101,
+                         -0.0099,
+                         -1e-4,
+                         0.0,
+                         1e-7,
+                         3e-3,
+                         0.0099,
+                         0.0101,
+                         0.4,
+                         3.0,
+                         25.0 }) {
+      for (real_type b : { -25.0, -3.0, -1e-4, 0.0, 0.6, 2.4, 9.0, 40.0 }) {
+        for (real_type c : { 0.0, 0.7, -2.2 }) {
+          real_type C[5], S[5], C1, S1;
+          G2lib::GeneralizedFresnelCS(5, a, b, c, C, S);
+          G2lib::GeneralizedFresnelCS(a, b, c, C1, S1);
+          std::fprintf(out,
+                       "  {%.17g, %.17g, %.17g, %.17g, %.17g, {%.17g, %.17g, "
+                       "%.17g, %.17g, %.17g}, "
+                       "{%.17g, %.17g, %.17g, %.17g, %.17g}},\n",
+                       a,
+                       b,
+                       c,
+                       C1,
+                       S1,
+                       C[0],
+                       C[1],
+                       C[2],
+                       C[3],
+                       C[4],
+                       S[0],
+                       S[1],
+                       S[2],
+                       S[3],
+                       S[4]);
+        }
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  void curve_eval() {
+    struct P {
+      real_type x0, y0, th0, k0, dk, L;
+    };
+    const P curves[] = {
+      { 0, 0, 0, 0, 0, 2 },
+      { 1, -2, 0.3, 0.5, 0, 3 },
+      { 0, 0, 0, 0, 1, 2 },
+      { -1, 3, 2.5, -0.7, 0.35, 4 },
+      { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 },
+      { 2, 2, PI, 0.01, 1e-4, 50 },
+      { 0, 0, 0.1, 0, 0.004, 1.0 },
+      { 3, -4, -3.0, -2.0, 6.0, 0.9 },
+    };
+    std::fprintf(out, "inline constexpr CurveEvalRow curve_eval[] = {\n");
+    for (const auto &p : curves) {
+      G2lib::ClothoidCurve c{ "c" };
+      c.build(p.x0, p.y0, p.th0, p.k0, p.dk, p.L);
+      for (int i = 0; i <= 6; ++i) {
+        const real_type s = p.L * i / 6.0;
+        real_type x, y, xd, yd, xdd, ydd, xddd, yddd, xo, yo;
+        c.eval(s, x, y);
+        c.eval_D(s, xd, yd);
+        c.eval_DD(s, xdd, ydd);
+        c.eval_DDD(s, xddd, yddd);
+        c.eval_ISO(s, 0.37, xo, yo);
+        std::fprintf(out, "  {");
+        emit_curve(c);
+        std::fprintf(out,
+                     ", %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, "
+                     "%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g},\n",
+                     s,
+                     x,
+                     y,
+                     c.theta(s),
+                     c.kappa(s),
+                     xd,
+                     yd,
+                     xdd,
+                     ydd,
+                     xddd,
+                     yddd,
+                     xo,
+                     yo,
+                     c.integral_curvature2());
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  void g1() {
+    std::fprintf(out, "inline constexpr G1Row g1[] = {\n");
+    const real_type ths[] = { -3.0, -2.0, -0.7, 0.0, 0.4, 1.5, 2.9 };
+    struct E {
+      real_type x0, y0, x1, y1;
+    };
+    const E ends[] = { { 0, 0, 1, 0 }, { -1, 2, 3, 0.5 }, { 10, -5, 9.5, -8 } };
+    for (const auto &e : ends) {
+      for (real_type th0 : ths) {
+        for (real_type th1 : ths) {
+          G2lib::ClothoidCurve c{ "c" };
+          G2lib::G2derivative G{};
+          int ok = 1;
+          try {
+            c.build_G1_D(e.x0, e.y0, th0, e.x1, e.y1, th1, G);
+          } catch (const std::exception &) {
+            ok = 0;
+          }
+          std::fprintf(out,
+                       "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, "
+                       "%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, "
+                       "%.17g, %.17g},\n",
+                       e.x0,
+                       e.y0,
+                       th0,
+                       e.x1,
+                       e.y1,
+                       th1,
+                       ok,
+                       c.length(),
+                       c.kappa_begin(),
+                       c.dkappa(),
+                       G.L__L,
+                       G.L__R,
+                       G.k__L,
+                       G.k__R,
+                       G.dk__L,
+                       G.dk__R);
+        }
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  template <typename SOLVER, int NSEG>
+  void g2_hermite(const char *name, const std::vector<real_type> &ks) {
+    std::fprintf(out, "inline constexpr G2HermiteRow %s[] = {\n", name);
+    const real_type ths[] = { -2.6, -1.0, 0.3, 1.9 };
+    struct E {
+      real_type x0, y0, x1, y1;
+    };
+    const E ends[] = { { -1, 0, 1, 0 }, { 1, 2, 3.5, -1 } };
+    for (const auto &e : ends) {
+      for (real_type th0 : ths) {
+        for (real_type th1 : ths) {
+          for (real_type k0 : ks) {
+            for (real_type k1 : ks) {
+              SOLVER solver;
+              int iter = -1;
+              try {
+                iter = solver.build(e.x0, e.y0, th0, k0, e.x1, e.y1, th1, k1);
+              } catch (const std::exception &) {
+                iter = -2;
+              }
+              std::fprintf(out,
+                           "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, "
+                           "%.17g, %.17g, %d, {",
+                           e.x0,
+                           e.y0,
+                           th0,
+                           k0,
+                           e.x1,
+                           e.y1,
+                           th1,
+                           k1,
+                           iter);
+              if (iter >= 0) {
+                if constexpr (NSEG == 2) {
+                  emit_curve(solver.S0());
+                  std::fprintf(out, ", ");
+                  emit_curve(solver.S1());
+                } else {
+                  emit_curve(solver.S0());
+                  std::fprintf(out, ", ");
+                  emit_curve(solver.SM());
+                  std::fprintf(out, ", ");
+                  emit_curve(solver.S1());
+                }
+              }
+              std::fprintf(out, "}},\n");
+            }
+          }
+        }
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  // ---------------------------------------------------------------------------
+  struct Dataset {
+    std::string name;
+    std::vector<real_type> x, y;
+  };
+
+  std::vector<Dataset> open_datasets() {
+    std::vector<Dataset> d;
+    d.push_back({ "d5", { 0, 1, 2, 3, 4 }, { 0, 1, 0.5, 2, 1 } });
+    d.push_back({ "d6", { 0, 1, 2, 3, 4, 5 }, { 0, 1, 0, -1, 0, 1 } });
+    d.push_back({ "d4", { 0, 2, 4, 6 }, { 0, 3, 1, 4 } });
+    d.push_back({ "d3", { 0, 1, 2 }, { 0, 1, 0 } });
+    d.push_back({ "d2", { 0, 3 }, { 0, 1 } });
+    {
+      Dataset s{ "spiral", {}, {} };
+      for (int i = 0; i < 12; ++i) {
+        const real_type t = 0.5 * i;
+        const real_type r = 1 + 0.3 * t;
+        s.x.push_back(r * std::cos(t));
+        s.y.push_back(r * std::sin(t));
+      }
+      d.push_back(s);
+    }
+    {
+      Dataset s{ "step", {}, {} };
+      for (int i = 0; i < 16; ++i) {
+        s.x.push_back(i);
+        s.y.push_back(i < 8 ? 0 : 1);
+      }
+      d.push_back(s);
+    }
+    return d;
+  }
+
+  std::vector<Dataset> closed_datasets() {
+    std::vector<Dataset> d;
+    d.push_back({ "hexa", { 0, 2, 4, 4, 2, 0 }, { 0, 3, 2, 0, -1, 0 } });
+    d.push_back({ "shape27",
+                  { 2.9265642,  2.6734362,  2.5109322,  1.9078122,  1.1859282,
+                    1.9249962,  2.8265562,  0.0046842,  -2.826567,  -1.9437558,
+                    -1.1859438, -1.9062558, -2.501565,  -2.6734386, -2.9265642,
+                    -2.6187522, -1.1406318, -0.8968758, -1.4562558, -1.9062558,
+                    -0.0046878, 1.9078122,  1.4468682,  0.8968722,  1.1406282,
+                    2.6187522,  2.9265642 },
+                  { -1.707808758, -1.707808758, -2.367185958, -2.582810358,
+                    -2.582810358, -1.167184758, 0.915619242,  3.178123242,
+                    0.915619242,  -1.150000758, -2.582810358, -2.582810358,
+                    -2.393750358, -1.707808758, -1.707808758, -3.178123242,
+                    -3.178123242, -2.989063158, -0.915616758, 0.925003242,
+                    2.953123242,  0.925003242,  -0.915616758, -2.989063158,
+                    -3.178123242, -3.178123242, -1.707808758 } });
+    {
+      Dataset s{ "circle9", {}, {} };
+      for (int i = 0; i <= 8; ++i) {
+        s.x.push_back(2 * std::cos(2 * PI * i / 8));
+        s.y.push_back(2 * std::sin(2 * PI * i / 8));
+      }
+      s.x.back() = s.x.front();
+      s.y.back() = s.y.front();
+      d.push_back(s);
+    }
+    return d;
+  }
+
+  void emit_dataset(const Dataset &d) {
+    emit_array((d.name + "_x").c_str(), d.x);
+    emit_array((d.name + "_y").c_str(), d.y);
+  }
+
+  void emit_list(const std::string &name, const G2lib::ClothoidList &L) {
+    if (L.num_segments() == 0)
+      return;
+    std::fprintf(out, "inline constexpr CurveParams %s[] = {\n", name.c_str());
+    for (int i = 0; i < L.num_segments(); ++i) {
+      std::fprintf(out, "  ");
+      emit_curve(L.get(i));
+      std::fprintf(out, ",\n");
+    }
+    std::fprintf(out, "};\n");
+  }
+
+  void splines() {
+    using G2lib::TargetType;
+    const auto opened = open_datasets();
+    const auto closed = closed_datasets();
+    for (const auto &d : opened)
+      emit_dataset(d);
+    for (const auto &d : closed)
+      emit_dataset(d);
+    std::fprintf(out, "\n");
+
+    struct P1Case {
+      const char *ds;
+      real_type th0, th1;
+    };
+    const P1Case p1cases[] = {
+      { "d5", PI / 4, -PI / 4 }, { "d6", 0, PI / 4 }, { "d4", 0.3, -0.2 },
+      { "d3", 0.5, -0.5 },       { "d2", 0.2, 0.4 },  { "spiral", 1.0, 4.0 },
+      { "step", 0, 0 }
+    };
+
+    std::vector<std::string> rows;
+    int id = 0;
+    // ---- P1
+    for (const auto &c : p1cases) {
+      const Dataset *d = nullptr;
+      for (const auto &dd : opened)
+        if (dd.name == c.ds)
+          d = &dd;
+      const int n = static_cast<int>(d->x.size());
+      std::vector<real_type> theta(n);
+      G2lib::ClothoidSplineG2 sp;
+      bool ok = false;
+      try {
+        ok = sp.build_P1(n,
+                         d->x.data(),
+                         d->y.data(),
+                         theta.data(),
+                         c.th0,
+                         c.th1);
+      } catch (const std::exception &) {
+        ok = false;
+      }
+      const std::string tname = "spline_theta_" + std::to_string(id);
+      emit_array(tname.c_str(), theta);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {\"%s\", 1, %.17g, %.17g, %d, %s_x, %s_y, %s, %d},\n",
+                    c.ds,
+                    c.th0,
+                    c.th1,
+                    ok ? 1 : 0,
+                    c.ds,
+                    c.ds,
+                    tname.c_str(),
+                    n);
+      rows.emplace_back(buf);
+      ++id;
+    }
+    // ---- P2
+    for (const auto &d : closed) {
+      const int n = static_cast<int>(d.x.size());
+      std::vector<real_type> theta(n);
+      G2lib::ClothoidSplineG2 sp;
+      bool ok = false;
+      try {
+        ok = sp.build_P2(n, d.x.data(), d.y.data(), theta.data());
+      } catch (const std::exception &) {
+        ok = false;
+      }
+      const std::string tname = "spline_theta_" + std::to_string(id);
+      emit_array(tname.c_str(), theta);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {\"%s\", 2, 0, 0, %d, %s_x, %s_y, %s, %d},\n",
+                    d.name.c_str(),
+                    ok ? 1 : 0,
+                    d.name.c_str(),
+                    d.name.c_str(),
+                    tname.c_str(),
+                    n);
+      rows.emplace_back(buf);
+      ++id;
+    }
+    // ---- P4 .. P9
+    const TargetType targets[] = { TargetType::P4, TargetType::P5,
+                                   TargetType::P6, TargetType::P7,
+                                   TargetType::P8, TargetType::P9 };
+    const char *pn_ds[]        = { "d5", "d6", "d4", "d3", "spiral" };
+    for (int it = 0; it < 6; ++it) {
+      for (const char *ds : pn_ds) {
+        const Dataset *d = nullptr;
+        for (const auto &dd : opened)
+          if (dd.name == ds)
+            d = &dd;
+        const int n = static_cast<int>(d->x.size());
+        std::vector<real_type> theta(n);
+        G2lib::ClothoidSplineG2 sp;
+        bool ok = false;
+        try {
+          ok = sp.build_PN(n,
+                           d->x.data(),
+                           d->y.data(),
+                           theta.data(),
+                           targets[it]);
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        const std::string tname = "spline_theta_" + std::to_string(id);
+        emit_array(tname.c_str(), theta);
+        char buf[512];
+        std::snprintf(buf,
+                      sizeof(buf),
+                      "  {\"%s\", %d, 0, 0, %d, %s_x, %s_y, %s, %d},\n",
+                      ds,
+                      it + 4,
+                      ok ? 1 : 0,
+                      ds,
+                      ds,
+                      tname.c_str(),
+                      n);
+        rows.emplace_back(buf);
+        ++id;
+      }
+    }
+    std::fprintf(out, "\ninline constexpr SplineRow splines[] = {\n");
+    for (const auto &r : rows)
+      std::fputs(r.c_str(), out);
+    std::fprintf(out, "};\n\n");
+
+    // ---- ClothoidList builders
+    std::vector<std::string> lrows;
+    int lid       = 0;
+    auto add_list = [&](const char *kind,
+                        const Dataset &d,
+                        const G2lib::ClothoidList &L,
+                        bool ok,
+                        real_type a,
+                        real_type b,
+                        real_type c,
+                        real_type e) {
+      const std::string lname = "list_" + std::to_string(lid++);
+      emit_list(lname, L);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {\"%s\", \"%s\", %.17g, %.17g, %.17g, %.17g, %d, %s_x, "
+                    "%s_y, %d, %s, %d},\n",
+                    kind,
+                    d.name.c_str(),
+                    a,
+                    b,
+                    c,
+                    e,
+                    ok ? 1 : 0,
+                    d.name.c_str(),
+                    d.name.c_str(),
+                    static_cast<int>(d.x.size()),
+                    L.num_segments() > 0 ? lname.c_str() : "nullptr",
+                    L.num_segments());
+      lrows.emplace_back(buf);
+    };
+    for (const auto &d : opened) {
+      const int n = static_cast<int>(d.x.size());
+      {
+        G2lib::ClothoidList L{ "L" };
+        bool ok = false;
+        try {
+          ok = L.build_G1(n, d.x.data(), d.y.data());
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        add_list("G1", d, L, ok, 0, 0, 0, 0);
+      }
+      if (n >= 3) {
+        G2lib::ClothoidList L{ "L" };
+        bool ok = false;
+        try {
+          ok = L.build_G2(n, d.x.data(), d.y.data(), 0.3, 0.1, -0.4, -0.2);
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        add_list("G2K", d, L, ok, 0.3, 0.1, -0.4, -0.2);
+      }
+    }
+    for (const auto &d : closed) {
+      const int n = static_cast<int>(d.x.size());
+      {
+        G2lib::ClothoidList L{ "L" };
+        bool ok = false;
+        try {
+          ok = L.build_G1(n, d.x.data(), d.y.data());
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        add_list("G1", d, L, ok, 0, 0, 0, 0);
+      }
+      {
+        G2lib::ClothoidList L{ "L" };
+        bool ok = false;
+        try {
+          ok = L.build_G2_cyclic(n, d.x.data(), d.y.data());
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        add_list("G2C", d, L, ok, 0, 0, 0, 0);
+      }
+      {
+        G2lib::ClothoidList L{ "L" };
+        bool ok = false;
+        try {
+          ok = L.build_G2(n, d.x.data(), d.y.data(), PI / 2, 0, PI / 2, 0);
+        } catch (const std::exception &) {
+          ok = false;
+        }
+        add_list("G2K", d, L, ok, PI / 2, 0, PI / 2, 0);
+      }
+    }
+    std::fprintf(out, "\ninline constexpr ListRow lists[] = {\n");
+    for (const auto &r : lrows)
+      std::fputs(r.c_str(), out);
+    std::fprintf(out, "};\n\n");
+  }
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  if (argc != 3) {
+    std::fprintf(stderr,
+                 "usage: %s <output-header> <reference-commit>\n",
+                 argv[0]);
+    return 1;
+  }
+  out = std::fopen(argv[1], "w");
+  if (out == nullptr)
+    return 1;
+
+  std::fprintf(out,
+               "// Generated by tools/reference_generator from "
+               "ebertolazzi/Clothoids@%s.\n"
+               "// Do not edit by hand.\n"
+               "// clang-format off\n"
+               "#pragma once\n\n"
+               "#include \"reference_types.hpp\"\n\n"
+               "namespace reference {\n\n",
+               argv[2]);
+
+  fresnel();
+  curve_eval();
+  g1();
+  g2_hermite<G2lib::G2solve2arc, 2>("g2_2arc", { -1.0, 0.0, 0.7 });
+  g2_hermite<G2lib::G2solveCLC, 3>("g2_clc", { -1.0, 0.4, 2.0 });
+  g2_hermite<G2lib::G2solve3arc, 3>("g2_3arc", { -1.0, 0.0, 0.1, 2.0 });
+  splines();
+
+  std::fprintf(out, "}  // namespace reference\n");
+  std::fclose(out);
+  return 0;
+}
