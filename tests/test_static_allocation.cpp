@@ -42,6 +42,21 @@ void operator delete(void *p, std::size_t) noexcept {
 void operator delete[](void *p, std::size_t) noexcept {
   std::free(p);
 }
+// the nothrow forms too: every allocation must pair with the free above
+void *operator new(std::size_t n, const std::nothrow_t &) noexcept {
+  ++allocations;
+  return std::malloc(n == 0 ? 1 : n);
+}
+void *operator new[](std::size_t n, const std::nothrow_t &) noexcept {
+  ++allocations;
+  return std::malloc(n == 0 ? 1 : n);
+}
+void operator delete(void *p, const std::nothrow_t &) noexcept {
+  std::free(p);
+}
+void operator delete[](void *p, const std::nothrow_t &) noexcept {
+  std::free(p);
+}
 
 namespace {
 

@@ -22,8 +22,8 @@ class TestFresnel(unittest.TestCase):
         C, S = cl.generalized_fresnel_moments(3, 0.4, 1.2, 0.3)
         self.assertEqual(len(C), 3)
         c0, s0 = cl.generalized_fresnel_cs(0.4, 1.2, 0.3)
-        self.assertEqual(C[0], c0)
-        self.assertEqual(S[0], s0)
+        self.assertAlmostEqual(C[0], c0, places=14)
+        self.assertAlmostEqual(S[0], s0, places=14)
         with self.assertRaises(ValueError):
             cl.generalized_fresnel_moments(6, 0, 0, 0)
 

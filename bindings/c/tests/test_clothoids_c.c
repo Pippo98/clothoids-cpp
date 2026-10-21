@@ -72,14 +72,17 @@ typedef int (*list_eval_fn)(int,
                             double *,
                             double *);
 
-static void *sym(void *lib, const char *name) {
-  void *f = dlsym(lib, name);
-  if (f == NULL) {
-    printf("FAILED: symbol %s not exported\n", name);
-    ++failures;
-  }
-  return f;
-}
+/* ISO C does not allow converting the void * of dlsym to a function pointer:
+   copy the bits instead (POSIX guarantees they are the same). */
+#define LOAD(var, name)                          \
+  do {                                           \
+    void *p_ = dlsym(lib, name);                 \
+    if (p_ == NULL) {                            \
+      printf("FAILED: %s not exported\n", name); \
+      ++failures;                                \
+    }                                            \
+    memcpy(&(var), &p_, sizeof(var));            \
+  } while (0)
 
 int main(int argc, char **argv) {
   if (argc != 2) {
@@ -91,24 +94,30 @@ int main(int argc, char **argv) {
     printf("FAILED: dlopen: %s\n", dlerror());
     return 1;
   }
-  status_name_fn status_name = (status_name_fn)sym(lib,
-                                                   "clothoids_status_name");
-  fresnel_fn fresnel         = (fresnel_fn)sym(lib, "clothoids_fresnel_cs");
-  g1_fn g1                   = (g1_fn)sym(lib, "clothoids_build_G1");
-  g2_fn g2_3arc              = (g2_fn)sym(lib, "clothoids_G2_3arc");
-  angles_fn angles           = (angles_fn)sym(lib, "clothoids_spline_angles");
-  angles_cyclic_fn cyclic    = (angles_cyclic_fn)sym(
-      lib,
-      "clothoids_spline_angles_cyclic");
-  angles_optimal_fn optimal = (angles_optimal_fn)sym(
-      lib,
-      "clothoids_spline_angles_optimal");
-  list_g1_fn list_g1        = (list_g1_fn)sym(lib, "clothoids_list_G1");
-  list_g1_guess_fn list_g1g = (list_g1_guess_fn)sym(lib,
-                                                    "clothoids_list_G1_guess");
-  list_g2_fn list_g2        = (list_g2_fn)sym(lib, "clothoids_list_G2");
-  list_g2k_fn list_g2k      = (list_g2k_fn)sym(lib, "clothoids_list_G2_kappa");
-  list_eval_fn list_eval    = (list_eval_fn)sym(lib, "clothoids_list_eval");
+  status_name_fn status_name;
+  fresnel_fn fresnel;
+  g1_fn g1;
+  g2_fn g2_3arc;
+  angles_fn angles;
+  angles_cyclic_fn cyclic;
+  angles_optimal_fn optimal;
+  list_g1_fn list_g1;
+  list_g1_guess_fn list_g1g;
+  list_g2_fn list_g2;
+  list_g2k_fn list_g2k;
+  list_eval_fn list_eval;
+  LOAD(status_name, "clothoids_status_name");
+  LOAD(fresnel, "clothoids_fresnel_cs");
+  LOAD(g1, "clothoids_build_G1");
+  LOAD(g2_3arc, "clothoids_G2_3arc");
+  LOAD(angles, "clothoids_spline_angles");
+  LOAD(cyclic, "clothoids_spline_angles_cyclic");
+  LOAD(optimal, "clothoids_spline_angles_optimal");
+  LOAD(list_g1, "clothoids_list_G1");
+  LOAD(list_g1g, "clothoids_list_G1_guess");
+  LOAD(list_g2, "clothoids_list_G2");
+  LOAD(list_g2k, "clothoids_list_G2_kappa");
+  LOAD(list_eval, "clothoids_list_eval");
   if (failures > 0) {
     return 1;
   }

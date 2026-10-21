@@ -1,5 +1,7 @@
 # clothoids
 
+[![CI](https://github.com/Pippo98/cloth/actions/workflows/ci.yml/badge.svg)](https://github.com/Pippo98/cloth/actions/workflows/ci.yml)
+
 A small, fast C++20 library for G2 clothoid curves:
 
 - Fresnel integrals and their generalized moments;
@@ -58,6 +60,13 @@ object files make both libraries:
 
 When the submodules are not checked out, installed Catch2 and pybind11 are
 used through `find_package`.
+
+The CI (`.github/workflows/ci.yml`) builds and runs the tests on Linux (GCC
+and Clang), macOS and Windows (MSVC), and with AddressSanitizer and
+UndefinedBehaviorSanitizer; it also installs the Python package with pip,
+builds a program against the installed CMake package and through
+FetchContent (`tests/package`), and checks the formatting with the pinned
+clang-format.
 
 ### Using the library from CMake
 
@@ -400,6 +409,7 @@ and projections, I/O of curves, the Asymptote library, target P3
 include/clothoids/   public headers (declarations only)
 src/                 implementation (linear_algebra.hpp is private)
 tests/               Catch2 tests and reference data
+tests/package/       program using the installed or fetched library (CI)
 examples/            example programs
 benchmarks/          fixed against dynamic lists, static against shared library
 bindings/python/     pybind11 module and its tests
@@ -410,6 +420,7 @@ tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration
 docs/                TOFIX.md
+.github/workflows/   CI
 ```
 
 The code is formatted with the `.clang-format` at the root.

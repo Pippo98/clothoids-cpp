@@ -116,9 +116,11 @@ TEST_CASE("generalized Fresnel moments against quadrature", "[fresnel]") {
         CHECK_THAT(m.S[k], WithinAbs(exact.S[k], tol));
       }
     }
+    // the same value through another code path: equal up to the rounding
+    // (compilers may fuse multiply-adds differently in the two paths)
     const clothoids::FresnelCS f = generalized_fresnel_cs(row.a, row.b, row.c);
-    CHECK(f.C == m.C[0]);
-    CHECK(f.S == m.S[0]);
+    CHECK_THAT(f.C, WithinAbs(m.C[0], 1e-14));
+    CHECK_THAT(f.S, WithinAbs(m.S[0], 1e-14));
   }
 }
 
@@ -127,8 +129,14 @@ TEST_CASE(
     "[fresnel]") {
   // The original loses accuracy for small |a| and large negative b (the
   // switch between recurrence and Lommel series used b instead of |b|).
+  // Only the series for |a| < 0.01 differs from the original: for larger |a|
+  // the two compute the same formulas and their errors differ only by the
+  // rounding of the math library of the platform of the reference data.
   int improved = 0;
   for (const auto &row : reference::generalized_fresnel) {
+    if (std::abs(row.a) >= 0.01) {
+      continue;
+    }
     INFO("a = " << row.a << " b = " << row.b << " c = " << row.c);
     const auto exact = quadrature_moments(row.a, row.b, row.c);
     const auto m     = generalized_fresnel_moments<5>(row.a, row.b, row.c);
