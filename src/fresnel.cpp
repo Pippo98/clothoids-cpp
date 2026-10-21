@@ -77,6 +77,14 @@ namespace clothoids {
 
     // X_k(a,b,0), Y_k(a,b,0) for |a| >= small_a_threshold, via the Fresnel
     // integrals: the quadratic phase is completed to a square.
+    //
+    // TOFIX: inherited from the original, moment k is a combination of the
+    // differences of C, S at ell and ell + z divided by z^(k+1), with
+    // z = sqrt(|a|/pi): just above the threshold (z ~ 0.06) the cancellation
+    // gives absolute errors up to 1e-12 (k = 0, 1), 2e-8 (k = 2), 1e-4
+    // (k = 3) and 0.3 (k = 4) for |b| = 40 (see docs/TOFIX.md). Positions
+    // use k = 0 only and k = 2 enters only Jacobians and derivatives; a larger
+    // threshold for N > 1 would fix it at the cost of a slower series.
     template <std::size_t NK>
     void eval_xy_a_large(real_type a,
                          real_type b,

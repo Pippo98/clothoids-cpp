@@ -14,7 +14,7 @@ namespace clothoids {
 
   struct G1Options {
     real_type tolerance{ 1e-12 };  // on the residual of the angle equation
-    int max_iterations{ 10 };
+    int max_iterations{ 10 };      // Newton steps
   };
 
   struct G1Result {

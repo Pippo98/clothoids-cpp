@@ -60,7 +60,9 @@ namespace clothoids {
                     (CF[0] + xy * (CF[1] + xy * CF[2]) +
                      (CF[3] + xy * CF[4]) * (X + Y) + CF[5] * (X * X + Y * Y));
 
-      // Newton iteration on g(A) = Y_0(2A, delta - A, phi0) = 0.
+      // Newton iteration on g(A) = Y_0(2A, delta - A, phi0) = 0; the step is
+      // applied also when |g| is below the tolerance. From the guess above it
+      // converges in at most 4 iterations.
       real_type g = 0;
       do {
         const FresnelMoments<3> m = generalized_fresnel_moments<3>(2 * A,
@@ -70,7 +72,7 @@ namespace clothoids {
         g                         = m.S[0];
         const real_type dg        = m.C[2] - m.C[1];
         A -= g / dg;
-      } while (++c.iterations <= opt.max_iterations &&
+      } while (++c.iterations < opt.max_iterations &&
                std::abs(g) > opt.tolerance);
       c.A = A;
 
