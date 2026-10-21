@@ -7,6 +7,11 @@ import unittest
 import clothoids as cl
 
 
+class TestModule(unittest.TestCase):
+    def test_version(self):
+        self.assertRegex(cl.__version__, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+
+
 class TestFresnel(unittest.TestCase):
     def test_fresnel(self):
         C, S = cl.fresnel_cs(1.0)
