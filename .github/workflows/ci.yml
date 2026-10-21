@@ -1,8 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
+  # disabled for now to save Actions minutes: pull requests and manual runs only
+  # push:
+  #   branches: [main]
   pull_request:
   workflow_dispatch:
 
