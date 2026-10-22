@@ -1,6 +1,5 @@
-// Run the same computations with the original library (G2lib) and with this
-// one (clothoids) and print the timings. Both libraries are linked in the
-// same executable: their symbols live in different namespaces.
+// Run the same computations with the original library (G2lib) and with this one (clothoids) and print the timings. Both
+// libraries are linked in the same executable: their symbols live in different namespaces.
 
 #include <chrono>
 #include <cmath>
@@ -24,20 +23,13 @@ namespace {
       const auto t0 = clock_type::now();
       f();
       const auto t1 = clock_type::now();
-      best          = std::min(
-          best,
-          std::chrono::duration<double, std::micro>(t1 - t0).count());
+      best          = std::min(best, std::chrono::duration<double, std::micro>(t1 - t0).count());
     }
     return best;
   }
 
   void report(const char *name, double t_original, double t_new, int ops) {
-    std::fprintf(stderr,
-                 "%-40s %12.3f %12.3f %8.2fx\n",
-                 name,
-                 t_original / ops,
-                 t_new / ops,
-                 t_original / t_new);
+    std::fprintf(stderr, "%-40s %12.3f %12.3f %8.2fx\n", name, t_original / ops, t_new / ops, t_original / t_new);
   }
 
   struct Dataset {
@@ -71,12 +63,7 @@ namespace {
 
 int main() {
   // The results go to stderr: PIPAL prints its iterations on stdout.
-  std::fprintf(stderr,
-               "%-40s %12s %12s %9s\n",
-               "microseconds per operation",
-               "original",
-               "new",
-               "speedup");
+  std::fprintf(stderr, "%-40s %12s %12s %9s\n", "microseconds per operation", "original", "new", "speedup");
 
   {
     constexpr int N = 100000;
@@ -109,18 +96,11 @@ int main() {
     const double t1 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
         const double a = amax * (i % 1000) / 1000.0;
-        const auto m   = clothoids::generalized_fresnel_moments<3>(
-            a,
-            2.0 * (i % 7) - 6,
-            0.3);
-        sink = sink + m.C[2] + m.S[2];
+        const auto m   = clothoids::generalized_fresnel_moments<3>(a, 2.0 * (i % 7) - 6, 0.3);
+        sink           = sink + m.C[2] + m.S[2];
       }
     });
-    report(amax < 1 ? "generalized_fresnel<3>, |a| < 0.01"
-                    : "generalized_fresnel<3>, |a| < 10",
-           t0,
-           t1,
-           N);
+    report(amax < 1 ? "generalized_fresnel<3>, |a| < 0.01" : "generalized_fresnel<3>, |a| < 10", t0, t1, N);
   }
 
   {
@@ -149,23 +129,13 @@ int main() {
     const double t0 = best_time_us([&] {
       G2lib::ClothoidCurve c{ "c" };
       for (int i = 0; i < N; ++i) {
-        c.build_G1(0,
-                   0,
-                   -3 + 6.0 * (i % 101) / 100,
-                   1,
-                   0.3,
-                   -3 + 6.0 * (i % 37) / 36);
+        c.build_G1(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36);
         sink = sink + c.length();
       }
     });
     const double t1 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
-        const auto r = clothoids::build_G1(0,
-                                           0,
-                                           -3 + 6.0 * (i % 101) / 100,
-                                           1,
-                                           0.3,
-                                           -3 + 6.0 * (i % 37) / 36);
+        const auto r = clothoids::build_G1(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36);
         sink         = sink + r.curve.length();
       }
     });
@@ -178,24 +148,13 @@ int main() {
       G2lib::ClothoidCurve c{ "c" };
       G2lib::G2derivative G;
       for (int i = 0; i < N; ++i) {
-        c.build_G1_D(0,
-                     0,
-                     -3 + 6.0 * (i % 101) / 100,
-                     1,
-                     0.3,
-                     -3 + 6.0 * (i % 37) / 36,
-                     G);
+        c.build_G1_D(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36, G);
         sink = sink + G.k__L;
       }
     });
     const double t1 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
-        const auto r = clothoids::build_G1_D(0,
-                                             0,
-                                             -3 + 6.0 * (i % 101) / 100,
-                                             1,
-                                             0.3,
-                                             -3 + 6.0 * (i % 37) / 36);
+        const auto r = clothoids::build_G1_D(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36);
         sink         = sink + r.derivatives.kappa0.d_theta0;
       }
     });
@@ -228,9 +187,7 @@ int main() {
     });
     const double t1 = best_time_us([&] {
       loop([&](double th0, double k0, double th1, double k1) {
-        sink = sink +
-               clothoids::solve_G2_3arc({ 0, 0, th0, k0 }, { 1, 0, th1, k1 })
-                   .iterations;
+        sink = sink + clothoids::solve_G2_3arc({ 0, 0, th0, k0 }, { 1, 0, th1, k1 }).iterations;
       });
     });
     report("G2 3-arc Hermite", t0, t1, ops);
@@ -243,8 +200,7 @@ int main() {
       L.build_G2(n, d.x.data(), d.y.data(), 1.0, 4.0);
       sink = sink + L.length();
     });
-    std::vector<double> ws(
-        clothoids::list_workspace_size(static_cast<std::size_t>(n)));
+    std::vector<double> ws(clothoids::list_workspace_size(static_cast<std::size_t>(n)));
     clothoids::ClothoidList L1;
     const double t1 = best_time_us([&] {
       static_cast<void>(L1.build_G2(d.x, d.y, 1.0, 4.0, ws));
@@ -262,18 +218,14 @@ int main() {
       L.build_G2_cyclic(n, d.x.data(), d.y.data());
       sink = sink + L.length();
     });
-    std::vector<double> ws(
-        clothoids::list_workspace_size(static_cast<std::size_t>(n)));
+    std::vector<double> ws(clothoids::list_workspace_size(static_cast<std::size_t>(n)));
     clothoids::ClothoidList L1;
     const double t1 = best_time_us([&] {
       static_cast<void>(L1.build_G2_cyclic(d.x, d.y, ws));
       sink = sink + L1.length();
     });
     char name[64];
-    std::snprintf(name,
-                  sizeof(name),
-                  "ClothoidList::build_G2_cyclic, n = %d",
-                  n);
+    std::snprintf(name, sizeof(name), "ClothoidList::build_G2_cyclic, n = %d", n);
     report(name, t0, t1, 1);
   }
 
@@ -281,12 +233,8 @@ int main() {
     const Dataset d = spiral(12);
     const int n     = 12;
     std::vector<double> theta(12);
-    const G2lib::TargetType tt[]       = { G2lib::TargetType::P6,
-                                           G2lib::TargetType::P7 };
-    const clothoids::SplineTarget nt[] = {
-      clothoids::SplineTarget::min_length,
-      clothoids::SplineTarget::min_kappa2
-    };
+    const G2lib::TargetType tt[]       = { G2lib::TargetType::P6, G2lib::TargetType::P7 };
+    const clothoids::SplineTarget nt[] = { clothoids::SplineTarget::min_length, clothoids::SplineTarget::min_kappa2 };
     for (int k = 0; k < 2; ++k) {
       const double t0 = best_time_us(
           [&] {
@@ -299,12 +247,10 @@ int main() {
           3);
       std::vector<double> ws(clothoids::spline_workspace_size(12));
       const double t1 = best_time_us([&] {
-        static_cast<void>(
-            clothoids::spline_angles_G2_optimal(d.x, d.y, nt[k], theta, ws));
+        static_cast<void>(clothoids::spline_angles_G2_optimal(d.x, d.y, nt[k], theta, ws));
         sink = sink + theta[0];
       });
-      report(k == 0 ? "optimal spline P6, n = 12 (PIPAL vs new)"
-                    : "optimal spline P7, n = 12 (PIPAL vs new)",
+      report(k == 0 ? "optimal spline P6, n = 12 (PIPAL vs new)" : "optimal spline P7, n = 12 (PIPAL vs new)",
              t0,
              t1,
              1);

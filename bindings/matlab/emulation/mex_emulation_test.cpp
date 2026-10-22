@@ -149,15 +149,14 @@ int main() {
     auto p0 = row({ 0, 0, 0.5, 0.2 });
     auto p1 = row({ 6, 2, -1.0, -0.3 });
     auto r  = call({ c.get(), p0.get(), p1.get() }, 3);
-    check(r.size() == 3 && r[0]->m == 3 && r[0]->n == 6 && r[1]->text == "ok",
-          "g2_3arc");
+    check(r.size() == 3 && r[0]->m == 3 && r[0]->n == 6 && r[1]->text == "ok", "g2_3arc");
     // evaluate the solution at its end
     auto e     = str("eval");
     double len = r[0]->data[15] + r[0]->data[16] + r[0]->data[17];
     auto s     = row({ 0.0, len });
     auto v     = call({ e.get(), r[0].get(), s.get() }, 4);
-    check(v.size() == 4 && near(v[0]->data[1], 6, 1e-9) &&
-              near(v[1]->data[1], 2, 1e-9) && near(v[3]->data[1], -0.3, 1e-9),
+    check(v.size() == 4 && near(v[0]->data[1], 6, 1e-9) && near(v[1]->data[1], 2, 1e-9) &&
+              near(v[3]->data[1], -0.3, 1e-9),
           "eval of the 3-arc solution");
   }
   {
@@ -170,27 +169,22 @@ int main() {
     check(r.size() == 2 && r[0]->m == 4 && r[1]->text == "ok", "list_G2");
     auto k0 = num(0.1);
     auto k1 = num(-0.1);
-    auto r2 = call(
-        { c.get(), x.get(), y.get(), a.get(), k0.get(), b.get(), k1.get() },
-        2);
-    check(r2.size() == 2 && r2[0]->m == 8 && r2[1]->text == "ok",
-          "list_G2 with curvatures");
+    auto r2 = call({ c.get(), x.get(), y.get(), a.get(), k0.get(), b.get(), k1.get() }, 2);
+    check(r2.size() == 2 && r2[0]->m == 8 && r2[1]->text == "ok", "list_G2 with curvatures");
     auto t  = str("min_jerk2");
     auto co = str("list_G2_optimal");
     auto r3 = call({ co.get(), x.get(), y.get(), t.get() }, 2);
     check(r3.size() == 2 && r3[1]->text == "ok", "list_G2_optimal");
     auto sa = str("spline_angles");
     auto r4 = call({ sa.get(), x.get(), y.get(), a.get(), b.get() }, 3);
-    check(r4.size() == 3 && r4[0]->n == 5 && r4[0]->data[0] == 0.3,
-          "spline_angles");
+    check(r4.size() == 3 && r4[0]->n == 5 && r4[0]->data[0] == 0.3, "spline_angles");
   }
   {
     auto c = str("list_G2_cyclic");
     auto x = row({ 0, 2, 4, 4, 2, 0 });
     auto y = row({ 0, 3, 2, 0, -1, 0 });
     auto r = call({ c.get(), x.get(), y.get() }, 2);
-    check(r.size() == 2 && r[0]->m == 5 && r[1]->text == "ok",
-          "list_G2_cyclic");
+    check(r.size() == 2 && r[0]->m == 5 && r[1]->text == "ok", "list_G2_cyclic");
     auto e   = str("eval");
     double L = 0;
     for (std::size_t i = 0; i < 5; ++i) {
@@ -199,9 +193,8 @@ int main() {
     auto s      = row({ 1.0, 1.0 + L });
     auto off    = num(0);
     auto closed = num(1);
-    auto v = call({ e.get(), r[0].get(), s.get(), off.get(), closed.get() }, 2);
-    check(v.size() == 2 && near(v[0]->data[0], v[0]->data[1], 1e-12),
-          "closed eval");
+    auto v      = call({ e.get(), r[0].get(), s.get(), off.get(), closed.get() }, 2);
+    check(v.size() == 2 && near(v[0]->data[0], v[0]->data[1], 1e-12), "closed eval");
   }
   {
     // errors are reported through mexErrMsgIdAndTxt
@@ -210,13 +203,11 @@ int main() {
     auto g = str("generalized_fresnel");
     auto n = num(6);
     auto z = num(0);
-    check(call({ g.get(), n.get(), z.get(), z.get(), z.get() }, 2).empty(),
-          "nk out of range");
+    check(call({ g.get(), n.get(), z.get(), z.get(), z.get() }, 2).empty(), "nk out of range");
     auto l = str("list_G2");
     auto x = row({ 0, 1, 2 });
     auto y = row({ 0, 1 });
-    check(call({ l.get(), x.get(), y.get(), z.get(), z.get() }, 2).empty(),
-          "size mismatch");
+    check(call({ l.get(), x.get(), y.get(), z.get(), z.get() }, 2).empty(), "size mismatch");
   }
   if (failures == 0) {
     std::printf("all MEX gateway checks passed\n");

@@ -29,8 +29,7 @@ TEST_CASE("fresnel_cs matches the original library", "[fresnel]") {
 
 TEST_CASE("fresnel_cs against quadrature", "[fresnel]") {
   const auto &q = test::quadrature();
-  for (double x :
-       { -7.5, -2.0, -0.3, 0.0, 0.2, 0.99, 1.0, 3.7, 5.99, 6.01, 9.0 }) {
+  for (double x : { -7.5, -2.0, -0.3, 0.0, 0.2, 0.99, 1.0, 3.7, 5.99, 6.01, 9.0 }) {
     INFO("x = " << x);
     const double C = q.integrate(
         [](double t) {
@@ -70,9 +69,7 @@ TEST_CASE("fresnel_cs limits and symmetry", "[fresnel]") {
 namespace {
 
   // X_k(a, b, c), Y_k(a, b, c) by quadrature.
-  clothoids::FresnelMoments<5> quadrature_moments(double a,
-                                                  double b,
-                                                  double c) {
+  clothoids::FresnelMoments<5> quadrature_moments(double a, double b, double c) {
     clothoids::FresnelMoments<5> m;
     const auto &q = test::quadrature();
     for (std::size_t k = 0; k < 5; ++k) {
@@ -97,11 +94,9 @@ namespace {
 }  // namespace
 
 TEST_CASE("generalized Fresnel moments against quadrature", "[fresnel]") {
-  // For |a| >= 0.01 the moments come from a transformation to C(x), S(x)
-  // that is ill conditioned for small |a| (inherited from the original, see
-  // docs/TOFIX.md): the bounds are the worst errors on this grid, moments
-  // k >= 3 are not checked there. The series used for |a| < 0.01 is
-  // accurate for every k.
+  // For |a| >= 0.01 the moments come from a transformation to C(x), S(x) that is ill conditioned for small |a|
+  // (inherited from the original, see docs/TOFIX.md): the bounds are the worst errors on this grid, moments k >= 3 are
+  // not checked there. The series used for |a| < 0.01 is accurate for every k.
   constexpr double large_a_tolerance[5] = { 2e-12, 1e-11, 5e-8, 0, 0 };
   for (const auto &row : reference::generalized_fresnel) {
     INFO("a = " << row.a << " b = " << row.b << " c = " << row.c);
@@ -116,22 +111,19 @@ TEST_CASE("generalized Fresnel moments against quadrature", "[fresnel]") {
         CHECK_THAT(m.S[k], WithinAbs(exact.S[k], tol));
       }
     }
-    // the same value through another code path: equal up to the rounding
-    // (compilers may fuse multiply-adds differently in the two paths)
+    // the same value through another code path: equal up to the rounding (compilers may fuse multiply-adds differently
+    // in the two paths)
     const clothoids::FresnelCS f = generalized_fresnel_cs(row.a, row.b, row.c);
     CHECK_THAT(f.C, WithinAbs(m.C[0], 1e-14));
     CHECK_THAT(f.S, WithinAbs(m.S[0], 1e-14));
   }
 }
 
-TEST_CASE(
-    "generalized Fresnel moments are never less accurate than the original",
-    "[fresnel]") {
-  // The original loses accuracy for small |a| and large negative b (the
-  // switch between recurrence and Lommel series used b instead of |b|).
-  // Only the series for |a| < 0.01 differs from the original: for larger |a|
-  // the two compute the same formulas and their errors differ only by the
-  // rounding of the math library of the platform of the reference data.
+TEST_CASE("generalized Fresnel moments are never less accurate than the original", "[fresnel]") {
+  // The original loses accuracy for small |a| and large negative b (the switch between recurrence and Lommel series
+  // used b instead of |b|). Only the series for |a| < 0.01 differs from the original: for larger |a| the two compute
+  // the same formulas and their errors differ only by the rounding of the math library of the platform of the reference
+  // data.
   int improved = 0;
   for (const auto &row : reference::generalized_fresnel) {
     if (std::abs(row.a) >= 0.01) {
@@ -142,10 +134,8 @@ TEST_CASE(
     const auto m     = generalized_fresnel_moments<5>(row.a, row.b, row.c);
     for (std::size_t k = 0; k < 5; ++k) {
       INFO("k = " << k);
-      const double ref_err = std::max(std::abs(row.C[k] - exact.C[k]),
-                                      std::abs(row.S[k] - exact.S[k]));
-      const double err     = std::max(std::abs(m.C[k] - exact.C[k]),
-                                      std::abs(m.S[k] - exact.S[k]));
+      const double ref_err = std::max(std::abs(row.C[k] - exact.C[k]), std::abs(row.S[k] - exact.S[k]));
+      const double err     = std::max(std::abs(m.C[k] - exact.C[k]), std::abs(m.S[k] - exact.S[k]));
       CHECK(err <= 1.01 * ref_err + 2e-13);
       if (ref_err > 1e-10 && err < 1e-13) {
         ++improved;

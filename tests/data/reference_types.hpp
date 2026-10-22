@@ -1,7 +1,7 @@
 // Row types of the golden data in reference_data.hpp.
 //
-// The data is produced by tools/reference_generator, which runs the original
-// library (ebertolazzi/Clothoids, branch Clothoids3.0).
+// The data is produced by tools/reference_generator, which runs the original library (ebertolazzi/Clothoids, branch
+// Clothoids3.0).
 #pragma once
 
 namespace reference {
@@ -96,8 +96,7 @@ namespace reference {
     int npts;
   };
 
-  // kind: "G1" (angles guessed), "G2K" (end angles and curvatures), "G2C"
-  // (cyclic)
+  // kind: "G1" (angles guessed), "G2K" (end angles and curvatures), "G2C" (cyclic)
   struct ListRow {
     const char *kind;
     const char *dataset;

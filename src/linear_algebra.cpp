@@ -4,6 +4,8 @@
 
 namespace clothoids::detail {
 
+  // -- Solve2x2 -------------------------------------------------------------------------------------------------------
+
   bool Solve2x2::factorize(const real_type A[2][2]) noexcept {
     // Full pivoting.
     real_type Amax = std::abs(A[0][0]);
@@ -52,15 +54,13 @@ namespace clothoids::detail {
     if (m_singular) {
       // x = L^+ P b
       const real_type l10 = m_LU[1][0];
-      real_type tmp = (b[m_i[0]] + l10 * b[m_i[1]]) /
-                      ((1 + l10 * l10) *
-                       (m_LU[0][0] * m_LU[0][0] + m_LU[0][1] * m_LU[0][1]));
-      x[m_j[0]]     = tmp * m_LU[0][0];
-      x[m_j[1]]     = tmp * m_LU[0][1];
+      real_type tmp       = (b[m_i[0]] + l10 * b[m_i[1]]) /
+                            ((1 + l10 * l10) * (m_LU[0][0] * m_LU[0][0] + m_LU[0][1] * m_LU[0][1]));
+      x[m_j[0]]           = tmp * m_LU[0][0];
+      x[m_j[1]]           = tmp * m_LU[0][1];
       // consistency check
       tmp = m_LU[0][0] * x[m_j[0]] + m_LU[0][1] * x[m_j[1]];
-      return std::hypot(b[m_i[0]] - tmp, b[m_i[1]] + tmp * l10) <
-             std::hypot(b[0], b[1]) * m_epsi;
+      return std::hypot(b[m_i[0]] - tmp, b[m_i[1]] + tmp * l10) < std::hypot(b[0], b[1]) * m_epsi;
     }
     x[m_j[0]] = b[m_i[0]];
     x[m_j[1]] = b[m_i[1]] - m_LU[1][0] * x[m_j[0]];
@@ -69,10 +69,9 @@ namespace clothoids::detail {
     return std::isfinite(x[0]) && std::isfinite(x[1]);
   }
 
-  // ---------------------------------------------------------------------------
+  // -- TridiagonalLU --------------------------------------------------------------------------------------------------
 
-  TridiagonalLU make_tridiagonal(std::span<real_type> buffer,
-                                 std::size_t n) noexcept {
+  TridiagonalLU make_tridiagonal(std::span<real_type> buffer, std::size_t n) noexcept {
     CLOTHOIDS_ASSERT(buffer.size() >= tridiagonal_storage(n));
     TridiagonalLU t;
     if (n == 0) {
@@ -148,7 +147,7 @@ namespace clothoids::detail {
     }
     for (std::size_t k = n; k-- > 2;) {
       const std::size_t i = k - 2;
-      b[i] = (b[i] - du[i] * b[i + 1] - du2[i] * b[i + 2]) / d[i];
+      b[i]                = (b[i] - du[i] * b[i + 1] - du2[i] * b[i + 2]) / d[i];
     }
   }
 

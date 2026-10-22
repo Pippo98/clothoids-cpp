@@ -1,18 +1,5 @@
-// A sequence of clothoids parametrized by the cumulated arc length.
-//
-// ClothoidListBase holds all the algorithms; the storage of the segments comes
-// from the derived class:
-//
-//   ClothoidList       grows on the heap, copyable;
-//   FixedClothoidList  fixed capacity on memory given by the caller (e.g.
-//                      static arrays, see ClothoidListBuffer): never
-//                      allocates, not copyable.
-//
-// The builders that solve for the spline angles need list_workspace_size(n)
-// reals of scratch memory; ClothoidList also has overloads that allocate it.
-//
-// Evaluation at an abscissa s outside [0, length()] extends the first or the
-// last segment, unless the list is closed: then s is wrapped.
+/// @file
+/// @brief A sequence of clothoids parametrized by the cumulated arc length.
 #pragma once
 
 #include <array>
@@ -28,78 +15,136 @@
 
 namespace clothoids {
 
-  // Reals of scratch memory needed by the list builders for npts points.
+  /// @defgroup list Clothoid lists
+  /// @brief A sequence of clothoids parametrized by the cumulated arc length.
+  ///
+  /// ClothoidListBase holds all the algorithms; the storage of the segments comes from the derived class:
+  /// - ClothoidList grows on the heap and is copyable;
+  /// - FixedClothoidList has a fixed capacity on memory given by the caller (e.g. static arrays, see
+  ///   ClothoidListBuffer): it never allocates and is not copyable.
+  ///
+  /// The builders that solve for the spline angles need list_workspace_size(n) reals of scratch memory; ClothoidList
+  /// also has overloads that allocate it.
+  ///
+  /// Evaluation at an abscissa s outside [0, length()] extends the first or the last segment, unless the list is
+  /// closed: then s is wrapped.
+  /// @{
+
+  /// @name List workspace
+  /// @{
+
+  /// @brief Number of reals of the workspace of the list builders.
+  /// @param npts Number of points.
   [[nodiscard]] std::size_t list_workspace_size(std::size_t npts) noexcept;
 
-  // list_workspace_size(NPTS) as a constant expression, to size static
-  // storage: std::array<double, list_workspace_size_v<32>>.
+  /// @brief list_workspace_size(NPTS) as a constant expression, to size static storage.
+  ///
+  /// For example `std::array<double, list_workspace_size_v<32>> workspace;`.
+  /// @tparam NPTS Number of points.
   template <std::size_t NPTS>
-  inline constexpr std::size_t
-      list_workspace_size_v = NPTS + spline_workspace_size_v<NPTS>;
+  inline constexpr std::size_t list_workspace_size_v = NPTS + spline_workspace_size_v<NPTS>;
 
-  // Storage for a FixedClothoidList of up to N segments, e.g. in static
-  // memory: FixedClothoidList list(buffer.segments, buffer.abscissae).
+  /// @}
+
+  /// @brief Storage for a FixedClothoidList of up to N segments, e.g. in static memory.
+  ///
+  /// For example `FixedClothoidList list(buffer.segments, buffer.abscissae);`.
+  /// @tparam N Number of segments.
   template <std::size_t N>
   struct ClothoidListBuffer {
-    std::array<ClothoidCurve, N> segments{};
-    std::array<real_type, N + 1> abscissae{};
+    std::array<ClothoidCurve, N> segments{};   ///< Storage of the segments.
+    std::array<real_type, N + 1> abscissae{};  ///< Storage of the abscissae of the breakpoints.
   };
 
-  // Angles at the three points of the biarc through them (used to guess the
-  // tangents of a G1 list).
-  struct ThreePointAngles {
-    bool ok{ false };
-    real_type theta_begin{ 0 };
-    real_type theta_middle{ 0 };
-    real_type theta_end{ 0 };
-  };
-
-  [[nodiscard]] ThreePointAngles three_point_angles(Vec2 p0,
-                                                    Vec2 p1,
-                                                    Vec2 p2) noexcept;
-
-  // Segment index and local abscissa of a list abscissa.
+  /// @brief Segment index and local abscissa of a list abscissa, see ClothoidListBase::locate().
   struct SegmentLocation {
-    std::size_t index{ 0 };
-    real_type s{ 0 };
+    std::size_t index{ 0 };  ///< Index of the segment.
+    real_type s{ 0 };        ///< Abscissa on the segment.
   };
 
+  /// @brief Sequence of clothoids parametrized by the cumulated arc length: the algorithms of the lists.
+  ///
+  /// The storage of the segments comes from the derived classes ClothoidList and FixedClothoidList. The builders
+  /// replace the content of the list; when they fail the list is left empty or unchanged.
   class ClothoidListBase {
    public:
-    ClothoidListBase(const ClothoidListBase &)            = delete;
+    /// @brief Not copyable through the base class: see assign().
+    ClothoidListBase(const ClothoidListBase &) = delete;
+    /// @brief Not copyable through the base class: see assign().
     ClothoidListBase &operator=(const ClothoidListBase &) = delete;
 
-    // -- building
-    // ---------------------------------------------------------------
+    /// @name Building segment by segment
+    /// @{
 
-    // Remove the segments (the storage is kept) and open the list.
+    /// @brief Removes the segments (the storage is kept) and opens the list.
     void clear() noexcept;
 
-    // Replace the content with a copy of `other`.
+    /// @brief Replaces the content with a copy of another list.
+    /// @param other The list to copy.
+    /// @return Status::capacity_exceeded when the segments of @p other do not fit in the storage.
     Status assign(const ClothoidListBase &other);
 
-    // Append a segment; it is not checked that it starts where the list ends.
-    // Returns false if the capacity is exhausted.
+    /// @brief Appends a segment; it is not checked that it starts where the list ends.
+    /// @param c The segment.
+    /// @return False when the capacity is exhausted.
     bool push_back(const ClothoidCurve &c);
-    // Append a segment starting at the end of the (not empty) list.
+
+    /// @brief Appends a segment starting at the end of the list, with its final angle.
+    /// @param kappa0 Initial curvature of the segment.
+    /// @param dkappa Derivative of the curvature of the segment.
+    /// @param length Length of the segment.
+    /// @return False when the capacity is exhausted.
+    /// @pre The list is not empty.
     bool push_back(real_type kappa0, real_type dkappa, real_type length);
-    // Append the segments of a G2 Hermite solution.
+
+    /// @brief Appends the two segments of a G2 Hermite solution.
+    /// @param sol The solution, see solve_G2_2arc().
+    /// @return False when the capacity is exhausted.
     bool push_back(const G2Solution<2> &sol);
+
+    /// @brief Appends the three segments of a G2 Hermite solution.
+    /// @param sol The solution, see solve_G2_3arc().
+    /// @return False when the capacity is exhausted.
     bool push_back(const G2Solution<3> &sol);
-    // Append the G1 clothoid from the end of the (not empty) list to
-    // (x1, y1, theta1).
+
+    /// @brief Appends the G1 clothoid from the end of the list to (x1, y1) with angle theta1, see build_G1().
+    /// @param x1 x coordinate of the final point.
+    /// @param y1 y coordinate of the final point.
+    /// @param theta1 Final tangent angle, in radians.
+    /// @return The status of build_G1(), or Status::capacity_exceeded when the capacity is exhausted.
+    /// @pre The list is not empty.
     Status push_back_G1(real_type x1, real_type y1, real_type theta1);
 
-    // G1 list through the points with the given angles.
-    Status build_G1(std::span<const real_type> x,
-                    std::span<const real_type> y,
-                    std::span<const real_type> theta);
+    /// @}
 
-    // G1 list through the points; the angles are those of the biarcs through
-    // each triple of consecutive points.
+    /// @name Building through points
+    /// @{
+
+    /// @brief G1 list through the points with the given angles: n - 1 segments.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta Angles at the points, same size as x.
+    /// @return Status::invalid_input when there are less than 2 points or the sizes differ,
+    ///         Status::capacity_exceeded when the capacity is too small, or the status of a failed build_G1().
+    Status build_G1(std::span<const real_type> x, std::span<const real_type> y, std::span<const real_type> theta);
+
+    /// @brief G1 list through the points: n - 1 segments, with the angles of the biarcs through each triple of
+    /// consecutive points (see three_point_angles()).
+    ///
+    /// When the last point coincides with the first one the angle at the closing point is the same at both ends.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @return As the other build_G1(), and Status::invalid_input when a biarc does not exist.
     Status build_G1(std::span<const real_type> x, std::span<const real_type> y);
 
-    // G2 spline with assigned initial and final angle (target P1).
+    /// @brief G2 spline with assigned initial and final angle (target P1): n - 1 segments.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param workspace At least list_workspace_size(n) reals of scratch memory.
+    /// @param options Options of the spline solver.
+    /// @return The status of spline_angles_G2() or of build_G1().
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
                     real_type theta_init,
@@ -107,9 +152,19 @@ namespace clothoids {
                     std::span<real_type> workspace,
                     const SplineOptions &options = {});
 
-    // G2 spline with assigned angle and curvature at both ends: the spline
-    // of target P1 whose first and last segments are replaced by the
-    // three-arc G2 Hermite solution (n + 3 segments, 3 when n = 2).
+    /// @brief G2 spline with assigned angle and curvature at both ends: n + 3 segments, 3 when n = 2.
+    ///
+    /// The spline of target P1 whose first and last segments are replaced by the three-arc G2 Hermite solution (see
+    /// solve_G2_3arc()).
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param kappa_init Curvature at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param kappa_end Curvature at the last point.
+    /// @param workspace At least list_workspace_size(n) reals of scratch memory.
+    /// @param options Options of the spline solver.
+    /// @return The status of spline_angles_G2(), build_G1() or solve_G2_3arc().
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
                     real_type theta_init,
@@ -119,101 +174,262 @@ namespace clothoids {
                     std::span<real_type> workspace,
                     const SplineOptions &options = {});
 
-    // Closed G2 spline (target P2); the last point must coincide with the
-    // first one. The list is marked as closed.
+    /// @brief Closed G2 spline (target P2): n - 1 segments; the list is marked as closed.
+    /// @param x x coordinates of the n >= 3 points; the last point must coincide with the first one.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param workspace At least list_workspace_size(n) reals of scratch memory.
+    /// @param options Options of the spline solver.
+    /// @return Status::invalid_input when the last point differs from the first one, or the status of
+    ///         spline_angles_G2_cyclic() or of build_G1().
     Status build_G2_cyclic(std::span<const real_type> x,
                            std::span<const real_type> y,
                            std::span<real_type> workspace,
                            const SplineOptions &options = {});
 
-    // G2 spline whose free angles minimize `target` (targets P4 .. P9).
+    /// @brief G2 spline whose free end angles minimize a functional (targets P4 .. P9): n - 1 segments.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param target Functional to minimize.
+    /// @param workspace At least list_workspace_size(n) reals of scratch memory.
+    /// @param options Options of the spline solver.
+    /// @return The status of spline_angles_G2_optimal() or of build_G1().
     Status build_G2_optimal(std::span<const real_type> x,
                             std::span<const real_type> y,
                             SplineTarget target,
                             std::span<real_type> workspace,
                             const SplineOptions &options = {});
 
-    // -- queries
-    // ----------------------------------------------------------------
+    /// @}
 
+    /// @name Size and segments
+    /// @{
+
+    /// @brief Number of segments.
     [[nodiscard]] std::size_t num_segments() const noexcept;
+
+    /// @brief True when the list has no segments.
     [[nodiscard]] bool empty() const noexcept;
-    // Largest number of segments the current storage can hold.
+
+    /// @brief Largest number of segments the current storage can hold.
     [[nodiscard]] std::size_t capacity() const noexcept;
-    [[nodiscard]] const ClothoidCurve &segment(std::size_t i) const noexcept;
-    [[nodiscard]] std::span<const ClothoidCurve> segments() const noexcept;
-    // Abscissa of the start of each segment followed by the total length
-    // (num_segments() + 1 values, empty for an empty list).
-    [[nodiscard]] std::span<const real_type> abscissae() const noexcept;
+
+    /// @brief Total length, 0 for an empty list.
     [[nodiscard]] real_type length() const noexcept;
 
-    void make_closed() noexcept;
-    void make_open() noexcept;
+    /// @brief One segment.
+    /// @param i Index of the segment.
+    /// @pre i < num_segments().
+    [[nodiscard]] const ClothoidCurve &segment(std::size_t i) const noexcept;
+
+    /// @brief All the segments.
+    [[nodiscard]] std::span<const ClothoidCurve> segments() const noexcept;
+
+    /// @brief Abscissae of the breakpoints: the start of each segment followed by the total length.
+    /// @return num_segments() + 1 values, none for an empty list.
+    [[nodiscard]] std::span<const real_type> abscissae() const noexcept;
+
+    /// @}
+
+    /// @name Closure
+    /// @{
+
+    /// @brief True when the list is closed: the evaluation wraps the abscissa to [0, length()).
     [[nodiscard]] bool is_closed() const noexcept;
 
-    // Index of the segment containing s (binary search).
+    /// @brief Marks the list as closed; the geometry is not checked.
+    void make_closed() noexcept;
+
+    /// @brief Marks the list as open.
+    void make_open() noexcept;
+
+    /// @}
+
+    /// @name Segment lookup
+    /// @{
+
+    /// @brief Index of the segment containing an abscissa (binary search).
+    /// @param s Arc length abscissa.
+    /// @pre The list is not empty.
     [[nodiscard]] std::size_t find_segment(real_type s) const noexcept;
-    // Segment index and local abscissa of s (binary search).
+
+    /// @brief Segment index and local abscissa of an abscissa (binary search).
+    /// @param s Arc length abscissa.
+    /// @pre The list is not empty.
     [[nodiscard]] SegmentLocation locate(real_type s) const noexcept;
-    // As locate(s), checking first segment `hint` and the next one: O(1)
-    // when the list is sampled in order.
-    [[nodiscard]] SegmentLocation locate(real_type s,
-                                         std::size_t hint) const noexcept;
 
-    // -- evaluation (the list must not be empty)
-    // --------------------------------
+    /// @brief As locate(real_type), checking first segment @p hint and the next one.
+    ///
+    /// The lookup is O(1) when the list is sampled in order, passing the index found for the previous abscissa.
+    /// @param s Arc length abscissa.
+    /// @param hint Index of the first segment to check; a wrong hint is harmless.
+    /// @pre The list is not empty.
+    [[nodiscard]] SegmentLocation locate(real_type s, std::size_t hint) const noexcept;
 
-    [[nodiscard]] Vec2 eval(real_type s) const noexcept;
-    [[nodiscard]] Vec2 eval_D(real_type s) const noexcept;
-    [[nodiscard]] Vec2 eval_DD(real_type s) const noexcept;
-    [[nodiscard]] Vec2 eval_DDD(real_type s) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO(real_type s, real_type offset) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO_D(real_type s, real_type offset) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO_DD(real_type s,
-                                   real_type offset) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s,
-                                    real_type offset) const noexcept;
-    [[nodiscard]] real_type X(real_type s) const noexcept;
-    [[nodiscard]] real_type Y(real_type s) const noexcept;
-    [[nodiscard]] real_type theta(real_type s) const noexcept;
-    [[nodiscard]] real_type kappa(real_type s) const noexcept;
-    [[nodiscard]] real_type kappa_D(real_type s) const noexcept;
-    [[nodiscard]] Vec2 tangent(real_type s) const noexcept;
-    [[nodiscard]] Vec2 normal(real_type s) const noexcept;
-    [[nodiscard]] CurveState state(real_type s) const noexcept;
+    /// @}
 
-    [[nodiscard]] CurveState state_begin() const noexcept;
-    [[nodiscard]] CurveState state_end() const noexcept;
+    /// @name Initial and final state
+    /// The list must not be empty.
+    /// @{
+
+    /// @brief x coordinate of the initial point.
     [[nodiscard]] real_type x_begin() const noexcept;
+
+    /// @brief y coordinate of the initial point.
     [[nodiscard]] real_type y_begin() const noexcept;
+
+    /// @brief Initial tangent angle.
     [[nodiscard]] real_type theta_begin() const noexcept;
+
+    /// @brief Initial curvature.
     [[nodiscard]] real_type kappa_begin() const noexcept;
+
+    /// @brief Position, angle and curvature at the initial point.
+    [[nodiscard]] CurveState state_begin() const noexcept;
+
+    /// @brief x coordinate of the final point.
     [[nodiscard]] real_type x_end() const noexcept;
+
+    /// @brief y coordinate of the final point.
     [[nodiscard]] real_type y_end() const noexcept;
+
+    /// @brief Final tangent angle.
     [[nodiscard]] real_type theta_end() const noexcept;
+
+    /// @brief Final curvature.
     [[nodiscard]] real_type kappa_end() const noexcept;
 
-    // -- transformations ------------------------------------------------------
+    /// @brief Position, angle and curvature at the final point.
+    [[nodiscard]] CurveState state_end() const noexcept;
 
+    /// @}
+
+    /// @name Angle and curvature
+    /// The list must not be empty.
+    /// @{
+
+    /// @brief Tangent angle; the builders make it continuous along the list, not only modulo 2 pi.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type theta(real_type s) const noexcept;
+
+    /// @brief Curvature.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type kappa(real_type s) const noexcept;
+
+    /// @brief Derivative of the curvature, the dkappa of the segment containing s.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type kappa_D(real_type s) const noexcept;
+
+    /// @}
+
+    /// @name Position and derivatives
+    /// The list must not be empty.
+    /// @{
+
+    /// @brief Point at an abscissa.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 eval(real_type s) const noexcept;
+
+    /// @brief x coordinate of the point at an abscissa.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type X(real_type s) const noexcept;
+
+    /// @brief y coordinate of the point at an abscissa.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type Y(real_type s) const noexcept;
+
+    /// @brief First derivative of the position: the unit tangent.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 eval_D(real_type s) const noexcept;
+
+    /// @brief Second derivative of the position.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 eval_DD(real_type s) const noexcept;
+
+    /// @brief Third derivative of the position.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 eval_DDD(real_type s) const noexcept;
+
+    /// @brief Unit tangent, the same as eval_D().
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 tangent(real_type s) const noexcept;
+
+    /// @brief Left (ISO) unit normal.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] Vec2 normal(real_type s) const noexcept;
+
+    /// @brief Position, angle and curvature at once.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] CurveState state(real_type s) const noexcept;
+
+    /// @}
+
+    /// @name Offset curve (ISO)
+    /// The list must not be empty.
+    /// @{
+
+    /// @brief Point of the offset curve, eval(s) + offset normal(s).
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO(real_type s, real_type offset) const noexcept;
+
+    /// @brief First derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO_D(real_type s, real_type offset) const noexcept;
+
+    /// @brief Second derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO_DD(real_type s, real_type offset) const noexcept;
+
+    /// @brief Third derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Transformations
+    /// @{
+
+    /// @brief Translates the list by (dx, dy).
+    /// @param dx Translation along x.
+    /// @param dy Translation along y.
     void translate(real_type dx, real_type dy) noexcept;
+
+    /// @brief Rotates the list around a point.
+    /// @param angle Rotation angle, in radians, counterclockwise.
+    /// @param cx x coordinate of the center of rotation.
+    /// @param cy y coordinate of the center of rotation.
     void rotate(real_type angle, real_type cx, real_type cy) noexcept;
-    // Scale by factor > 0 around the initial point.
+
+    /// @brief Scales the list around its initial point.
+    /// @param factor Scale factor.
+    /// @pre factor > 0.
     void scale(real_type factor) noexcept;
-    // Traverse the list in the opposite direction (theta(s) stays
-    // continuous).
+
+    /// @brief Traverses the list in the opposite direction; theta(s) stays continuous.
     void reverse() noexcept;
 
-   protected:
-    ClothoidListBase() noexcept = default;
-    ~ClothoidListBase()         = default;
+    /// @}
 
-    // Storage for `capacity` segments: segments[0..capacity) and
-    // abscissae[0..capacity]; the content is not touched.
-    void set_storage(ClothoidCurve *segments,
-                     real_type *abscissae,
-                     std::size_t capacity) noexcept;
-    // Number of segments and closure flag, for a list copied or moved into
-    // new storage.
+   protected:
+    /// @brief Empty list without storage: the derived class provides it with set_storage().
+    ClothoidListBase() noexcept = default;
+
+    /// @brief Not virtual: a list is never destroyed through the base class.
+    ~ClothoidListBase() = default;
+
+    /// @brief Sets the storage of the segments; the content is not touched.
+    /// @param segments Storage of @p capacity segments.
+    /// @param abscissae Storage of @p capacity + 1 abscissae.
+    /// @param capacity Number of segments the storage can hold.
+    void set_storage(ClothoidCurve *segments, real_type *abscissae, std::size_t capacity) noexcept;
+
+    /// @brief Sets the number of segments and the closure flag, for a list copied or moved into new storage.
+    /// @param num_segments Number of segments.
+    /// @param closed Closure flag.
+    /// @pre num_segments <= capacity().
     void set_content(std::size_t num_segments, bool closed) noexcept;
 
    private:
@@ -232,29 +448,68 @@ namespace clothoids {
     bool m_closed{ false };
   };
 
-  // List with storage on the heap.
+  /// @brief Clothoid list with storage on the heap.
   class ClothoidList final : public ClothoidListBase {
    public:
+    /// @name Construction and assignment
+    /// @{
+
+    /// @brief Empty list; nothing is allocated.
     ClothoidList() noexcept;
+
+    /// @brief Copy of another list.
+    /// @param other The list to copy.
     ClothoidList(const ClothoidList &other);
+
+    /// @brief Takes the storage of another list, which is left empty.
+    /// @param other The list to move from.
     ClothoidList(ClothoidList &&other) noexcept;
+
+    /// @brief Replaces the content with a copy of another list.
+    /// @param other The list to copy.
     ClothoidList &operator=(const ClothoidList &other);
+
+    /// @brief Takes the storage of another list, which is left empty.
+    /// @param other The list to move from.
     ClothoidList &operator=(ClothoidList &&other) noexcept;
+
+    /// @brief Releases the storage.
     ~ClothoidList();
 
-    // Make room for nseg segments.
+    /// @brief Makes room for a number of segments.
+    /// @param nseg Number of segments.
     void reserve(std::size_t nseg);
 
-    // The builders taking a workspace, plus overloads that allocate it.
+    /// @}
+
+    /// @name Building through points with an allocated workspace
+    /// The builders of ClothoidListBase, plus overloads that allocate the workspace.
+    /// @{
+
     using ClothoidListBase::build_G2;
     using ClothoidListBase::build_G2_cyclic;
     using ClothoidListBase::build_G2_optimal;
 
+    /// @brief As ClothoidListBase::build_G2(), allocating the workspace.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param options Options of the spline solver.
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
                     real_type theta_init,
                     real_type theta_end,
                     const SplineOptions &options = {});
+
+    /// @brief As ClothoidListBase::build_G2() with end curvatures, allocating the workspace.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param kappa_init Curvature at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param kappa_end Curvature at the last point.
+    /// @param options Options of the spline solver.
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
                     real_type theta_init,
@@ -262,13 +517,26 @@ namespace clothoids {
                     real_type theta_end,
                     real_type kappa_end,
                     const SplineOptions &options = {});
+
+    /// @brief As ClothoidListBase::build_G2_cyclic(), allocating the workspace.
+    /// @param x x coordinates of the n >= 3 points; the last point must coincide with the first one.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param options Options of the spline solver.
     Status build_G2_cyclic(std::span<const real_type> x,
                            std::span<const real_type> y,
                            const SplineOptions &options = {});
+
+    /// @brief As ClothoidListBase::build_G2_optimal(), allocating the workspace.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param target Functional to minimize.
+    /// @param options Options of the spline solver.
     Status build_G2_optimal(std::span<const real_type> x,
                             std::span<const real_type> y,
                             SplineTarget target,
                             const SplineOptions &options = {});
+
+    /// @}
 
    private:
     bool reserve_storage(std::size_t nseg) override;
@@ -278,16 +546,36 @@ namespace clothoids {
     std::vector<real_type> m_abscissa_storage;
   };
 
-  // List on caller-provided storage of fixed capacity; never allocates.
+  /// @brief Clothoid list on caller-provided storage of fixed capacity; it never allocates.
   class FixedClothoidList final : public ClothoidListBase {
    public:
-    // Capacity: min(segments.size(), abscissae.size() - 1) segments. The
-    // storage must outlive the list.
-    FixedClothoidList(std::span<ClothoidCurve> segments,
-                      std::span<real_type> abscissae) noexcept;
+    /// @brief Empty list on the given storage, which must outlive the list.
+    ///
+    /// The capacity is min(segments.size(), abscissae.size() - 1) segments; see ClothoidListBuffer.
+    /// @param segments Storage of the segments.
+    /// @param abscissae Storage of the abscissae of the breakpoints.
+    FixedClothoidList(std::span<ClothoidCurve> segments, std::span<real_type> abscissae) noexcept;
 
    private:
     bool reserve_storage(std::size_t nseg) noexcept override;
   };
+
+  /// @brief Angles at the three points of the biarc through them, see three_point_angles().
+  struct ThreePointAngles {
+    bool ok{ false };             ///< False when the biarc does not exist (e.g. coincident points).
+    real_type theta_begin{ 0 };   ///< Angle at the first point.
+    real_type theta_middle{ 0 };  ///< Angle at the middle point.
+    real_type theta_end{ 0 };     ///< Angle at the last point.
+  };
+
+  /// @brief Angles at three points of the biarc through them; used to guess the tangents of a G1 list.
+  ///
+  /// The biarc is made of two circle arcs meeting at @p p1 with a common tangent.
+  /// @param p0 First point.
+  /// @param p1 Middle point.
+  /// @param p2 Last point.
+  [[nodiscard]] ThreePointAngles three_point_angles(Vec2 p0, Vec2 p1, Vec2 p2) noexcept;
+
+  /// @}
 
 }  // namespace clothoids

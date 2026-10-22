@@ -55,6 +55,7 @@ object files make both libraries:
 | `CLOTHOIDS_BUILD_PYTHON`     | OFF              | Python module (needs the Python headers)        |
 | `CLOTHOIDS_BUILD_MATLAB`     | OFF              | MEX file (needs MATLAB, found by `FindMatlab`)  |
 | `CLOTHOIDS_BUILD_C_API`      | OFF              | C interface `libclothoids_c`, used by Maple     |
+| `CLOTHOIDS_BUILD_DOCS`       | OFF              | target `clothoids_docs`, API documentation (needs Doxygen) |
 | `CLOTHOIDS_ENABLE_IPO`       | OFF              | link time optimization, see [Performance](#performance) |
 | `CLOTHOIDS_INSTALL`          | ON at top level  | install rules and CMake package                 |
 
@@ -67,6 +68,17 @@ UndefinedBehaviorSanitizer; it also installs the Python package with pip,
 builds a program against the installed CMake package and through
 FetchContent (`tests/package`), and checks the formatting with the pinned
 clang-format.
+
+### API documentation
+
+Every public header is documented with Doxygen comments, grouped in topics
+(Fresnel integrals, clothoid curve, G1 and G2 Hermite interpolation, splines,
+lists, C interface) and, inside each header, in blocks of related functions.
+
+```sh
+cmake -S clothoids -B build -DCLOTHOIDS_BUILD_DOCS=ON
+cmake --build build --target clothoids_docs   # writes build/docs/html/index.html
+```
 
 ### Using the library from CMake
 
@@ -419,7 +431,7 @@ bindings/maple/      Maple package on the C interface, example
 tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration
-docs/                TOFIX.md
+docs/                TOFIX.md, Doxygen configuration (CMakeLists.txt)
 .github/workflows/   CI
 ```
 

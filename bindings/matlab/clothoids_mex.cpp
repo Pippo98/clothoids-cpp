@@ -1,31 +1,28 @@
 // MATLAB / Octave interface: a thin, stateless layer over the C++ library.
 //
-// A clothoid is a row [x0 y0 theta0 kappa0 dkappa length]; a list of
-// clothoids is a matrix with one such row per segment; a curve state is
-// [x y theta kappa]. Every call returns the status as its last output (a
-// char array, 'ok' on success).
+// A clothoid is a row [x0 y0 theta0 kappa0 dkappa length]; a list of clothoids is a matrix with one such row per
+// segment; a curve state is [x y theta kappa]. Every call returns the status as its last output (a char array, 'ok' on
+// success).
 //
 //   [C, S]               = clothoids_mex('fresnel', x)
 //   [C, S]               = clothoids_mex('generalized_fresnel', nk, a, b, c)
 //   [P, status, iter]    = clothoids_mex('g1', x0, y0, theta0, x1, y1, theta1)
-//   [P, status, iter]    = clothoids_mex('g2_2arc' | 'g2_clc' | 'g2_3arc', p0,
-//   p1) [theta, status, it]  = clothoids_mex('spline_angles', x, y, theta0,
-//   theta1) [theta, status, it]  = clothoids_mex('spline_angles_cyclic', x, y)
+//   [P, status, iter]    = clothoids_mex('g2_2arc' | 'g2_clc' | 'g2_3arc', p0, p1)
+//   [theta, status, it]  = clothoids_mex('spline_angles', x, y, theta0, theta1)
+//   [theta, status, it]  = clothoids_mex('spline_angles_cyclic', x, y)
 //   [theta, status, it]  = clothoids_mex('spline_angles_optimal', x, y, target)
 //   [P, status]          = clothoids_mex('list_G1', x, y [, theta])
 //   [P, status]          = clothoids_mex('list_G2', x, y, theta0, theta1)
-//   [P, status]          = clothoids_mex('list_G2', x, y, theta0, kappa0,
-//   theta1, kappa1) [P, status]          = clothoids_mex('list_G2_cyclic', x,
-//   y) [P, status]          = clothoids_mex('list_G2_optimal', x, y, target)
+//   [P, status]          = clothoids_mex('list_G2', x, y, theta0, kappa0, theta1, kappa1)
+//   [P, status]          = clothoids_mex('list_G2_cyclic', x, y)
+//   [P, status]          = clothoids_mex('list_G2_optimal', x, y, target)
 //   [x, y, theta, kappa] = clothoids_mex('eval', P, s [, offset [, closed]])
-//   [dx, dy]             = clothoids_mex('eval_D' | 'eval_DD' | 'eval_DDD', P,
-//   s)
+//   [dx, dy]             = clothoids_mex('eval_D' | 'eval_DD' | 'eval_DDD', P, s)
 //
-// target is one of 'min_end_dkappa', 'min_end_lengths', 'min_length',
-// 'min_kappa2', 'min_dkappa2', 'min_jerk2'.
+// target is one of 'min_end_dkappa', 'min_end_lengths', 'min_length', 'min_kappa2', 'min_dkappa2', 'min_jerk2'.
 //
-// Only the C MEX API is used, so the file builds with MATLAB (matlab_add_mex
-// in CMake) and with Octave (mkoctfile --mex).
+// Only the C MEX API is used, so the file builds with MATLAB (matlab_add_mex in CMake) and with Octave
+// (mkoctfile --mex).
 
 #include <mex.h>
 
@@ -41,6 +38,8 @@
 namespace {
 
   using namespace clothoids;
+
+  // -- Helpers --------------------------------------------------------------------------------------------------------
 
   [[noreturn]] void fail(const char *msg) {
     mexErrMsgIdAndTxt("clothoids:mex", "%s", msg);
@@ -111,8 +110,7 @@ namespace {
 
   // Column vector (or row vector when `row`) with the given values.
   mxArray *make_vector(std::span<const double> v, bool row = false) {
-    mxArray *a = row ? mxCreateDoubleMatrix(1, v.size(), mxREAL)
-                     : mxCreateDoubleMatrix(v.size(), 1, mxREAL);
+    mxArray *a = row ? mxCreateDoubleMatrix(1, v.size(), mxREAL) : mxCreateDoubleMatrix(v.size(), 1, mxREAL);
     if (!v.empty()) {
       std::memcpy(mxGetPr(a), v.data(), v.size() * sizeof(double));
     }
@@ -145,12 +143,7 @@ namespace {
     ClothoidList L;
     L.reserve(n);
     for (std::size_t i = 0; i < n; ++i) {
-      L.push_back(ClothoidCurve(p[i],
-                                p[i + n],
-                                p[i + 2 * n],
-                                p[i + 3 * n],
-                                p[i + 4 * n],
-                                p[i + 5 * n]));
+      L.push_back(ClothoidCurve(p[i], p[i + n], p[i + 2 * n], p[i + 3 * n], p[i + 4 * n], p[i + 5 * n]));
     }
     return L;
   }
@@ -161,7 +154,7 @@ namespace {
     }
   }
 
-  // ------------------------------------------------------------------------
+  // -- Commands -------------------------------------------------------------------------------------------------------
 
   void do_fresnel(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_nargs(nrhs, 1, 1, "[C, S] = clothoids_mex('fresnel', x)");
@@ -187,14 +180,8 @@ namespace {
     }
   }
 
-  void do_generalized_fresnel(int nlhs,
-                              mxArray *plhs[],
-                              int nrhs,
-                              const mxArray *prhs[]) {
-    check_nargs(nrhs,
-                4,
-                4,
-                "[C, S] = clothoids_mex('generalized_fresnel', nk, a, b, c)");
+  void do_generalized_fresnel(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_nargs(nrhs, 4, 4, "[C, S] = clothoids_mex('generalized_fresnel', nk, a, b, c)");
     const double nk = get_scalar(prhs[0]);
     const double a  = get_scalar(prhs[1]);
     const double b  = get_scalar(prhs[2]);
@@ -215,11 +202,7 @@ namespace {
   }
 
   void do_g1(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    check_nargs(nrhs,
-                6,
-                6,
-                "[P, status, iter] = clothoids_mex('g1', x0, y0, theta0, x1, "
-                "y1, theta1)");
+    check_nargs(nrhs, 6, 6, "[P, status, iter] = clothoids_mex('g1', x0, y0, theta0, x1, y1, theta1)");
     double v[6];
     for (int i = 0; i < 6; ++i) {
       v[i] = get_scalar(prhs[i]);
@@ -245,15 +228,8 @@ namespace {
     }
   }
 
-  void do_g2(std::string_view cmd,
-             int nlhs,
-             mxArray *plhs[],
-             int nrhs,
-             const mxArray *prhs[]) {
-    check_nargs(nrhs,
-                2,
-                2,
-                "[P, status, iter] = clothoids_mex('g2_3arc', p0, p1)");
+  void do_g2(std::string_view cmd, int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_nargs(nrhs, 2, 2, "[P, status, iter] = clothoids_mex('g2_3arc', p0, p1)");
     const CurveState p0 = get_state(prhs[0]);
     const CurveState p1 = get_state(prhs[1]);
     if (cmd == "g2_2arc") {
@@ -265,11 +241,7 @@ namespace {
     }
   }
 
-  void do_spline_angles(std::string_view cmd,
-                        int nlhs,
-                        mxArray *plhs[],
-                        int nrhs,
-                        const mxArray *prhs[]) {
+  void do_spline_angles(std::string_view cmd, int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     const bool open    = cmd == "spline_angles";
     const bool cyclic  = cmd == "spline_angles_cyclic";
     const int expected = open ? 4 : (cyclic ? 2 : 3);
@@ -281,12 +253,7 @@ namespace {
     std::vector<double> ws(spline_workspace_size(x.size()));
     SplineResult r;
     if (open) {
-      r = spline_angles_G2(x,
-                           y,
-                           get_scalar(prhs[2]),
-                           get_scalar(prhs[3]),
-                           theta,
-                           ws);
+      r = spline_angles_G2(x, y, get_scalar(prhs[2]), get_scalar(prhs[3]), theta, ws);
     } else if (cyclic) {
       r = spline_angles_G2_cyclic(x, y, theta, ws);
     } else {
@@ -301,11 +268,7 @@ namespace {
     }
   }
 
-  void do_list(std::string_view cmd,
-               int nlhs,
-               mxArray *plhs[],
-               int nrhs,
-               const mxArray *prhs[]) {
+  void do_list(std::string_view cmd, int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     if (nrhs < 2) {
       fail("[P, status] = clothoids_mex('list_...', x, y, ...)");
     }
@@ -315,38 +278,21 @@ namespace {
     ClothoidList L;
     Status st = Status::invalid_input;
     if (cmd == "list_G1") {
-      check_nargs(nrhs,
-                  2,
-                  3,
-                  "[P, status] = clothoids_mex('list_G1', x, y [, theta])");
+      check_nargs(nrhs, 2, 3, "[P, status] = clothoids_mex('list_G1', x, y [, theta])");
       st = nrhs == 2 ? L.build_G1(x, y) : L.build_G1(x, y, get_vector(prhs[2]));
     } else if (cmd == "list_G2") {
       if (nrhs == 4) {
         st = L.build_G2(x, y, get_scalar(prhs[2]), get_scalar(prhs[3]));
       } else if (nrhs == 6) {
-        st = L.build_G2(x,
-                        y,
-                        get_scalar(prhs[2]),
-                        get_scalar(prhs[3]),
-                        get_scalar(prhs[4]),
-                        get_scalar(prhs[5]));
+        st = L.build_G2(x, y, get_scalar(prhs[2]), get_scalar(prhs[3]), get_scalar(prhs[4]), get_scalar(prhs[5]));
       } else {
-        fail(
-            "clothoids_mex('list_G2', x, y, theta0, [kappa0,] theta1 [, "
-            "kappa1])");
+        fail("clothoids_mex('list_G2', x, y, theta0, [kappa0,] theta1 [, kappa1])");
       }
     } else if (cmd == "list_G2_cyclic") {
-      check_nargs(nrhs,
-                  2,
-                  2,
-                  "[P, status] = clothoids_mex('list_G2_cyclic', x, y)");
+      check_nargs(nrhs, 2, 2, "[P, status] = clothoids_mex('list_G2_cyclic', x, y)");
       st = L.build_G2_cyclic(x, y);
     } else {
-      check_nargs(
-          nrhs,
-          3,
-          3,
-          "[P, status] = clothoids_mex('list_G2_optimal', x, y, target)");
+      check_nargs(nrhs, 3, 3, "[P, status] = clothoids_mex('list_G2_optimal', x, y, target)");
       st = L.build_G2_optimal(x, y, get_target(prhs[2]));
     }
     plhs[0] = make_segments(L.segments());
@@ -355,16 +301,8 @@ namespace {
     }
   }
 
-  void do_eval(std::string_view cmd,
-               int nlhs,
-               mxArray *plhs[],
-               int nrhs,
-               const mxArray *prhs[]) {
-    check_nargs(nrhs,
-                2,
-                4,
-                "[x, y, theta, kappa] = clothoids_mex('eval', P, s [, offset "
-                "[, closed]])");
+  void do_eval(std::string_view cmd, int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_nargs(nrhs, 2, 4, "[x, y, theta, kappa] = clothoids_mex('eval', P, s [, offset [, closed]])");
     ClothoidList L                  = get_list(prhs[0]);
     const std::span<const double> s = get_vector(prhs[1]);
     const double offset             = nrhs > 2 ? get_scalar(prhs[2]) : 0.0;
@@ -412,10 +350,9 @@ namespace {
 
 }  // namespace
 
-extern "C" void mexFunction(int nlhs,
-                            mxArray *plhs[],
-                            int nrhs,
-                            const mxArray *prhs[]) {
+// -- Gateway ----------------------------------------------------------------------------------------------------------
+
+extern "C" void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
   if (nrhs < 1) {
     fail("usage: clothoids_mex(command, ...), see clothoids_mex.cpp");
   }
@@ -431,14 +368,11 @@ extern "C" void mexFunction(int nlhs,
     do_g1(nlhs, plhs, nrhs, prhs);
   } else if (c == "g2_2arc" || c == "g2_clc" || c == "g2_3arc") {
     do_g2(c, nlhs, plhs, nrhs, prhs);
-  } else if (c == "spline_angles" || c == "spline_angles_cyclic" ||
-             c == "spline_angles_optimal") {
+  } else if (c == "spline_angles" || c == "spline_angles_cyclic" || c == "spline_angles_optimal") {
     do_spline_angles(c, nlhs, plhs, nrhs, prhs);
-  } else if (c == "list_G1" || c == "list_G2" || c == "list_G2_cyclic" ||
-             c == "list_G2_optimal") {
+  } else if (c == "list_G1" || c == "list_G2" || c == "list_G2_cyclic" || c == "list_G2_optimal") {
     do_list(c, nlhs, plhs, nrhs, prhs);
-  } else if (c == "eval" || c == "eval_D" || c == "eval_DD" ||
-             c == "eval_DDD") {
+  } else if (c == "eval" || c == "eval_D" || c == "eval_DD" || c == "eval_DDD") {
     do_eval(c, nlhs, plhs, nrhs, prhs);
   } else {
     fail("unknown command");

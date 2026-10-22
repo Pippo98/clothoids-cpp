@@ -1,4 +1,5 @@
-// Umbrella header: the whole public API.
+/// @file
+/// @brief Umbrella header: the whole public API.
 #pragma once
 
 #include "clothoids/angles.hpp"

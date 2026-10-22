@@ -8,6 +8,8 @@
 
 namespace clothoids {
 
+  // -- Construction ---------------------------------------------------------------------------------------------------
+
   ClothoidCurve::ClothoidCurve(real_type x0,
                                real_type y0,
                                real_type theta0,
@@ -23,7 +25,7 @@ namespace clothoids {
     CLOTHOIDS_ASSERT(length >= 0);
   }
 
-  // -- parameters -------------------------------------------------------------
+  // -- Parameters -----------------------------------------------------------------------------------------------------
 
   real_type ClothoidCurve::x_begin() const noexcept {
     return m_x0;
@@ -49,12 +51,22 @@ namespace clothoids {
     return m_length;
   }
 
+  // -- Initial and final state ----------------------------------------------------------------------------------------
+
   Vec2 ClothoidCurve::begin_point() const noexcept {
     return { m_x0, m_y0 };
   }
 
   Vec2 ClothoidCurve::end_point() const noexcept {
     return eval(m_length);
+  }
+
+  CurveState ClothoidCurve::state_begin() const noexcept {
+    return { m_x0, m_y0, m_theta0, m_kappa0 };
+  }
+
+  CurveState ClothoidCurve::state_end() const noexcept {
+    return state(m_length);
   }
 
   real_type ClothoidCurve::x_end() const noexcept {
@@ -73,23 +85,14 @@ namespace clothoids {
     return kappa(m_length);
   }
 
-  CurveState ClothoidCurve::state_begin() const noexcept {
-    return { m_x0, m_y0, m_theta0, m_kappa0 };
-  }
-
-  CurveState ClothoidCurve::state_end() const noexcept {
-    return state(m_length);
-  }
-
-  // -- angle and curvature
-  // ------------------------------------------------------
-
-  real_type ClothoidCurve::delta_theta(real_type s) const noexcept {
-    return s * (m_kappa0 + 0.5 * s * m_dkappa);
-  }
+  // -- Angle and curvature --------------------------------------------------------------------------------------------
 
   real_type ClothoidCurve::theta(real_type s) const noexcept {
     return m_theta0 + delta_theta(s);
+  }
+
+  real_type ClothoidCurve::delta_theta(real_type s) const noexcept {
+    return s * (m_kappa0 + 0.5 * s * m_dkappa);
   }
 
   real_type ClothoidCurve::theta_D(real_type s) const noexcept {
@@ -108,13 +111,10 @@ namespace clothoids {
     return m_dkappa;
   }
 
-  // -- position and derivatives
-  // -------------------------------------------------
+  // -- Position and derivatives ---------------------------------------------------------------------------------------
 
   Vec2 ClothoidCurve::eval(real_type s) const noexcept {
-    const FresnelCS f = generalized_fresnel_cs(m_dkappa * s * s,
-                                               m_kappa0 * s,
-                                               m_theta0);
+    const FresnelCS f = generalized_fresnel_cs(m_dkappa * s * s, m_kappa0 * s, m_theta0);
     return { m_x0 + s * f.C, m_y0 + s * f.S };
   }
 
@@ -160,8 +160,7 @@ namespace clothoids {
     return { p.x, p.y, theta(s), kappa(s) };
   }
 
-  // -- offset curve
-  // -------------------------------------------------------------
+  // -- Offset curve (ISO) ---------------------------------------------------------------------------------------------
 
   Vec2 ClothoidCurve::eval_ISO(real_type s, real_type offset) const noexcept {
     const Vec2 p = eval(s);
@@ -175,8 +174,7 @@ namespace clothoids {
     return { std::cos(th) * scale, std::sin(th) * scale };
   }
 
-  Vec2 ClothoidCurve::eval_ISO_DD(real_type s,
-                                  real_type offset) const noexcept {
+  Vec2 ClothoidCurve::eval_ISO_DD(real_type s, real_type offset) const noexcept {
     const real_type th = theta(s);
     const real_type k  = kappa(s);
     const real_type c  = std::cos(th);
@@ -186,8 +184,7 @@ namespace clothoids {
     return { -tn * sn + c * tt, tn * c + sn * tt };
   }
 
-  Vec2 ClothoidCurve::eval_ISO_DDD(real_type s,
-                                   real_type offset) const noexcept {
+  Vec2 ClothoidCurve::eval_ISO_DDD(real_type s, real_type offset) const noexcept {
     const real_type th = theta(s);
     const real_type k  = kappa(s);
     const real_type c  = std::cos(th);
@@ -197,13 +194,11 @@ namespace clothoids {
     return { tt * c - tn * sn, tt * sn + tn * c };
   }
 
-  // -- integral quantities
-  // --------------------------------------------------------
+  // -- Integral quantities --------------------------------------------------------------------------------------------
 
   real_type ClothoidCurve::integral_curvature2() const noexcept {
     const real_type L = m_length;
-    return L * (m_kappa0 * (m_kappa0 + L * m_dkappa) +
-                (L * L) * m_dkappa * m_dkappa / 3);
+    return L * (m_kappa0 * (m_kappa0 + L * m_dkappa) + (L * L) * m_dkappa * m_dkappa / 3);
   }
 
   real_type ClothoidCurve::integral_jerk2() const noexcept {
@@ -214,9 +209,7 @@ namespace clothoids {
     // int kappa^4 = L (k^4 + 2 k^3 dk L + 2 k^2 dk^2 L^2 + k dk^3 L^3
     //                  + dk^4 L^4 / 5)
     const real_type dkL    = dk * L;
-    const real_type int_k4 = L * (k2 * k2 +
-                                  dkL * (2 * k2 * k +
-                                         dkL * (2 * k2 + dkL * (k + dkL / 5))));
+    const real_type int_k4 = L * (k2 * k2 + dkL * (2 * k2 * k + dkL * (2 * k2 + dkL * (k + dkL / 5))));
     return int_k4 + dk * dk * L;
   }
 
@@ -227,20 +220,16 @@ namespace clothoids {
     const real_type k2  = k * k;
     const real_type dkL = dk * L;
     // int kappa^6 = L sum_{j=0}^{6} binom(7, j+1)/7 k^(6-j) (dk L)^j
-    const real_type
-        int_k6 = L *
-                 (k2 * k2 * k2 +
-                  dkL * (3 * k2 * k2 * k +
-                         dkL * (5 * k2 * k2 +
-                                dkL * (5 * k2 * k +
-                                       dkL * (3 * k2 + dkL * (k + dkL / 7))))));
+    const real_type int_k6 = L *
+                             (k2 * k2 * k2 +
+                              dkL * (3 * k2 * k2 * k +
+                                     dkL * (5 * k2 * k2 + dkL * (5 * k2 * k + dkL * (3 * k2 + dkL * (k + dkL / 7))))));
     return int_k6 + 9 * dk * dk * integral_curvature2();
   }
 
   Interval ClothoidCurve::theta_range() const noexcept {
     const real_type th1 = theta_end();
-    Interval r          = m_theta0 < th1 ? Interval{ m_theta0, th1 }
-                                         : Interval{ th1, m_theta0 };
+    Interval r          = m_theta0 < th1 ? Interval{ m_theta0, th1 } : Interval{ th1, m_theta0 };
     // theta(s) has a stationary point where kappa(s) = 0.
     if (m_dkappa != 0) {
       const real_type s_flex = -m_kappa0 / m_dkappa;
@@ -274,17 +263,14 @@ namespace clothoids {
     return std::abs(m_dkappa) * m_length;
   }
 
-  // -- transformations
-  // ------------------------------------------------------------
+  // -- Transformations ------------------------------------------------------------------------------------------------
 
   void ClothoidCurve::translate(real_type dx, real_type dy) noexcept {
     m_x0 += dx;
     m_y0 += dy;
   }
 
-  void ClothoidCurve::rotate(real_type angle,
-                             real_type cx,
-                             real_type cy) noexcept {
+  void ClothoidCurve::rotate(real_type angle, real_type cx, real_type cy) noexcept {
     const real_type dx = m_x0 - cx;
     const real_type dy = m_y0 - cy;
     const real_type C  = std::cos(angle);
@@ -318,8 +304,7 @@ namespace clothoids {
     change_curvilinear_origin(s_begin, s_end - s_begin);
   }
 
-  void ClothoidCurve::change_curvilinear_origin(real_type s0,
-                                                real_type length) noexcept {
+  void ClothoidCurve::change_curvilinear_origin(real_type s0, real_type length) noexcept {
     const CurveState p = state(s0);
     m_x0               = p.x;
     m_y0               = p.y;

@@ -42,10 +42,7 @@ namespace test {
       }
     }
 
-    double integrate(const std::function<double(double)> &f,
-                     double a,
-                     double b,
-                     int intervals = 64) const {
+    double integrate(const std::function<double(double)> &f, double a, double b, int intervals = 64) const {
       double sum     = 0;
       const double h = (b - a) / intervals;
       for (int j = 0; j < intervals; ++j) {
@@ -82,10 +79,8 @@ namespace test {
     return std::abs(a - b) / std::max(1.0, std::abs(b));
   }
 
-  // Largest difference between the parameters of two curves; the initial
-  // angles are compared modulo 2 pi.
-  inline double curve_distance(const clothoids::ClothoidCurve &c,
-                               const reference::CurveParams &p) {
+  // Largest difference between the parameters of two curves; the initial angles are compared modulo 2 pi.
+  inline double curve_distance(const clothoids::ClothoidCurve &c, const reference::CurveParams &p) {
     double e = 0;
     e        = std::max(e, scaled_error(c.x_begin(), p.x0));
     e        = std::max(e, scaled_error(c.y_begin(), p.y0));

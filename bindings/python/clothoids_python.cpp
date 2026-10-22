@@ -1,8 +1,7 @@
 // Python module: a thin layer over the C++ library (no code of its own).
 //
-// Points and vectors are returned as (x, y) tuples, sequences of abscissae
-// give (xs, ys) lists. Failures are reported through the returned Status,
-// as in C++.
+// Points and vectors are returned as (x, y) tuples, sequences of abscissae give (xs, ys) lists. Failures are reported
+// through the returned Status, as in C++.
 
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
@@ -46,9 +45,8 @@ namespace {
   std::string repr(const ClothoidCurve &c) {
     std::ostringstream os;
     os.precision(10);
-    os << "ClothoidCurve(x0=" << c.x_begin() << ", y0=" << c.y_begin()
-       << ", theta0=" << c.theta_begin() << ", kappa0=" << c.kappa_begin()
-       << ", dkappa=" << c.dkappa() << ", length=" << c.length() << ")";
+    os << "ClothoidCurve(x0=" << c.x_begin() << ", y0=" << c.y_begin() << ", theta0=" << c.theta_begin()
+       << ", kappa0=" << c.kappa_begin() << ", dkappa=" << c.dkappa() << ", length=" << c.length() << ")";
     return os.str();
   }
 
@@ -79,9 +77,7 @@ namespace {
         .def_readonly("iterations", &S::iterations)
         .def_property_readonly("segments",
                                [](const S &s) {
-                                 return std::vector<ClothoidCurve>(
-                                     s.segments.begin(),
-                                     s.segments.end());
+                                 return std::vector<ClothoidCurve>(s.segments.begin(), s.segments.end());
                                })
         .def_property_readonly("ok", &S::ok)
         .def_property_readonly("length", &S::length);
@@ -90,10 +86,10 @@ namespace {
 }  // namespace
 
 PYBIND11_MODULE(clothoids, m) {
-  m.doc() =
-      "G2 clothoid curves, G2 Hermite interpolation and G2 clothoid splines";
+  m.doc()               = "G2 clothoid curves, G2 Hermite interpolation and G2 clothoid splines";
   m.attr("__version__") = CLOTHOIDS_VERSION;
 
+  // -- Basic types ----------------------------------------------------------------------------------------------------
   py::enum_<Status>(m, "Status")
       .value("ok", Status::ok)
       .value("invalid_input", Status::invalid_input)
@@ -126,12 +122,11 @@ PYBIND11_MODULE(clothoids, m) {
       .def(py::self == py::self)
       .def("__repr__", [](const CurveState &p) {
         std::ostringstream os;
-        os << "CurveState(x=" << p.x << ", y=" << p.y << ", theta=" << p.theta
-           << ", kappa=" << p.kappa << ")";
+        os << "CurveState(x=" << p.x << ", y=" << p.y << ", theta=" << p.theta << ", kappa=" << p.kappa << ")";
         return os.str();
       });
 
-  // -- Fresnel --------------------------------------------------------------
+  // -- Fresnel --------------------------------------------------------------------------------------------------------
   m.def(
       "fresnel_cs",
       [](double x) {
@@ -172,10 +167,9 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("a"),
       py::arg("b"),
       py::arg("c"),
-      "([X_0..X_{n-1}], [Y_0..Y_{n-1}]), X_k = int_0^1 t^k cos(a/2 t^2 + b t "
-      "+ c) dt");
+      "([X_0..X_{n-1}], [Y_0..Y_{n-1}]), X_k = int_0^1 t^k cos(a/2 t^2 + b t + c) dt");
 
-  // -- ClothoidCurve --------------------------------------------------------
+  // -- ClothoidCurve --------------------------------------------------------------------------------------------------
   py::class_<ClothoidCurve>(m, "ClothoidCurve")
       .def(py::init<>())
       .def(py::init<double, double, double, double, double, double>(),
@@ -276,18 +270,11 @@ PYBIND11_MODULE(clothoids, m) {
       .def("theta_total_variation", &ClothoidCurve::theta_total_variation)
       .def("kappa_total_variation", &ClothoidCurve::kappa_total_variation)
       .def("translate", &ClothoidCurve::translate, py::arg("dx"), py::arg("dy"))
-      .def("rotate",
-           &ClothoidCurve::rotate,
-           py::arg("angle"),
-           py::arg("cx"),
-           py::arg("cy"))
+      .def("rotate", &ClothoidCurve::rotate, py::arg("angle"), py::arg("cx"), py::arg("cy"))
       .def("scale", &ClothoidCurve::scale, py::arg("factor"))
       .def("reverse", &ClothoidCurve::reverse)
       .def("trim", &ClothoidCurve::trim, py::arg("s_begin"), py::arg("s_end"))
-      .def("change_curvilinear_origin",
-           &ClothoidCurve::change_curvilinear_origin,
-           py::arg("s0"),
-           py::arg("length"))
+      .def("change_curvilinear_origin", &ClothoidCurve::change_curvilinear_origin, py::arg("s0"), py::arg("length"))
       .def(py::self == py::self)
       .def("__copy__",
            [](const ClothoidCurve &c) {
@@ -299,7 +286,7 @@ PYBIND11_MODULE(clothoids, m) {
            })
       .def("__repr__", &repr);
 
-  // -- G1 -------------------------------------------------------------------
+  // -- G1 -------------------------------------------------------------------------------------------------------------
   py::class_<G1Result>(m, "G1Result")
       .def_readonly("status", &G1Result::status)
       .def_readonly("iterations", &G1Result::iterations)
@@ -330,13 +317,7 @@ PYBIND11_MODULE(clothoids, m) {
          double theta1,
          double tolerance,
          int max_iterations) {
-        return build_G1(x0,
-                        y0,
-                        theta0,
-                        x1,
-                        y1,
-                        theta1,
-                        G1Options{ tolerance, max_iterations });
+        return build_G1(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),
@@ -356,13 +337,7 @@ PYBIND11_MODULE(clothoids, m) {
          double theta1,
          double tolerance,
          int max_iterations) {
-        return build_G1_D(x0,
-                          y0,
-                          theta0,
-                          x1,
-                          y1,
-                          theta1,
-                          G1Options{ tolerance, max_iterations });
+        return build_G1_D(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),
@@ -373,15 +348,12 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("tolerance")      = G1Options{}.tolerance,
       py::arg("max_iterations") = G1Options{}.max_iterations);
 
-  // -- G2 Hermite -----------------------------------------------------------
+  // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
   bind_g2_solution<3>(m, "G2Solution3");
   m.def(
       "solve_G2_2arc",
-      [](const CurveState &p0,
-         const CurveState &p1,
-         double tolerance,
-         int max_iterations) {
+      [](const CurveState &p0, const CurveState &p1, double tolerance, int max_iterations) {
         return solve_G2_2arc(p0, p1, G2Options{ tolerance, max_iterations });
       },
       py::arg("p0"),
@@ -390,10 +362,7 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("max_iterations") = G2Options{}.max_iterations);
   m.def(
       "solve_G2_CLC",
-      [](const CurveState &p0,
-         const CurveState &p1,
-         double tolerance,
-         int max_iterations) {
+      [](const CurveState &p0, const CurveState &p1, double tolerance, int max_iterations) {
         return solve_G2_CLC(p0, p1, G2Options{ tolerance, max_iterations });
       },
       py::arg("p0"),
@@ -410,18 +379,14 @@ PYBIND11_MODULE(clothoids, m) {
          double max_angle_divergence) {
         return solve_G2_3arc(p0,
                              p1,
-                             G2ThreeArcOptions{ tolerance,
-                                                max_iterations,
-                                                max_angle_variation,
-                                                max_angle_divergence });
+                             G2ThreeArcOptions{ tolerance, max_iterations, max_angle_variation, max_angle_divergence });
       },
       py::arg("p0"),
       py::arg("p1"),
-      py::arg("tolerance")           = G2ThreeArcOptions{}.tolerance,
-      py::arg("max_iterations")      = G2ThreeArcOptions{}.max_iterations,
-      py::arg("max_angle_variation") = G2ThreeArcOptions{}.max_angle_variation,
-      py::arg(
-          "max_angle_divergence") = G2ThreeArcOptions{}.max_angle_divergence);
+      py::arg("tolerance")            = G2ThreeArcOptions{}.tolerance,
+      py::arg("max_iterations")       = G2ThreeArcOptions{}.max_iterations,
+      py::arg("max_angle_variation")  = G2ThreeArcOptions{}.max_angle_variation,
+      py::arg("max_angle_divergence") = G2ThreeArcOptions{}.max_angle_divergence);
   m.def(
       "solve_G2_3arc_fixed_length",
       [](double length0,
@@ -442,15 +407,14 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("tolerance")      = G2ThreeArcOptions{}.tolerance,
       py::arg("max_iterations") = G2ThreeArcOptions{}.max_iterations);
 
-  // -- splines --------------------------------------------------------------
+  // -- Splines --------------------------------------------------------------------------------------------------------
   py::class_<SplineOptions>(m, "SplineOptions")
       .def(py::init<>())
       .def_readwrite("tolerance", &SplineOptions::tolerance)
       .def_readwrite("max_iterations", &SplineOptions::max_iterations)
       .def_readwrite("min_damping", &SplineOptions::min_damping)
       .def_readwrite("gradient_tolerance", &SplineOptions::gradient_tolerance)
-      .def_readwrite("max_optimizer_iterations",
-                     &SplineOptions::max_optimizer_iterations);
+      .def_readwrite("max_optimizer_iterations", &SplineOptions::max_optimizer_iterations);
   py::class_<SplineAngles>(m, "SplineAngles")
       .def_readonly("status", &SplineAngles::status)
       .def_readonly("iterations", &SplineAngles::iterations)
@@ -486,11 +450,7 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("y"));
   m.def(
       "spline_angles_G2",
-      [spline](const Points &x,
-               const Points &y,
-               double theta_init,
-               double theta_end,
-               const SplineOptions &opt) {
+      [spline](const Points &x, const Points &y, double theta_init, double theta_end, const SplineOptions &opt) {
         return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
           return spline_angles_G2(x, y, theta_init, theta_end, th, ws, opt);
         });
@@ -512,10 +472,7 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("options") = SplineOptions{});
   m.def(
       "spline_angles_G2_optimal",
-      [spline](const Points &x,
-               const Points &y,
-               SplineTarget target,
-               const SplineOptions &opt) {
+      [spline](const Points &x, const Points &y, SplineTarget target, const SplineOptions &opt) {
         return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
           return spline_angles_G2_optimal(x, y, target, th, ws, opt);
         });
@@ -525,7 +482,7 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("target"),
       py::arg("options") = SplineOptions{});
 
-  // -- ClothoidList -----------------------------------------------------------
+  // -- ClothoidList ---------------------------------------------------------------------------------------------------
   py::class_<ClothoidList>(m, "ClothoidList")
       .def(py::init<>())
       .def("clear", &ClothoidList::clear)
@@ -579,10 +536,7 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("y"))
       .def(
           "build_G1",
-          [](ClothoidList &L,
-             const Points &x,
-             const Points &y,
-             const Points &theta) {
+          [](ClothoidList &L, const Points &x, const Points &y, const Points &theta) {
             check_sizes(x, y);
             return L.build_G1(x, y, theta);
           },
@@ -616,13 +570,7 @@ PYBIND11_MODULE(clothoids, m) {
              double kappa_end,
              const SplineOptions &opt) {
             check_sizes(x, y);
-            return L.build_G2(x,
-                              y,
-                              theta_init,
-                              kappa_init,
-                              theta_end,
-                              kappa_end,
-                              opt);
+            return L.build_G2(x, y, theta_init, kappa_init, theta_end, kappa_end, opt);
           },
           py::arg("x"),
           py::arg("y"),
@@ -633,10 +581,7 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("options") = SplineOptions{})
       .def(
           "build_G2_cyclic",
-          [](ClothoidList &L,
-             const Points &x,
-             const Points &y,
-             const SplineOptions &opt) {
+          [](ClothoidList &L, const Points &x, const Points &y, const SplineOptions &opt) {
             check_sizes(x, y);
             return L.build_G2_cyclic(x, y, opt);
           },
@@ -645,11 +590,7 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("options") = SplineOptions{})
       .def(
           "build_G2_optimal",
-          [](ClothoidList &L,
-             const Points &x,
-             const Points &y,
-             SplineTarget target,
-             const SplineOptions &opt) {
+          [](ClothoidList &L, const Points &x, const Points &y, SplineTarget target, const SplineOptions &opt) {
             check_sizes(x, y);
             return L.build_G2_optimal(x, y, target, opt);
           },
@@ -673,14 +614,11 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("i"))
       .def_property_readonly("segments",
                              [](const ClothoidList &L) {
-                               return std::vector<ClothoidCurve>(
-                                   L.segments().begin(),
-                                   L.segments().end());
+                               return std::vector<ClothoidCurve>(L.segments().begin(), L.segments().end());
                              })
       .def_property_readonly("abscissae",
                              [](const ClothoidList &L) {
-                               return Points(L.abscissae().begin(),
-                                             L.abscissae().end());
+                               return Points(L.abscissae().begin(), L.abscissae().end());
                              })
       .def("__len__", &ClothoidList::num_segments)
       .def("__getitem__",
@@ -796,11 +734,7 @@ PYBIND11_MODULE(clothoids, m) {
              return L.state_end();
            })
       .def("translate", &ClothoidList::translate, py::arg("dx"), py::arg("dy"))
-      .def("rotate",
-           &ClothoidList::rotate,
-           py::arg("angle"),
-           py::arg("cx"),
-           py::arg("cy"))
+      .def("rotate", &ClothoidList::rotate, py::arg("angle"), py::arg("cx"), py::arg("cy"))
       .def("scale", &ClothoidList::scale, py::arg("factor"))
       .def("reverse", &ClothoidList::reverse)
       .def("__copy__",
@@ -813,9 +747,8 @@ PYBIND11_MODULE(clothoids, m) {
            })
       .def("__repr__", [](const ClothoidList &L) {
         std::ostringstream os;
-        os << "ClothoidList(num_segments=" << L.num_segments()
-           << ", length=" << L.length() << (L.is_closed() ? ", closed" : "")
-           << ")";
+        os << "ClothoidList(num_segments=" << L.num_segments() << ", length=" << L.length()
+           << (L.is_closed() ? ", closed" : "") << ")";
         return os.str();
       });
 }

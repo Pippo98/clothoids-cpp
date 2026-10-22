@@ -1,5 +1,4 @@
-// The static API must never touch the heap: the global allocation functions
-// are replaced to count the calls.
+// The static API must never touch the heap: the global allocation functions are replaced to count the calls.
 
 #include <array>
 #include <atomic>
@@ -71,8 +70,8 @@ namespace {
 
 }  // namespace
 
-// Linked with the static library the check covers the library code on every
-// platform; with the shared one on Windows it is trivially true (see below).
+// Linked with the static library the check covers the library code on every platform; with the shared one on Windows it
+// is trivially true (see below).
 TEST_CASE("the static API does not allocate", "[static]") {
   for (std::size_t i = 0; i < npts; ++i) {
     const double t = 2 * clothoids::pi * static_cast<double>(i) / (npts - 1);
@@ -93,13 +92,9 @@ TEST_CASE("the static API does not allocate", "[static]") {
   }
   st[1]         = list.build_G2(x, y, 0.1, -0.2, workspace);
   st[2]         = list.build_G2(x, y, 0.1, 0.0, -0.2, 0.3, workspace);
-  st[3]         = list.build_G2_optimal(x,
-                                        y,
-                                        clothoids::SplineTarget::min_kappa2,
-                                        workspace);
+  st[3]         = list.build_G2_optimal(x, y, clothoids::SplineTarget::min_kappa2, workspace);
   st[4]         = list.build_G1(x, y);
-  const auto g2 = clothoids::solve_G2_3arc({ 0, 0, 0.3, 0.1 },
-                                           { 2, 1, -0.4, 0.2 });
+  const auto g2 = clothoids::solve_G2_3arc({ 0, 0, 0.3, 0.1 }, { 2, 1, -0.4, 0.2 });
   st[5]         = g2.status;
   sum += clothoids::generalized_fresnel_moments<5>(0.3, 1.2, 0.4).C[4];
   const std::size_t after = allocations.load();
@@ -112,10 +107,9 @@ TEST_CASE("the static API does not allocate", "[static]") {
 }
 
 TEST_CASE("allocations are counted", "[static]") {
-  // Sanity check of the counter, with an allocation of this executable: a
-  // Windows DLL keeps the operator new of its C runtime, so through the
-  // shared library the allocations are counted only on ELF and Mach-O
-  // systems. A direct call of operator new cannot be optimized away.
+  // Sanity check of the counter, with an allocation of this executable: a Windows DLL keeps the operator new of its C
+  // runtime, so through the shared library the allocations are counted only on ELF and Mach-O systems. A direct call of
+  // operator new cannot be optimized away.
   const std::size_t before = allocations.load();
   void *p                  = ::operator new(16);
   const std::size_t after  = allocations.load();

@@ -136,8 +136,7 @@ TEST_CASE("segment search", "[list]") {
     CHECK_THAT(l.s, WithinAbs(ss - s[l.index], 1e-15));
   }
   // a wrong hint is harmless
-  CHECK(L.locate(0.9 * L.length(), 0).index ==
-        L.find_segment(0.9 * L.length()));
+  CHECK(L.locate(0.9 * L.length(), 0).index == L.find_segment(0.9 * L.length()));
 }
 
 TEST_CASE("evaluation of a list", "[list]") {
@@ -174,8 +173,7 @@ TEST_CASE("evaluation of a list", "[list]") {
 
 TEST_CASE("closed lists wrap the abscissa", "[list]") {
   ClothoidList L;
-  REQUIRE(L.build_G2_cyclic(reference::hexa_x, reference::hexa_y) ==
-          Status::ok);
+  REQUIRE(L.build_G2_cyclic(reference::hexa_x, reference::hexa_y) == Status::ok);
   REQUIRE(L.is_closed());
   const double len = L.length();
   for (double s : { 0.3, 2.0, 7.5 }) {
@@ -212,8 +210,7 @@ TEST_CASE("building a list by hand", "[list]") {
   REQUIRE(g2.ok());
   L.push_back(g2);
   CHECK(L.num_segments() == 6);
-  CHECK_THAT(L.length(),
-             WithinAbs(3.0 + L.segment(2).length() + g2.length(), 1e-12));
+  CHECK_THAT(L.length(), WithinAbs(3.0 + L.segment(2).length() + g2.length(), 1e-12));
   L.clear();
   CHECK(L.empty());
 }
@@ -241,8 +238,7 @@ TEST_CASE("list transformations", "[list]") {
     CHECK_THAT(S.length(), WithinAbs(2 * len, 1e-12));
     const Vec2 a = S.eval(2 * 1.5);
     const Vec2 b = L.eval(1.5);
-    CHECK_THAT(a.x,
-               WithinAbs(2 * b.x, 1e-10));  // the first point is the origin
+    CHECK_THAT(a.x, WithinAbs(2 * b.x, 1e-10));  // the first point is the origin
     CHECK_THAT(a.y, WithinAbs(2 * b.y, 1e-10));
   }
   SECTION("translate and rotate") {
@@ -268,15 +264,13 @@ TEST_CASE("fixed capacity list", "[list]") {
   CHECK(L.segments().data() == buffer.segments.data());  // no copy
   CHECK_FALSE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)));
   std::vector<double> small(clothoids::list_workspace_size(4) - 1);
-  CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, small) ==
-        Status::capacity_exceeded);
+  CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, small) == Status::capacity_exceeded);
 
   // the capacity is limited by the shorter of the two arrays
   std::array<ClothoidCurve, 10> segs;
   std::array<double, 4> abscissae;
   CHECK(clothoids::FixedClothoidList(segs, abscissae).capacity() == 3);
-  CHECK(clothoids::FixedClothoidList(segs, std::span<double>()).capacity() ==
-        0);
+  CHECK(clothoids::FixedClothoidList(segs, std::span<double>()).capacity() == 0);
 }
 
 TEST_CASE("copies between lists", "[list]") {
@@ -313,16 +307,10 @@ TEST_CASE("copies between lists", "[list]") {
 }
 
 TEST_CASE("workspace sizes at compile and run time agree", "[list]") {
-  CHECK(clothoids::spline_workspace_size_v<0> ==
-        clothoids::spline_workspace_size(0));
-  CHECK(clothoids::spline_workspace_size_v<2> ==
-        clothoids::spline_workspace_size(2));
-  CHECK(clothoids::spline_workspace_size_v<7> ==
-        clothoids::spline_workspace_size(7));
-  CHECK(clothoids::spline_workspace_size_v<1000> ==
-        clothoids::spline_workspace_size(1000));
-  CHECK(clothoids::list_workspace_size_v<1> ==
-        clothoids::list_workspace_size(1));
-  CHECK(clothoids::list_workspace_size_v<33> ==
-        clothoids::list_workspace_size(33));
+  CHECK(clothoids::spline_workspace_size_v<0> == clothoids::spline_workspace_size(0));
+  CHECK(clothoids::spline_workspace_size_v<2> == clothoids::spline_workspace_size(2));
+  CHECK(clothoids::spline_workspace_size_v<7> == clothoids::spline_workspace_size(7));
+  CHECK(clothoids::spline_workspace_size_v<1000> == clothoids::spline_workspace_size(1000));
+  CHECK(clothoids::list_workspace_size_v<1> == clothoids::list_workspace_size(1));
+  CHECK(clothoids::list_workspace_size_v<33> == clothoids::list_workspace_size(33));
 }
