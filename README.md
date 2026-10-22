@@ -264,20 +264,42 @@ component `python`; the C++ headers and libraries are the component
 
 ## MATLAB and Octave
 
-`bindings/matlab/clothoids_mex.cpp` is a stateless gateway on the C MEX API:
-clothoids travel as rows `[x0 y0 theta0 kappa0 dkappa length]` (a list is a
-matrix of rows), so there are no object handles to manage. With
-`-DCLOTHOIDS_BUILD_MATLAB=ON` CMake builds it with `matlab_add_mex`; for
-Octave:
+The MATLAB interface follows the original Clothoids toolbox: the classes
+`ClothoidCurve` and `ClothoidList` (with the shared methods in `CurveBase`) hold
+a handle to a C++ object living in the MEX file of their class,
+`ClothoidCurveMexWrapper` or `ClothoidListMexWrapper`. Each MEX file exports its
+functions by name, `ClothoidListMexWrapper('build_G2', handle, ...)`, through a
+table of commands; `FresnelCS` is a plain MEX function.
+
+```matlab
+L = ClothoidList();
+L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
+[x, y] = L.eval(linspace(0, L.length(), 100));
+L.plot();
+```
+
+Objects are handles (`B = A` shares the curve, `B = A.copy()` duplicates it)
+and `save`/`load` rebuild them. Failures raise MATLAB errors:
+`clothoids:argument` for a wrong call, `clothoids:invalid_input` for data that
+break a precondition, `clothoids:<status>` when the library fails (e.g.
+`clothoids:not_converged`).
+
+With `-DCLOTHOIDS_BUILD_MATLAB=ON` CMake builds the MEX files with
+`matlab_add_mex` into `<build>/bindings/matlab/toolbox`, next to the classes:
+that is the folder to add to the MATLAB path (`cmake --install` puts the same
+files in `lib/matlab`). For Octave, build each MEX file in the folder of the
+classes:
 
 ```sh
-CXXFLAGS="-std=c++20 -O2" mkoctfile --mex -Iinclude bindings/matlab/clothoids_mex.cpp src/*.cpp
+for f in ClothoidCurveMexWrapper ClothoidListMexWrapper FresnelCS; do
+  CXXFLAGS="-std=c++20 -O2" mkoctfile --mex -Iinclude -o bindings/matlab/$f bindings/matlab/$f.cpp src/*.cpp
+done
 ```
 
 See `bindings/matlab/clothoids_example.m`. With the tests enabled and MATLAB
 installed, the `matlab_bindings` test runs `bindings/matlab/tests` in MATLAB
 (checked with R2026b on macOS); without MATLAB, the `matlab_gateway_emulated`
-test runs the gateway on an emulation of the C MEX API. Octave is untested.
+test runs the MEX files on an emulation of the C MEX API. Octave is untested.
 
 ## C and Maple
 
@@ -440,7 +462,7 @@ tests/package/       program using the installed or fetched library (CI)
 examples/            example programs
 benchmarks/          fixed against dynamic lists, static against shared library
 bindings/python/     pybind11 module and its tests
-bindings/matlab/     MEX gateway, example, MEX API emulation for the tests
+bindings/matlab/     MEX files, MATLAB classes, example, MEX API emulation for the tests
 bindings/c/          C interface (libclothoids_c) and its dlopen test
 bindings/maple/      Maple package on the C interface, example
 tools/reference_generator/  tools that need the original library

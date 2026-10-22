@@ -39,12 +39,17 @@ if(NOT MSVC)
   add_test(NAME no_exceptions_no_rtti COMMAND clothoids_no_exceptions)
 endif()
 
-# The MATLAB gateway on an emulation of the C MEX API (no MATLAB needed).
-add_executable(clothoids_mex_emulation
-  ${clothoids_SOURCE_DIR}/bindings/matlab/clothoids_mex.cpp
-  ${clothoids_SOURCE_DIR}/bindings/matlab/emulation/mex_emulation_test.cpp)
-target_include_directories(clothoids_mex_emulation PRIVATE
-  ${clothoids_SOURCE_DIR}/bindings/matlab/emulation)
+# The MATLAB MEX files on an emulation of the C MEX API (no MATLAB needed),
+# linked in one program with mexFunction renamed after each file.
+set(matlab_dir ${clothoids_SOURCE_DIR}/bindings/matlab)
+set(matlab_mex_files ClothoidCurveMexWrapper ClothoidListMexWrapper FresnelCS)
+set(matlab_mex_sources)
+foreach(mex IN LISTS matlab_mex_files)
+  set_source_files_properties(${matlab_dir}/${mex}.cpp PROPERTIES COMPILE_DEFINITIONS mexFunction=${mex})
+  list(APPEND matlab_mex_sources ${matlab_dir}/${mex}.cpp)
+endforeach()
+add_executable(clothoids_mex_emulation ${matlab_mex_sources} ${matlab_dir}/emulation/mex_emulation_test.cpp)
+target_include_directories(clothoids_mex_emulation PRIVATE ${matlab_dir}/emulation)
 target_link_libraries(clothoids_mex_emulation PRIVATE clothoids::clothoids)
 if(MSVC)
   # the emulated mexErrMsgIdAndTxt throws through extern "C" functions

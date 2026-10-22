@@ -1,0 +1,350 @@
+// MEX file of ClothoidList.m: a sequence of clothoids, its builders and the spline angles (static methods, without an
+// object). The calling convention is described in mex_utils.hpp.
+
+#include <span>
+
+#include "clothoids/clothoids.hpp"
+#include "mex_curve_commands.hpp"
+#include "mex_utils.hpp"
+
+namespace {
+
+  using clothoids::G2Solution;
+  using clothoids::SplineResult;
+  using clothoids::SplineTarget;
+
+  // -- Helpers --------------------------------------------------------------------------------------------------------
+
+  // Coordinates x, y of the points of prhs[i], prhs[i + 1].
+  struct Points {
+    std::span<const double> x;
+    std::span<const double> y;
+  };
+
+  Points get_points(const mxArray *prhs[], int i) {
+    const Points p{ get_array(prhs[i], "x"), get_array(prhs[i + 1], "y") };
+    if (p.x.size() != p.y.size()) {
+      raise("argument", "x and y must have the same number of elements");
+    }
+    return p;
+  }
+
+  // The state x, y, theta, kappa of prhs[i] .. prhs[i + 3]; end (0 or 1) is the suffix of the names in the messages.
+  CurveState get_state(const mxArray *prhs[], int i, int end) {
+    static constexpr const char *names[2][4] = { { "x0", "y0", "theta0", "kappa0" },
+                                                 { "x1", "y1", "theta1", "kappa1" } };
+    return { get_scalar(prhs[i], names[end][0]),
+             get_scalar(prhs[i + 1], names[end][1]),
+             get_scalar(prhs[i + 2], names[end][2]),
+             get_scalar(prhs[i + 3], names[end][3]) };
+  }
+
+  SplineTarget get_target(const mxArray *a) {
+    const ShortString name = get_string(a, "target");
+    for (SplineTarget t : { SplineTarget::min_end_dkappa,
+                            SplineTarget::min_end_lengths,
+                            SplineTarget::min_length,
+                            SplineTarget::min_kappa2,
+                            SplineTarget::min_dkappa2,
+                            SplineTarget::min_jerk2 }) {
+      if (to_string(t) == name.view()) {
+        return t;
+      }
+    }
+    raise("argument",
+          "unknown target '%s', the targets are min_end_dkappa, min_end_lengths, min_length, min_kappa2, "
+          "min_dkappa2, min_jerk2",
+          name.text);
+  }
+
+  // -- Construction ---------------------------------------------------------------------------------------------------
+
+  void do_new(int nlhs, mxArray *plhs[], int nrhs, const mxArray *[]) {
+    check_call(nlhs, nrhs, 1, 1, 1);
+    plhs[0] = objects<ClothoidList>().add(ClothoidList());
+  }
+
+  void do_reserve(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 3, 3);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    check(list.reserve(get_integer(prhs[2], "n", 0)));
+  }
+
+  void do_push_back(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 5, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    if (nrhs == 8) {
+      check(list.push_back(get_curve(prhs, 2)));
+    } else if (nrhs == 5) {
+      const double kappa0 = get_scalar(prhs[2], "kappa0");
+      const double dkappa = get_scalar(prhs[3], "dkappa");
+      const double length = get_scalar(prhs[4], "L");
+      require(length >= 0, "the length L must be >= 0");
+      require(!list.empty(), "the list is empty");
+      check(list.push_back(kappa0, dkappa, length));
+    } else {
+      raise_usage("wrong number of arguments");
+    }
+  }
+
+  void do_push_back_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 5, 5);
+    ClothoidList &list  = object<ClothoidList>(nrhs, prhs);
+    const double x1     = get_scalar(prhs[2], "x1");
+    const double y1     = get_scalar(prhs[3], "y1");
+    const double theta1 = get_scalar(prhs[4], "theta1");
+    require(!list.empty(), "the list is empty");
+    check(list.push_back_G1(x1, y1, theta1));
+  }
+
+  // -- Builders through points ----------------------------------------------------------------------------------------
+
+  void do_build_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 5);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const Points p     = get_points(prhs, 2);
+    if (nrhs == 4) {
+      check(list.build_G1(p.x, p.y));
+      return;
+    }
+    const std::span<const double> theta = get_array(prhs[4], "theta");
+    if (theta.size() != p.x.size()) {
+      raise("argument", "theta must have the same number of elements as x");
+    }
+    check(list.build_G1(p.x, p.y, theta));
+  }
+
+  void do_build_G2(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 6, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const Points p     = get_points(prhs, 2);
+    if (nrhs == 6) {
+      const double theta0 = get_scalar(prhs[4], "theta0");
+      const double theta1 = get_scalar(prhs[5], "theta1");
+      check(list.build_G2(p.x, p.y, theta0, theta1));
+    } else if (nrhs == 8) {
+      const double theta0 = get_scalar(prhs[4], "theta0");
+      const double kappa0 = get_scalar(prhs[5], "kappa0");
+      const double theta1 = get_scalar(prhs[6], "theta1");
+      const double kappa1 = get_scalar(prhs[7], "kappa1");
+      check(list.build_G2(p.x, p.y, theta0, kappa0, theta1, kappa1));
+    } else {
+      raise_usage("wrong number of arguments");
+    }
+  }
+
+  void do_build_G2_cyclic(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const Points p     = get_points(prhs, 2);
+    check(list.build_G2_cyclic(p.x, p.y));
+  }
+
+  void do_build_G2_optimal(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 5, 5);
+    ClothoidList &list        = object<ClothoidList>(nrhs, prhs);
+    const Points p            = get_points(prhs, 2);
+    const SplineTarget target = get_target(prhs[4]);
+    check(list.build_G2_optimal(p.x, p.y, target));
+  }
+
+  // -- G2 Hermite builders --------------------------------------------------------------------------------------------
+
+  // Replaces the content of the list with a solution and returns its iterations.
+  template <std::size_t N>
+  void set_solution(mxArray *plhs[], ClothoidList &list, const G2Solution<N> &solution) {
+    check(solution.status);
+    list.clear();
+    check(list.push_back(solution));
+    plhs[0] = new_scalar(solution.iterations);
+  }
+
+  // solve_G2_2arc, solve_G2_CLC or solve_G2_3arc between the states of prhs[2] .. prhs[5] and prhs[6] .. prhs[9].
+  template <auto Solve>
+  void do_build_hermite(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 10, 10);
+    ClothoidList &list  = object<ClothoidList>(nrhs, prhs);
+    const CurveState p0 = get_state(prhs, 2, 0);
+    const CurveState p1 = get_state(prhs, 6, 1);
+    set_solution(plhs, list, Solve(p0, p1, {}));
+  }
+
+  void do_build_G2_3arc_fixed_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 12, 12);
+    ClothoidList &list   = object<ClothoidList>(nrhs, prhs);
+    const double length0 = get_scalar(prhs[2], "L0");
+    const CurveState p0  = get_state(prhs, 3, 0);
+    const double length1 = get_scalar(prhs[7], "L1");
+    const CurveState p1  = get_state(prhs, 8, 1);
+    set_solution(plhs, list, clothoids::solve_G2_3arc_fixed_length(length0, p0, length1, p1));
+  }
+
+  // -- Segments -------------------------------------------------------------------------------------------------------
+
+  void do_get(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 6, 3, 3);
+    const ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const std::size_t i      = get_integer(prhs[2], "i", 1);
+    if (i > list.num_segments()) {
+      raise("argument", "i = %zu is larger than the number of segments, %zu", i, list.num_segments());
+    }
+    const ClothoidCurve &c = list.segment(i - 1);
+    const double pars[]    = { c.x_begin(), c.y_begin(), c.theta_begin(), c.kappa_begin(), c.dkappa(), c.length() };
+    set_values(nlhs, plhs, pars);
+  }
+
+  void do_segments(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 2, 2);
+    const std::span<const ClothoidCurve> segments = object<ClothoidList>(nrhs, prhs).segments();
+    const std::size_t n                           = segments.size();
+    double *p                                     = nullptr;
+    plhs[0]                                       = new_matrix(n, 6, p);
+    for (std::size_t i = 0; i < n; ++i) {
+      const ClothoidCurve &c = segments[i];
+      p[i]                   = c.x_begin();
+      p[i + n]               = c.y_begin();
+      p[i + 2 * n]           = c.theta_begin();
+      p[i + 3 * n]           = c.kappa_begin();
+      p[i + 4 * n]           = c.dkappa();
+      p[i + 5 * n]           = c.length();
+    }
+  }
+
+  void do_abscissae(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 2, 2);
+    const std::span<const double> s = object<ClothoidList>(nrhs, prhs).abscissae();
+    set_values(1, plhs, s);
+  }
+
+  void do_find_segment(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 3, 3);
+    const ClothoidList &list = nonempty(object<ClothoidList>(nrhs, prhs));
+    const Abscissae s(nrhs, prhs, 2);
+    double *index = nullptr;
+    plhs[0]       = s.new_output(index);
+    for (std::size_t k = 0; k < s.size(); ++k) {
+      index[k] = static_cast<double>(list.find_segment(s.s(k)) + 1);
+    }
+  }
+
+  // -- Closure --------------------------------------------------------------------------------------------------------
+
+  void do_make_closed(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 2, 2);
+    object<ClothoidList>(nrhs, prhs).make_closed();
+  }
+
+  void do_make_open(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 2, 2);
+    object<ClothoidList>(nrhs, prhs).make_open();
+  }
+
+  void do_is_closed(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 2, 2);
+    plhs[0] = mxCreateLogicalScalar(object<ClothoidList>(nrhs, prhs).is_closed());
+  }
+
+  // -- Spline angles --------------------------------------------------------------------------------------------------
+
+  // Angles at the points of prhs[1], prhs[2] computed by solve(points, theta, workspace), and the iterations.
+  template <typename Solver>
+  void spline_angles(int nlhs, mxArray *plhs[], const mxArray *prhs[], Solver solve) {
+    const Points p      = get_points(prhs, 1);
+    double *theta       = nullptr;
+    plhs[0]             = new_matrix_like(prhs[1], theta);
+    const std::size_t n = clothoids::spline_workspace_size(p.x.size());
+    // released by MATLAB when an error is raised
+    auto *workspace      = static_cast<double *>(mxMalloc((n > 0 ? n : 1) * sizeof(double)));
+    const SplineResult r = solve(p, std::span<double>(theta, p.x.size()), std::span<double>(workspace, n));
+    mxFree(workspace);
+    check(r.status);
+    if (nlhs > 1) {
+      plhs[1] = new_scalar(r.iterations);
+    }
+  }
+
+  void do_spline_angles_G2(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 5, 5);
+    const double theta0 = get_scalar(prhs[3], "theta0");
+    const double theta1 = get_scalar(prhs[4], "theta1");
+    spline_angles(nlhs, plhs, prhs, [=](const Points &p, std::span<double> theta, std::span<double> ws) {
+      return clothoids::spline_angles_G2(p.x, p.y, theta0, theta1, theta, ws);
+    });
+  }
+
+  void do_spline_angles_G2_cyclic(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 3, 3);
+    spline_angles(nlhs, plhs, prhs, [](const Points &p, std::span<double> theta, std::span<double> ws) {
+      return clothoids::spline_angles_G2_cyclic(p.x, p.y, theta, ws);
+    });
+  }
+
+  void do_spline_angles_G2_optimal(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 4, 4);
+    const SplineTarget target = get_target(prhs[3]);
+    spline_angles(nlhs, plhs, prhs, [=](const Points &p, std::span<double> theta, std::span<double> ws) {
+      return clothoids::spline_angles_G2_optimal(p.x, p.y, target, theta, ws);
+    });
+  }
+
+  void do_guess_spline_angles(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 3, 3);
+    const Points p = get_points(prhs, 1);
+    require(p.x.size() >= 2, "at least 2 points are needed");
+    double *theta = nullptr;
+    plhs[0]       = new_matrix_like(prhs[1], theta);
+    clothoids::guess_spline_angles(p.x, p.y, std::span<double>(theta, p.x.size()));
+  }
+
+  // -- Table ----------------------------------------------------------------------------------------------------------
+
+  using L = ClothoidList;
+
+  constexpr Command commands[] = {
+    { "new", do_new, "list = ClothoidList()" },
+    { "reserve", do_reserve, "list.reserve(n)" },
+    { "push_back",
+      do_push_back,
+      "list.push_back(C), list.push_back(x0, y0, theta0, kappa0, dkappa, L) or list.push_back(kappa0, dkappa, L)" },
+    { "push_back_G1", do_push_back_G1, "list.push_back_G1(x1, y1, theta1)" },
+    { "build_G1", do_build_G1, "list.build_G1(x, y [, theta])" },
+    { "build_G2",
+      do_build_G2,
+      "list.build_G2(x, y, theta0, theta1) or list.build_G2(x, y, theta0, kappa0, theta1, kappa1)" },
+    { "build_G2_cyclic", do_build_G2_cyclic, "list.build_G2_cyclic(x, y)" },
+    { "build_G2_optimal", do_build_G2_optimal, "list.build_G2_optimal(x, y, target)" },
+    { "build_G2_2arc",
+      do_build_hermite<clothoids::solve_G2_2arc>,
+      "iter = list.build_G2_2arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
+    { "build_G2_CLC",
+      do_build_hermite<clothoids::solve_G2_CLC>,
+      "iter = list.build_G2_CLC(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
+    { "build_G2_3arc",
+      do_build_hermite<clothoids::solve_G2_3arc>,
+      "iter = list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
+    { "build_G2_3arc_fixed_length",
+      do_build_G2_3arc_fixed_length,
+      "iter = list.build_G2_3arc_fixed_length(L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1)" },
+    { "num_segments", do_value<L, &L::num_segments, false>, "n = list.num_segments()" },
+    { "get", do_get, "C = list.get(i) or [x0, y0, theta0, kappa0, dkappa, L] = list.get(i)" },
+    { "segments", do_segments, "P = list.segments()" },
+    { "abscissae", do_abscissae, "s = list.abscissae()" },
+    { "find_segment", do_find_segment, "i = list.find_segment(s)" },
+    { "make_closed", do_make_closed, "list.make_closed()" },
+    { "make_open", do_make_open, "list.make_open()" },
+    { "is_closed", do_is_closed, "closed = list.is_closed()" },
+    { "spline_angles_G2", do_spline_angles_G2, "[theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1)" },
+    { "spline_angles_G2_cyclic",
+      do_spline_angles_G2_cyclic,
+      "[theta, iter] = ClothoidList.spline_angles_G2_cyclic(x, y)" },
+    { "spline_angles_G2_optimal",
+      do_spline_angles_G2_optimal,
+      "[theta, iter] = ClothoidList.spline_angles_G2_optimal(x, y, target)" },
+    { "guess_spline_angles", do_guess_spline_angles, "theta = ClothoidList.guess_spline_angles(x, y)" },
+  };
+
+}  // namespace
+
+extern "C" void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+  dispatch("ClothoidList", { commands, curve_commands<ClothoidList> }, nlhs, plhs, nrhs, prhs);
+}

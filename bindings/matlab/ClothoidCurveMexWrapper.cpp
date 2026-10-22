@@ -1,0 +1,115 @@
+// MEX file of ClothoidCurve.m: a single clothoid arc. The calling convention is described in mex_utils.hpp.
+
+#include "clothoids/clothoids.hpp"
+#include "mex_curve_commands.hpp"
+#include "mex_utils.hpp"
+
+namespace {
+
+  using clothoids::G1Result;
+  using clothoids::Interval;
+
+  // -- Construction ---------------------------------------------------------------------------------------------------
+
+  void do_new(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 1, 7);
+    if (nrhs != 1 && nrhs != 7) {
+      raise_usage("wrong number of arguments");
+    }
+    ClothoidCurve curve = nrhs == 7 ? get_curve(prhs, 1) : ClothoidCurve();
+    plhs[0]             = objects<ClothoidCurve>().add(std::move(curve));
+  }
+
+  void do_build(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 8, 8);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    curve                = get_curve(prhs, 2);
+  }
+
+  void do_build_G1(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 8, 8);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    const double x0      = get_scalar(prhs[2], "x0");
+    const double y0      = get_scalar(prhs[3], "y0");
+    const double theta0  = get_scalar(prhs[4], "theta0");
+    const double x1      = get_scalar(prhs[5], "x1");
+    const double y1      = get_scalar(prhs[6], "y1");
+    const double theta1  = get_scalar(prhs[7], "theta1");
+    const G1Result r     = clothoids::build_G1(x0, y0, theta0, x1, y1, theta1);
+    check(r.status);
+    curve   = r.curve;
+    plhs[0] = new_scalar(r.iterations);
+  }
+
+  // -- Parameters -----------------------------------------------------------------------------------------------------
+
+  void do_get_pars(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 6, 2, 2);
+    const ClothoidCurve &c = object<ClothoidCurve>(nrhs, prhs);
+    const double pars[]    = { c.x_begin(), c.y_begin(), c.theta_begin(), c.kappa_begin(), c.dkappa(), c.length() };
+    set_values(nlhs, plhs, pars);
+  }
+
+  template <auto F>
+  void do_range(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 2, 2);
+    const Interval r     = (object<ClothoidCurve>(nrhs, prhs).*F)();
+    const double range[] = { r.min, r.max };
+    set_values(nlhs, plhs, range);
+  }
+
+  // -- Transformations ------------------------------------------------------------------------------------------------
+
+  void do_change_origin(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    const double x0      = get_scalar(prhs[2], "x0");
+    const double y0      = get_scalar(prhs[3], "y0");
+    curve.change_origin(x0, y0);
+  }
+
+  void do_trim(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    const double s_begin = get_scalar(prhs[2], "s_begin");
+    const double s_end   = get_scalar(prhs[3], "s_end");
+    require(s_begin <= s_end, "s_begin must be <= s_end");
+    curve.trim(s_begin, s_end);
+  }
+
+  void do_change_curvilinear_origin(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    const double s0      = get_scalar(prhs[2], "s0");
+    const double length  = get_scalar(prhs[3], "L");
+    require(length >= 0, "the length L must be >= 0");
+    curve.change_curvilinear_origin(s0, length);
+  }
+
+  // -- Table ----------------------------------------------------------------------------------------------------------
+
+  using C = ClothoidCurve;
+
+  constexpr Command commands[] = {
+    { "new", do_new, "C = ClothoidCurve() or C = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L)" },
+    { "build", do_build, "C.build(x0, y0, theta0, kappa0, dkappa, L)" },
+    { "build_G1", do_build_G1, "iter = C.build_G1(x0, y0, theta0, x1, y1, theta1)" },
+    { "get_pars", do_get_pars, "[x0, y0, theta0, kappa0, dkappa, L] = C.get_pars()" },
+    { "dkappa", do_value<C, &C::dkappa>, "dkappa = C.dkappa()" },
+    { "change_origin", do_change_origin, "C.change_origin(x0, y0)" },
+    { "trim", do_trim, "C.trim(s_begin, s_end)" },
+    { "change_curvilinear_origin", do_change_curvilinear_origin, "C.change_curvilinear_origin(s0, L)" },
+    { "integral_curvature2", do_value<C, &C::integral_curvature2>, "v = C.integral_curvature2()" },
+    { "integral_jerk2", do_value<C, &C::integral_jerk2>, "v = C.integral_jerk2()" },
+    { "integral_snap2", do_value<C, &C::integral_snap2>, "v = C.integral_snap2()" },
+    { "theta_total_variation", do_value<C, &C::theta_total_variation>, "v = C.theta_total_variation()" },
+    { "kappa_total_variation", do_value<C, &C::kappa_total_variation>, "v = C.kappa_total_variation()" },
+    { "theta_range", do_range<&C::theta_range>, "[theta_min, theta_max] = C.theta_range()" },
+    { "kappa_range", do_range<&C::kappa_range>, "[kappa_min, kappa_max] = C.kappa_range()" },
+  };
+
+}  // namespace
+
+extern "C" void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+  dispatch("ClothoidCurve", { commands, curve_commands<ClothoidCurve> }, nlhs, plhs, nrhs, prhs);
+}

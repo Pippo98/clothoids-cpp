@@ -1,0 +1,327 @@
+function tests = test_clothoids
+% Unit tests of the MATLAB classes, run by CTest (matlab_bindings) or with
+%   addpath(<toolbox folder of the build>); runtests('test_clothoids')
+% The results are checked against MATLAB's own quadrature and against the geometry they must have (end points,
+% angles, curvature continuity), so that a wrong marshalling of the arrays shows up.
+tests = functiontests(localfunctions);
+end
+
+% -- Helpers -----------------------------------------------------------------------------------------------------------
+
+% Final state [x y theta kappa] of a curve.
+function S = end_state(C)
+S = [C.x_end() C.y_end() C.theta_end() C.kappa_end()];
+end
+
+% Largest curvature jump between consecutive clothoids of a nseg x 6 matrix of segments.
+function j = curvature_jump(P)
+kappa_end = P(1:end - 1, 4) + P(1:end - 1, 5) .* P(1:end - 1, 6);
+j = max([0; abs(kappa_end - P(2:end, 4))]);
+end
+
+% Largest position gap between consecutive clothoids of a list.
+function g = position_gap(list)
+g = 0;
+for i = 1:list.num_segments() - 1
+    a = list.get(i);
+    b = list.get(i + 1);
+    g = max(g, hypot(a.x_end() - b.x_begin(), a.y_end() - b.y_begin()));
+end
+end
+
+function check_G2_solution(tc, list, p0, p1)
+tc.verifyEqual([list.x_begin() list.y_begin() list.theta_begin() list.kappa_begin()], p0, 'AbsTol', 1e-12);
+tc.verifyEqual(end_state(list), p1, 'AbsTol', 1e-8);
+tc.verifyLessThan(curvature_jump(list.segments()), 1e-8);
+tc.verifyLessThan(position_gap(list), 1e-10);
+end
+
+% -- Fresnel integrals -------------------------------------------------------------------------------------------------
+
+function testFresnel(tc)
+[C, S] = FresnelCS([0 1 2]);
+tc.verifySize(C, [1 3]);
+tc.verifyEqual(C, [0 0.7798934003768228 0.4882534060753408], 'AbsTol', 1e-14);
+tc.verifyEqual(S, [0 0.4382591473903548 0.3434156783636982], 'AbsTol', 1e-14);
+tc.verifySize(FresnelCS([0; 1]), [2 1]);  % the size of x
+end
+
+function testGeneralizedFresnel(tc)
+a = 1.3;
+b = -0.4;
+c = [0.7 -0.2];
+[X, Y] = FresnelCS(5, a, b, c);
+tc.verifySize(X, [5 2]);
+for j = 1:2
+    phase = @(t) a / 2 * t.^2 + b * t + c(j);
+    for k = 0:4
+        Xk = integral(@(t) t.^k .* cos(phase(t)), 0, 1, 'AbsTol', 1e-15, 'RelTol', 1e-13);
+        Yk = integral(@(t) t.^k .* sin(phase(t)), 0, 1, 'AbsTol', 1e-15, 'RelTol', 1e-13);
+        tc.verifyEqual(X(k + 1, j), Xk, 'AbsTol', 1e-12);
+        tc.verifyEqual(Y(k + 1, j), Yk, 'AbsTol', 1e-12);
+    end
+end
+end
+
+% -- ClothoidCurve -----------------------------------------------------------------------------------------------------
+
+function testCurve(tc)
+C = ClothoidCurve(1, 2, 0.3, 0.1, 0.05, 4);
+tc.verifyEqual(C.get_pars(), [1 2 0.3 0.1 0.05 4]);
+[x0, y0, theta0, kappa0, dkappa, L] = C.get_pars();
+tc.verifyEqual([x0 y0 theta0 kappa0 dkappa L], [1 2 0.3 0.1 0.05 4]);
+tc.verifyEqual(C.length(), 4);
+tc.verifyEqual(C.dkappa(), 0.05);
+tc.verifyEqual(C.kappa_end(), 0.1 + 0.05 * 4, 'AbsTol', 1e-15);
+% the end point against the quadrature of the definition
+theta = @(s) 0.3 + 0.1 * s + 0.05 / 2 * s.^2;
+xe = 1 + integral(@(s) cos(theta(s)), 0, 4, 'AbsTol', 1e-14);
+ye = 2 + integral(@(s) sin(theta(s)), 0, 4, 'AbsTol', 1e-14);
+tc.verifyEqual([C.x_end() C.y_end()], [xe ye], 'AbsTol', 1e-12);
+tc.verifyEqual(C.integral_curvature2(), integral(@(s) (0.1 + 0.05 * s).^2, 0, 4), 'AbsTol', 1e-12);
+[kmin, kmax] = C.kappa_range();
+tc.verifyEqual([kmin kmax], [0.1 0.3], 'AbsTol', 1e-15);
+tc.verifyEqual(C.theta_range(), [0.3 theta(4)], 'AbsTol', 1e-14);
+% a default curve is a point
+D = ClothoidCurve();
+tc.verifyEqual(D.get_pars(), zeros(1, 6));
+D.build(0, 0, 0, 1, 0, pi);  % half circle
+tc.verifyEqual([D.x_end() D.y_end()], [0 2], 'AbsTol', 1e-14);
+end
+
+function testCurveG1(tc)
+C = ClothoidCurve();
+iter = C.build_G1(0, 0, 0, 1, 1, pi / 2);
+tc.verifyGreaterThan(iter, 0);
+tc.verifyEqual(end_state(C), [1 1 pi / 2 C.kappa_end()], 'AbsTol', 1e-10);
+% coincident points: an error, and the curve is unchanged
+pars = C.get_pars();
+tc.verifyError(@() C.build_G1(1, 1, 0, 1, 1, 0), 'clothoids:invalid_input');
+tc.verifyEqual(C.get_pars(), pars);
+end
+
+function testCurveTransformations(tc)
+C = ClothoidCurve(0, 0, 0.2, 0.3, -0.1, 2);
+C.trim(0.5, 1.5);
+tc.verifyEqual(C.length(), 1, 'AbsTol', 1e-15);
+tc.verifyEqual(C.kappa_begin(), 0.3 - 0.1 * 0.5, 'AbsTol', 1e-15);
+C.change_origin(5, 6);
+tc.verifyEqual([C.x_begin() C.y_begin()], [5 6]);
+C.translate(-5, -6);
+C.rotate(pi / 2, 0, 0);
+tc.verifyEqual([C.x_begin() C.y_begin()], [0 0], 'AbsTol', 1e-15);
+xe = C.x_end();
+C.scale(2);
+tc.verifyEqual(C.length(), 2, 'AbsTol', 1e-15);
+tc.verifyEqual(C.x_end(), 2 * xe, 'AbsTol', 1e-14);
+[x1, y1] = C.eval(C.length());
+C.reverse();
+tc.verifyEqual([C.x_begin() C.y_begin()], [x1 y1], 'AbsTol', 1e-14);
+tc.verifyError(@() C.scale(0), 'clothoids:invalid_input');
+end
+
+% -- Handles -----------------------------------------------------------------------------------------------------------
+
+function testHandleSemantics(tc)
+A = ClothoidCurve(0, 0, 0, 0, 0, 1);
+B = A;  % the same curve
+B.translate(1, 0);
+tc.verifyEqual(A.x_begin(), 1);
+C = A.copy();  % an independent curve
+C.translate(1, 0);
+tc.verifyEqual(A.x_begin(), 1);
+tc.verifyEqual(C.x_begin(), 2);
+L = ClothoidList();
+L.push_back(A);
+M = copy(L);
+M.push_back(1, 0, 1);
+tc.verifyEqual(L.num_segments(), 1);
+tc.verifyEqual(M.num_segments(), 2);
+% save and load build new objects
+f = [tempname '.mat'];
+tc.addTeardown(@() delete(f));
+L.make_closed();
+save(f, 'A', 'L');
+S = load(f);
+tc.verifyEqual(S.A.get_pars(), A.get_pars());
+tc.verifyEqual(S.L.segments(), L.segments());
+tc.verifyTrue(S.L.is_closed());
+S.A.translate(1, 0);
+tc.verifyEqual(A.x_begin(), 1);
+% an unknown object
+tc.verifyError(@() ClothoidCurveMexWrapper('length', uint64(123456)), 'clothoids:argument');
+end
+
+% -- Splines and lists -------------------------------------------------------------------------------------------------
+
+function testSplineAngles(tc)
+x = [0 1 2 3 4];
+y = [0 1 0.5 2 1];
+[theta, iter] = ClothoidList.spline_angles_G2(x, y, 0.3, -0.2);
+tc.verifyGreaterThan(iter, 0);
+tc.verifySize(theta, [1 5]);
+tc.verifyEqual(theta([1 end]), [0.3 -0.2]);
+% the G1 list with these angles is G2
+L = ClothoidList();
+L.build_G1(x, y, theta);
+tc.verifyLessThan(curvature_jump(L.segments()), 1e-8);
+theta = ClothoidList.spline_angles_G2_optimal(x', y', "min_kappa2");  % a string target, column vectors
+tc.verifySize(theta, [5 1]);
+xc = [0 2 4 4 2 0];
+yc = [0 3 2 0 -1 0];
+theta = ClothoidList.spline_angles_G2_cyclic(xc, yc);
+tc.verifyEqual(mod(theta(end) - theta(1), 2 * pi), 0, 'AbsTol', 1e-10);
+tc.verifySize(ClothoidList.guess_spline_angles(x, y), [1 5]);
+end
+
+function testListG1(tc)
+x = [0 1 2 3 4];
+y = [0 1 0.5 2 1];
+L = ClothoidList();
+L.build_G1(x, y);
+tc.verifyEqual(L.num_segments(), 4);
+P = L.segments();
+tc.verifyEqual(P(:, 1:2), [x(1:4)' y(1:4)'], 'AbsTol', 1e-12);
+tc.verifyLessThan(position_gap(L), 1e-10);
+tc.verifyEqual(L.abscissae(), [0 cumsum(P(:, 6))'], 'AbsTol', 1e-12);
+tc.verifyEqual(L.find_segment([0 L.length()]), [1 4]);
+% segment by segment, with the angles of the list at the points
+s = L.abscissae();
+M = ClothoidList();
+M.push_back(L.get(1));
+for i = 3:5
+    M.push_back_G1(x(i), y(i), L.theta(s(i)));
+end
+tc.verifyEqual(M.segments(), P, 'AbsTol', 1e-10);
+end
+
+function testListG2(tc)
+x = [0 1 2 3 4];
+y = [0 1 0.5 2 1];
+L = ClothoidList();
+L.build_G2(x, y, 0.3, -0.2);
+tc.verifyEqual(L.num_segments(), 4);
+tc.verifyEqual(L.theta_begin(), 0.3, 'AbsTol', 1e-14);
+S = end_state(L);
+tc.verifyEqual(S(1:3), [4 1 -0.2], 'AbsTol', 1e-9);
+tc.verifyLessThan(curvature_jump(L.segments()), 1e-8);
+% with the end curvatures: n + 3 clothoids
+L.build_G2(x, y, 0.3, 0.1, -0.2, -0.1);
+tc.verifyEqual(L.num_segments(), 8);
+check_G2_solution(tc, L, [0 0 0.3 0.1], [4 1 -0.2 -0.1]);
+for target = {'min_end_dkappa', 'min_end_lengths', 'min_length', 'min_kappa2', 'min_dkappa2', 'min_jerk2'}
+    L.build_G2_optimal(x, y, target{1});
+    tc.verifyLessThan(curvature_jump(L.segments()), 1e-8, target{1});
+end
+tc.verifyError(@() L.build_G2_optimal(x, y, 'no_such_target'), 'clothoids:argument');
+end
+
+function testListG2Cyclic(tc)
+x = [0 2 4 4 2 0];
+y = [0 3 2 0 -1 0];
+L = ClothoidList();
+L.build_G2_cyclic(x, y);
+tc.verifyEqual(L.num_segments(), 5);
+tc.verifyTrue(L.is_closed());
+P = L.segments();
+tc.verifyLessThan(curvature_jump([P; P(1, :)]), 1e-8);  % also across the closing point
+% a closed list wraps the abscissa; an open one extends the last clothoid
+[x1, y1] = L.eval([1 1 + L.length()]);
+tc.verifyEqual(x1(1), x1(2), 'AbsTol', 1e-12);
+tc.verifyEqual(y1(1), y1(2), 'AbsTol', 1e-12);
+L.make_open();
+tc.verifyFalse(L.is_closed());
+[x2, ~] = L.eval(1 + L.length());
+tc.verifyNotEqual(x2, x1(2));
+tc.verifyError(@() L.build_G2_cyclic([0 1 2], [0 1 0]), 'clothoids:invalid_input');  % not closed
+end
+
+function testG2Hermite(tc)
+p0 = [0 0 0.1 0.5];
+p1 = [4 0.5 0.2 0.4];
+L = ClothoidList();
+iter = L.build_G2_3arc(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+tc.verifyGreaterThan(iter, 0);
+tc.verifyEqual(L.num_segments(), 3);
+check_G2_solution(tc, L, p0, p1);
+L.build_G2_2arc(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+tc.verifyEqual(L.num_segments(), 2);
+check_G2_solution(tc, L, p0, p1);
+L.build_G2_CLC(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+tc.verifyEqual(L.num_segments(), 3);
+check_G2_solution(tc, L, p0, p1);
+P = L.segments();
+tc.verifyEqual(P(2, 4:5), [0 0], 'AbsTol', 1e-12);  % the middle arc is a segment
+% zero end curvature: no clothoid-line-clothoid solution, and the list is unchanged
+tc.verifyError(@() L.build_G2_CLC(0, 0, 0, 0, 1, 0, 0, 1), 'clothoids:invalid_input');
+tc.verifyEqual(L.segments(), P);
+end
+
+% -- Evaluation --------------------------------------------------------------------------------------------------------
+
+function testEval(tc)
+L = ClothoidList();
+L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);
+s = linspace(0, L.length(), 101)';
+[x, y, theta, kappa] = L.evaluate(s);
+tc.verifySize(x, [101 1]);
+tc.verifyEqual(theta, L.theta(s));
+tc.verifyEqual(kappa, L.kappa(s));
+tc.verifyEqual(L.theta_D(s), kappa);
+[xe, ye] = L.eval(s);
+tc.verifyEqual([xe ye], [x y], 'AbsTol', 1e-14);
+XY = L.eval(s);
+tc.verifySize(XY, [2 101]);
+tc.verifyEqual(XY, [x y]', 'AbsTol', 1e-14);
+[dx, dy] = L.eval_D(s);
+tc.verifyEqual([dx dy], [cos(theta) sin(theta)], 'AbsTol', 1e-12);
+[ddx, ddy] = L.eval_DD(s);
+tc.verifyEqual([ddx ddy], kappa .* [-sin(theta) cos(theta)], 'AbsTol', 1e-12);
+% derivatives against central differences
+h = 1e-5;
+t = s(2:end - 1);
+[xp, yp] = L.eval_DD(t + h);
+[xm, ym] = L.eval_DD(t - h);
+[dddx, dddy] = L.eval_DDD(t);
+tc.verifyEqual([dddx dddy], [xp - xm, yp - ym] / (2 * h), 'AbsTol', 1e-5);
+% ISO offset: at the given distance along the left normal
+[xo, yo, thetao, kappao] = L.evaluate(s, 0.2);
+tc.verifyEqual([xo yo], [x y] + 0.2 * [-sin(theta) cos(theta)], 'AbsTol', 1e-12);
+tc.verifyEqual([thetao kappao], [theta kappa]);  % angle and curvature of the list
+[xo2, yo2] = L.eval(s, 0.2);
+tc.verifyEqual([xo2 yo2], [xo yo], 'AbsTol', 1e-12);
+% one abscissa, several offsets: the size of the offsets
+[xs, ~] = L.eval(1, [0 0.1 0.2]);
+tc.verifySize(xs, [1 3]);
+end
+
+% -- Errors ------------------------------------------------------------------------------------------------------------
+
+function testErrors(tc)
+L = ClothoidList();
+tc.verifyError(@() L.eval(0), 'clothoids:invalid_input');  % empty
+tc.verifyError(@() L.push_back(1, 0, 1), 'clothoids:invalid_input');  % empty
+L.build_G1([0 1 2], [0 1 0]);
+tc.verifyError(@() L.get(3), 'clothoids:argument');
+tc.verifyError(@() L.build_G2([0 1 2], [0 1], 0, 0), 'clothoids:argument');
+tc.verifyError(@() L.build_G2([0 1 2], [0 1 0], 0), 'clothoids:argument');
+tc.verifyError(@() L.eval(1i), 'clothoids:argument');
+tc.verifyError(@() L.eval([0 1], [0 1 2]), 'clothoids:argument');
+tc.verifyError(@() ClothoidCurve(0, 0, 0, 0, 0, -1), 'clothoids:invalid_input');
+tc.verifyError(@() ClothoidListMexWrapper(), 'clothoids:argument');
+tc.verifyError(@() ClothoidListMexWrapper('no_such_command'), 'clothoids:argument');
+tc.verifyError(@() FresnelCS(6, 0, 0, 0), 'clothoids:argument');
+tc.verifyError(@() FresnelCS(1i), 'clothoids:argument');
+% the MEX files still work after an error
+tc.verifyEqual(FresnelCS(1), 0.7798934003768228, 'AbsTol', 1e-14);
+tc.verifyEqual(L.num_segments(), 2);
+end
+
+% -- Example -----------------------------------------------------------------------------------------------------------
+
+function testExample(tc)
+example = fullfile(fileparts(mfilename('fullpath')), '..', 'clothoids_example.m');
+f = figure('Visible', 'off');
+tc.addTeardown(@() close(f));
+evalc('run(example)');
+end
