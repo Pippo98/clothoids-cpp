@@ -20,6 +20,8 @@ namespace clothoids {
         return "out_of_range";
       case Status::capacity_exceeded:
         return "capacity_exceeded";
+      case Status::out_of_memory:
+        return "out_of_memory";
     }
     return "unknown";
   }

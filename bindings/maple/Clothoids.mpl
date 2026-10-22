@@ -25,7 +25,7 @@ Clothoids := module()
   ext := table();
 
   statusNames := ["ok", "invalid_input", "not_converged", "singular",
-                  "out_of_range", "capacity_exceeded"];
+                  "out_of_range", "capacity_exceeded", "out_of_memory"];
   targetNames := ["min_end_dkappa", "min_end_lengths", "min_length",
                   "min_kappa2", "min_dkappa2", "min_jerk2"];
 

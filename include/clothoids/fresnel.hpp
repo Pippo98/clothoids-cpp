@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "clothoids/config.hpp"
+#include "clothoids/fwd.hpp"
 
 namespace clothoids {
 

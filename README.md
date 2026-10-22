@@ -146,6 +146,7 @@ More in [`examples/`](examples).
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>` |
 | `clothoids/clothoids.hpp` | all of the above |
+| `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
 
 The headers contain declarations and documentation only: every function is
 defined in `src/` (the templates `fresnel_moments<N>`,
@@ -158,7 +159,10 @@ static arrays.
 Conventions:
 
 - Every operation that can fail returns a named struct with a `Status`
-  (`G1Result`, `G2Solution<N>`, `SplineResult`) or a `Status`; nothing throws.
+  (`G1Result`, `G2Solution<N>`, `SplineResult`) or a `Status`; nothing throws
+  and every function is `noexcept`, except the copy constructor and copy
+  assignment of `ClothoidList`. `ClothoidList` allocates with the
+  non-throwing `operator new`: a failed allocation is `Status::out_of_memory`.
   Values come back in structs (`Vec2`, `CurveState`, `Interval`,
   `G1Derivatives`, ...) instead of output reference arguments.
 - Arguments always come in the order `x, y, theta, kappa`; sequences of points
@@ -173,8 +177,14 @@ Conventions:
 - `ClothoidList` and `FixedClothoidList` share every algorithm through
   `ClothoidListBase` (a function can take `const ClothoidListBase &`); they
   differ only in where the segments live. `ClothoidList` is copyable and
-  movable; `FixedClothoidList` is neither (it does not own its memory), use
-  `assign` to copy a list into it.
+  movable; a copy cannot return a `Status`, so it throws `std::bad_alloc` when
+  it fails to allocate (and aborts with `-fno-exceptions`), the only exception
+  of the library. `FixedClothoidList` is neither (it does not own its memory).
+  `assign` copies a list into either of them and returns a `Status` instead.
+- `clothoids/fwd.hpp` declares every type without the standard headers the
+  full headers need (`<span>`, `<array>`, `<string_view>`: about 50 thousand
+  preprocessed lines, 0.25 s per translation unit with clang and libc++), for
+  headers that only pass the types by reference or pointer.
 
 ### Spline targets
 

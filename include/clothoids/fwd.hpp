@@ -1,0 +1,58 @@
+/// @file
+/// @brief Forward declarations of the types of the library.
+///
+/// For headers that only name the types (references, pointers, return types of declarations): this header includes
+/// only `<cstddef>`, `<cstdint>` and config.hpp, while the full headers pull in `<span>`, `<array>` and
+/// `<string_view>`, about 50 thousand preprocessed lines. The headers that define the types include this one, so the
+/// declarations are checked against the definitions.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+#include "clothoids/config.hpp"  // IWYU pragma: export (real_type)
+
+namespace clothoids {
+
+  // types.hpp
+  struct Vec2;
+  struct CurveState;
+  struct Interval;
+  enum class Status : std::uint8_t;
+
+  // fresnel.hpp
+  struct FresnelCS;
+  template <std::size_t N>
+  struct FresnelMoments;
+
+  // clothoid_curve.hpp
+  class ClothoidCurve;
+
+  // g1.hpp
+  struct G1Options;
+  struct G1Result;
+  struct AngleSensitivity;
+  struct G1Derivatives;
+  struct G1ResultD;
+
+  // g2_hermite.hpp
+  struct G2Options;
+  struct G2ThreeArcOptions;
+  template <std::size_t N>
+  struct G2Solution;
+
+  // spline_g2.hpp
+  enum class SplineTarget : std::uint8_t;
+  struct SplineOptions;
+  struct SplineResult;
+
+  // clothoid_list.hpp
+  template <std::size_t N>
+  struct ClothoidListBuffer;
+  struct SegmentLocation;
+  class ClothoidListBase;
+  class ClothoidList;
+  class FixedClothoidList;
+  struct ThreePointAngles;
+
+}  // namespace clothoids

@@ -1,7 +1,8 @@
 // Python module: a thin layer over the C++ library (no code of its own).
 //
 // Points and vectors are returned as (x, y) tuples, sequences of abscissae give (xs, ys) lists. Failures are reported
-// through the returned Status, as in C++.
+// through the returned Status, as in C++. The C++ exceptions thrown here are the way pybind11 raises Python exceptions
+// (ValueError, IndexError); the copy of a ClothoidList throws std::bad_alloc, a MemoryError, when it fails to allocate.
 
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
@@ -96,7 +97,8 @@ PYBIND11_MODULE(clothoids, m) {
       .value("not_converged", Status::not_converged)
       .value("singular", Status::singular)
       .value("out_of_range", Status::out_of_range)
-      .value("capacity_exceeded", Status::capacity_exceeded);
+      .value("capacity_exceeded", Status::capacity_exceeded)
+      .value("out_of_memory", Status::out_of_memory);
 
   py::enum_<SplineTarget>(m, "SplineTarget")
       .value("min_end_dkappa", SplineTarget::min_end_dkappa)

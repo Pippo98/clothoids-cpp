@@ -2,6 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
+#include <limits>
+#include <memory>
+#include <new>
+#include <type_traits>
 #include <utility>
 
 #include "clothoids/angles.hpp"
@@ -29,6 +34,38 @@ namespace clothoids {
       return Status::ok;
     }
 
+    // Uninitialized storage of n segments, null when the allocation fails. ClothoidCurve is an implicit-lifetime type,
+    // so operator new[] creates the objects; the segments past the content are written before they are read, and are
+    // not constructed twice when the storage grows.
+    ClothoidCurve *allocate_segments(std::size_t n) noexcept {
+      static_assert(std::is_trivially_copyable_v<ClothoidCurve> && std::is_trivially_destructible_v<ClothoidCurve>);
+      if (n > std::numeric_limits<std::size_t>::max() / sizeof(ClothoidCurve)) {
+        return nullptr;
+      }
+      return static_cast<ClothoidCurve *>(::operator new[](n * sizeof(ClothoidCurve), std::nothrow));
+    }
+
+    // Failure of the copy of a ClothoidList, which cannot return a Status: the only exception of the library. Without
+    // exceptions the program aborts, as the standard containers do.
+    [[noreturn]] void copy_failed() {
+#if defined(__cpp_exceptions) || defined(__EXCEPTIONS) || defined(_CPPUNWIND)
+      throw std::bad_alloc();
+#else
+      std::abort();
+#endif
+    }
+
+    // Calls build(workspace) with the list_workspace_size(npts) reals of a workspace allocated on the heap.
+    template <class Build>
+    Status with_workspace(std::size_t npts, Build &&build) noexcept {
+      const std::size_t size = list_workspace_size(npts);
+      const std::unique_ptr<real_type[]> workspace(new (std::nothrow) real_type[size]());
+      if (!workspace) {
+        return Status::out_of_memory;
+      }
+      return build(std::span<real_type>(workspace.get(), size));
+    }
+
   }  // namespace
 
   // -- Workspace ------------------------------------------------------------------------------------------------------
@@ -44,12 +81,12 @@ namespace clothoids {
     m_closed = false;
   }
 
-  Status ClothoidListBase::assign(const ClothoidListBase &other) {
+  Status ClothoidListBase::assign(const ClothoidListBase &other) noexcept {
     if (&other == this) {
       return Status::ok;
     }
-    if (!reserve_storage(other.m_size)) {
-      return Status::capacity_exceeded;
+    if (const Status st = reserve_storage(other.m_size); st != Status::ok) {
+      return st;
     }
     std::copy_n(other.m_segments, other.m_size, m_segments);
     if (other.m_size > 0) {
@@ -60,35 +97,46 @@ namespace clothoids {
     return Status::ok;
   }
 
-  bool ClothoidListBase::push_back(const ClothoidCurve &c) {
-    if (!reserve_storage(m_size + 1)) {
-      return false;
+  Status ClothoidListBase::push_back(const ClothoidCurve &c) noexcept {
+    const ClothoidCurve segment = c;  // c can be a segment of this list, freed when the storage grows
+    if (const Status st = reserve_storage(m_size + 1); st != Status::ok) {
+      return st;
     }
     if (m_size == 0) {
       m_s[0] = 0;
     }
-    m_segments[m_size] = c;
-    m_s[m_size + 1]    = m_s[m_size] + c.length();
+    m_segments[m_size] = segment;
+    m_s[m_size + 1]    = m_s[m_size] + segment.length();
     ++m_size;
-    return true;
+    return Status::ok;
   }
 
-  bool ClothoidListBase::push_back(real_type kappa0, real_type dkappa, real_type length) {
+  Status ClothoidListBase::push_back(real_type kappa0, real_type dkappa, real_type length) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
     return push_back(ClothoidCurve(p.x, p.y, e.theta_end(), kappa0, dkappa, length));
   }
 
-  bool ClothoidListBase::push_back(const G2Solution<2> &sol) {
-    return push_back(sol.segments[0]) && push_back(sol.segments[1]);
+  Status ClothoidListBase::push_back(const G2Solution<2> &sol) noexcept {
+    // room for both segments first, so that a failure appends none of them
+    if (const Status st = reserve_storage(m_size + 2); st != Status::ok) {
+      return st;
+    }
+    push_back(sol.segments[0]);
+    return push_back(sol.segments[1]);
   }
 
-  bool ClothoidListBase::push_back(const G2Solution<3> &sol) {
-    return push_back(sol.segments[0]) && push_back(sol.segments[1]) && push_back(sol.segments[2]);
+  Status ClothoidListBase::push_back(const G2Solution<3> &sol) noexcept {
+    if (const Status st = reserve_storage(m_size + 3); st != Status::ok) {
+      return st;
+    }
+    push_back(sol.segments[0]);
+    push_back(sol.segments[1]);
+    return push_back(sol.segments[2]);
   }
 
-  Status ClothoidListBase::push_back_G1(real_type x1, real_type y1, real_type theta1) {
+  Status ClothoidListBase::push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
@@ -96,21 +144,21 @@ namespace clothoids {
     if (!r.ok()) {
       return r.status;
     }
-    return push_back(r.curve) ? Status::ok : Status::capacity_exceeded;
+    return push_back(r.curve);
   }
 
   // -- ClothoidListBase: building through points ----------------------------------------------------------------------
 
   Status ClothoidListBase::build_G1(std::span<const real_type> x,
                                     std::span<const real_type> y,
-                                    std::span<const real_type> theta) {
+                                    std::span<const real_type> theta) noexcept {
     const std::size_t n = x.size();
     if (n < 2 || y.size() != n || theta.size() != n) {
       return Status::invalid_input;
     }
     clear();
-    if (!reserve_storage(n - 1)) {
-      return Status::capacity_exceeded;
+    if (const Status st = reserve_storage(n - 1); st != Status::ok) {
+      return st;
     }
     for (std::size_t k = 1; k < n; ++k) {
       const G1Result r = clothoids::build_G1(x[k - 1], y[k - 1], theta[k - 1], x[k], y[k], theta[k]);
@@ -124,23 +172,23 @@ namespace clothoids {
     return Status::ok;
   }
 
-  Status ClothoidListBase::build_G1(std::span<const real_type> x, std::span<const real_type> y) {
+  Status ClothoidListBase::build_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept {
     const std::size_t n = x.size();
     if (n < 2 || y.size() != n) {
       return Status::invalid_input;
     }
     clear();
-    if (!reserve_storage(n - 1)) {
-      return Status::capacity_exceeded;
+    if (const Status st = reserve_storage(n - 1); st != Status::ok) {
+      return st;
     }
-    auto add = [&](std::size_t k, real_type th0, real_type th1) {
+    auto add = [&](std::size_t k, real_type th0, real_type th1) noexcept {
       const G1Result r = clothoids::build_G1(x[k], y[k], th0, x[k + 1], y[k + 1], th1);
       if (r.ok()) {
         push_back(r.curve);
       }
       return r.status;
     };
-    auto point = [&](std::size_t k) {
+    auto point = [&](std::size_t k) noexcept {
       return Vec2{ x[k], y[k] };
     };
     Status st = Status::ok;
@@ -191,7 +239,7 @@ namespace clothoids {
                                     real_type theta_init,
                                     real_type theta_end,
                                     std::span<real_type> workspace,
-                                    const SplineOptions &options) {
+                                    const SplineOptions &options) noexcept {
     std::span<real_type> theta;
     std::span<real_type> ws;
     if (Status st = split_workspace(x.size(), workspace, theta, ws); st != Status::ok) {
@@ -212,7 +260,7 @@ namespace clothoids {
                                     real_type theta_end,
                                     real_type kappa_end,
                                     std::span<real_type> workspace,
-                                    const SplineOptions &options) {
+                                    const SplineOptions &options) noexcept {
     const std::size_t n = x.size();
     if (n < 2 || y.size() != n) {
       return Status::invalid_input;
@@ -225,14 +273,10 @@ namespace clothoids {
       if (!s.ok()) {
         return s.status;
       }
-      if (!reserve_storage(3)) {
-        return Status::capacity_exceeded;
-      }
-      push_back(s);
-      return Status::ok;
+      return push_back(s);
     }
-    if (!reserve_storage(n + 3)) {
-      return Status::capacity_exceeded;
+    if (const Status st = reserve_storage(n + 3); st != Status::ok) {
+      return st;
     }
     std::span<real_type> theta;
     std::span<real_type> ws;
@@ -243,7 +287,7 @@ namespace clothoids {
     if (!r.ok()) {
       return r.status;
     }
-    auto fail = [&](Status st) {
+    auto fail = [&](Status st) noexcept {
       clear();
       return st;
     };
@@ -278,7 +322,7 @@ namespace clothoids {
   Status ClothoidListBase::build_G2_cyclic(std::span<const real_type> x,
                                            std::span<const real_type> y,
                                            std::span<real_type> workspace,
-                                           const SplineOptions &options) {
+                                           const SplineOptions &options) noexcept {
     const std::size_t n = x.size();
     if (n < 3 || y.size() != n || !coincide(x[0], y[0], x[n - 1], y[n - 1])) {
       clear();
@@ -305,7 +349,7 @@ namespace clothoids {
                                             std::span<const real_type> y,
                                             SplineTarget target,
                                             std::span<real_type> workspace,
-                                            const SplineOptions &options) {
+                                            const SplineOptions &options) noexcept {
     std::span<real_type> theta;
     std::span<real_type> ws;
     if (Status st = split_workspace(x.size(), workspace, theta, ws); st != Status::ok) {
@@ -619,51 +663,47 @@ namespace clothoids {
 
   ClothoidList::ClothoidList(const ClothoidList &other)
       : ClothoidListBase() {
-    assign(other);
+    if (assign(other) != Status::ok) {
+      copy_failed();
+    }
   }
 
   ClothoidList::ClothoidList(ClothoidList &&other) noexcept
-      : ClothoidListBase(),
-        m_segment_storage(std::move(other.m_segment_storage)),
-        m_abscissa_storage(std::move(other.m_abscissa_storage)) {
-    adopt_storage();
-    set_content(other.num_segments(), other.is_closed());
-    other.adopt_storage();
-    other.set_content(0, false);
+      : ClothoidListBase() {
+    take_storage(other);
   }
 
   ClothoidList &ClothoidList::operator=(const ClothoidList &other) {
-    assign(other);
+    if (assign(other) != Status::ok) {  // assign() leaves the list unchanged
+      copy_failed();
+    }
     return *this;
   }
 
   ClothoidList &ClothoidList::operator=(ClothoidList &&other) noexcept {
     if (this != &other) {
-      m_segment_storage  = std::move(other.m_segment_storage);
-      m_abscissa_storage = std::move(other.m_abscissa_storage);
-      adopt_storage();
-      set_content(other.num_segments(), other.is_closed());
-      other.m_segment_storage.clear();
-      other.m_abscissa_storage.clear();
-      other.adopt_storage();
-      other.set_content(0, false);
+      release_storage();
+      take_storage(other);
     }
     return *this;
   }
 
-  ClothoidList::~ClothoidList() = default;
+  ClothoidList::~ClothoidList() {
+    release_storage();
+  }
 
-  void ClothoidList::reserve(std::size_t nseg) {
-    reserve_storage(nseg);
+  Status ClothoidList::reserve(std::size_t nseg) noexcept {
+    return reserve_storage(nseg);
   }
 
   Status ClothoidList::build_G2(std::span<const real_type> x,
                                 std::span<const real_type> y,
                                 real_type theta_init,
                                 real_type theta_end,
-                                const SplineOptions &options) {
-    std::vector<real_type> ws(list_workspace_size(x.size()));
-    return build_G2(x, y, theta_init, theta_end, ws, options);
+                                const SplineOptions &options) noexcept {
+    return with_workspace(x.size(), [&](std::span<real_type> ws) noexcept {
+      return build_G2(x, y, theta_init, theta_end, ws, options);
+    });
   }
 
   Status ClothoidList::build_G2(std::span<const real_type> x,
@@ -672,40 +712,70 @@ namespace clothoids {
                                 real_type kappa_init,
                                 real_type theta_end,
                                 real_type kappa_end,
-                                const SplineOptions &options) {
-    std::vector<real_type> ws(list_workspace_size(x.size()));
-    return build_G2(x, y, theta_init, kappa_init, theta_end, kappa_end, ws, options);
+                                const SplineOptions &options) noexcept {
+    return with_workspace(x.size(), [&](std::span<real_type> ws) noexcept {
+      return build_G2(x, y, theta_init, kappa_init, theta_end, kappa_end, ws, options);
+    });
   }
 
   Status ClothoidList::build_G2_cyclic(std::span<const real_type> x,
                                        std::span<const real_type> y,
-                                       const SplineOptions &options) {
-    std::vector<real_type> ws(list_workspace_size(x.size()));
-    return build_G2_cyclic(x, y, ws, options);
+                                       const SplineOptions &options) noexcept {
+    return with_workspace(x.size(), [&](std::span<real_type> ws) noexcept {
+      return build_G2_cyclic(x, y, ws, options);
+    });
   }
 
   Status ClothoidList::build_G2_optimal(std::span<const real_type> x,
                                         std::span<const real_type> y,
                                         SplineTarget target,
-                                        const SplineOptions &options) {
-    std::vector<real_type> ws(list_workspace_size(x.size()));
-    return build_G2_optimal(x, y, target, ws, options);
+                                        const SplineOptions &options) noexcept {
+    return with_workspace(x.size(), [&](std::span<real_type> ws) noexcept {
+      return build_G2_optimal(x, y, target, ws, options);
+    });
   }
 
-  bool ClothoidList::reserve_storage(std::size_t nseg) {
+  Status ClothoidList::reserve_storage(std::size_t nseg) noexcept {
     if (nseg <= capacity()) {
-      return true;
+      return Status::ok;
     }
     // geometric growth for push_back, exact size for the builders
-    const std::size_t n = std::max(nseg, 2 * capacity());
-    m_segment_storage.resize(n);
-    m_abscissa_storage.resize(n + 1);
-    adopt_storage();
-    return true;
+    const std::size_t n           = std::max(nseg, 2 * capacity());
+    ClothoidCurve *const segments = allocate_segments(n);
+    real_type *const abscissae    = new (std::nothrow) real_type[n + 1];
+    if (segments == nullptr || abscissae == nullptr) {
+      ::operator delete[](segments);
+      delete[] abscissae;
+      return Status::out_of_memory;
+    }
+    const std::size_t size = num_segments();
+    std::copy_n(m_segment_storage, size, segments);
+    if (size > 0) {
+      std::copy_n(m_abscissa_storage, size + 1, abscissae);
+    }
+    release_storage();
+    m_segment_storage  = segments;
+    m_abscissa_storage = abscissae;
+    set_storage(segments, abscissae, n);
+    return Status::ok;
   }
 
-  void ClothoidList::adopt_storage() noexcept {
-    set_storage(m_segment_storage.data(), m_abscissa_storage.data(), m_segment_storage.size());
+  // Take the storage and the content of another list, which is left empty and without storage.
+  void ClothoidList::take_storage(ClothoidList &other) noexcept {
+    m_segment_storage  = std::exchange(other.m_segment_storage, nullptr);
+    m_abscissa_storage = std::exchange(other.m_abscissa_storage, nullptr);
+    set_storage(m_segment_storage, m_abscissa_storage, other.capacity());
+    set_content(other.num_segments(), other.is_closed());
+    other.set_storage(nullptr, nullptr, 0);
+    other.set_content(0, false);
+  }
+
+  // Free the storage; the caller sets a new one.
+  void ClothoidList::release_storage() noexcept {
+    ::operator delete[](m_segment_storage);
+    delete[] m_abscissa_storage;
+    m_segment_storage  = nullptr;
+    m_abscissa_storage = nullptr;
   }
 
   // -- FixedClothoidList ----------------------------------------------------------------------------------------------
@@ -715,8 +785,8 @@ namespace clothoids {
     set_storage(segments.data(), abscissae.data(), cap);
   }
 
-  bool FixedClothoidList::reserve_storage(std::size_t nseg) noexcept {
-    return nseg <= capacity();
+  Status FixedClothoidList::reserve_storage(std::size_t nseg) noexcept {
+    return nseg <= capacity() ? Status::ok : Status::capacity_exceeded;
   }
 
   // -- Tangent guess --------------------------------------------------------------------------------------------------
@@ -724,7 +794,7 @@ namespace clothoids {
   ThreePointAngles three_point_angles(Vec2 p0, Vec2 p1, Vec2 p2) noexcept {
     // Biarc through the three points: two circle arcs meeting at p1 with a common tangent; see E. Bertolazzi, M. Frego,
     // "A note on robust biarc computation", Computer-Aided Design and Applications, 16(5), 2019.
-    auto g = [](real_type alpha, real_type out[3]) {
+    auto g = [](real_type alpha, real_type out[3]) noexcept {
       const real_type so  = std::sin(alpha);
       const real_type co  = std::cos(alpha);
       const real_type oco = alpha * co;

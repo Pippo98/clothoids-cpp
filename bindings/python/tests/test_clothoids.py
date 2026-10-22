@@ -116,6 +116,11 @@ class TestSpline(unittest.TestCase):
         self.assertAlmostEqual(ls, 0.01)
         with self.assertRaises(IndexError):
             lst[10]
+        c = copy.copy(lst)
+        self.assertEqual(len(c), len(lst))
+        self.assertEqual(c.eval(1.5), lst.eval(1.5))
+        c.scale(2)
+        self.assertNotEqual(c.length, lst.length)
         options = cl.SplineOptions()
         options.max_iterations = 1
         self.assertNotEqual(

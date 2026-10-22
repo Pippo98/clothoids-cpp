@@ -40,7 +40,7 @@ namespace clothoids {
 
     Workspace make_workspace(std::span<real_type> buffer, std::size_t n) noexcept {
       std::size_t used = 0;
-      auto take        = [&](std::size_t k) {
+      auto take        = [&](std::size_t k) noexcept {
         std::span<real_type> s = buffer.subspan(used, k);
         used += k;
         return s;
@@ -102,7 +102,7 @@ namespace clothoids {
     }
 
     bool all_finite(std::span<const real_type> v) noexcept {
-      return std::all_of(v.begin(), v.end(), [](real_type a) {
+      return std::all_of(v.begin(), v.end(), [](real_type a) noexcept {
         return std::isfinite(a);
       });
     }
@@ -227,13 +227,13 @@ namespace clothoids {
       bool factorize() noexcept {
         const std::size_t m = size();
         // Row j: sub (column j-1), diag (column j), super (column j+1), the columns taken modulo m.
-        auto sub = [&](std::size_t j) {
+        auto sub = [&](std::size_t j) noexcept {
           return m_seg.k1_0[(j + m - 1) % m];
         };
-        auto diag = [&](std::size_t j) {
+        auto diag = [&](std::size_t j) noexcept {
           return m_seg.k1_1[(j + m - 1) % m] - m_seg.k0_0[j];
         };
-        auto super = [&](std::size_t j) {
+        auto super = [&](std::size_t j) noexcept {
           return -m_seg.k0_1[j];
         };
         if (m == 2) {
@@ -436,7 +436,7 @@ namespace clothoids {
       const std::size_t ns = s.L.size();
       std::fill(grad.begin(), grad.end(), real_type{ 0 });
       real_type f = 0;
-      auto add    = [&](std::size_t j) {
+      auto add    = [&](std::size_t j) noexcept {
         const SegmentFunctional c = segment_functional(target, s.L[j], s.k0[j], s.dk[j]);
         f += c.f;
         grad[j] += c.f_L * s.L_0[j] + c.f_k * s.k0_0[j] + c.f_dk * s.dk_0[j];

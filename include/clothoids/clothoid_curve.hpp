@@ -50,7 +50,7 @@ namespace clothoids {
                   real_type length) noexcept;
 
     /// @brief Exact comparison of the six parameters.
-    friend bool operator==(const ClothoidCurve &, const ClothoidCurve &) = default;
+    friend bool operator==(const ClothoidCurve &, const ClothoidCurve &) noexcept = default;
 
     /// @}
 
