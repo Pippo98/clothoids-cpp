@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "clothoids/config.hpp"
+#include "clothoids/fwd.hpp"
 
 namespace clothoids {
 
@@ -22,7 +23,7 @@ namespace clothoids {
     real_type y{ 0 };  ///< y component.
 
     /// @brief Exact comparison of the components.
-    friend bool operator==(const Vec2 &, const Vec2 &) = default;
+    friend bool operator==(const Vec2 &, const Vec2 &) noexcept = default;
   };
 
   /// @brief Position, tangent angle and curvature of a curve at one abscissa.
@@ -35,7 +36,7 @@ namespace clothoids {
     real_type kappa{ 0 };  ///< Curvature, positive when the curve turns left.
 
     /// @brief Exact comparison of the components.
-    friend bool operator==(const CurveState &, const CurveState &) = default;
+    friend bool operator==(const CurveState &, const CurveState &) noexcept = default;
   };
 
   /// @brief Closed interval [min, max].
@@ -47,7 +48,7 @@ namespace clothoids {
     [[nodiscard]] real_type width() const noexcept;
   };
 
-  /// @brief Outcome of every operation that can fail.
+  /// @brief Outcome of every operation that can fail: the library reports errors through it instead of throwing.
   enum class Status : std::uint8_t {
     ok = 0,             ///< Success.
     invalid_input,      ///< Invalid data, e.g. coincident points, too few points, zero curvature.
@@ -55,6 +56,7 @@ namespace clothoids {
     singular,           ///< Singular linear system.
     out_of_range,       ///< The solution exists but is not admissible.
     capacity_exceeded,  ///< A fixed capacity list or a workspace is too small.
+    out_of_memory,      ///< A heap allocation of ClothoidList failed.
   };
 
   /// @brief Name of a status.

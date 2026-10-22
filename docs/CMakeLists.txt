@@ -30,6 +30,7 @@ doxygen_add_docs(clothoids_docs
   ${clothoids_SOURCE_DIR}/docs/TOFIX.md
   ${clothoids_SOURCE_DIR}/include/clothoids/clothoids.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/config.hpp
+  ${clothoids_SOURCE_DIR}/include/clothoids/fwd.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/types.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/angles.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/fresnel.hpp

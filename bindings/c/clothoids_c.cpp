@@ -3,8 +3,9 @@
 #include "clothoids_c.h"
 
 #include <cstddef>
+#include <memory>
+#include <new>
 #include <span>
-#include <vector>
 
 #include "clothoids/clothoids.hpp"
 
@@ -63,12 +64,16 @@ namespace {
   }
 
   template <class Solve>
-  int spline(int npts, double *theta, Solve &&solve) {
+  int spline(int npts, double *theta, Solve &&solve) noexcept {
     if (npts < 2) {
       return code(Status::invalid_input);
     }
-    std::vector<double> ws(spline_workspace_size(size(npts)));
-    return code(solve(std::span<double>(theta, size(npts)), ws).status);
+    const std::size_t n = spline_workspace_size(size(npts));
+    const std::unique_ptr<double[]> ws(new (std::nothrow) double[n]());
+    if (!ws) {
+      return code(Status::out_of_memory);
+    }
+    return code(solve(std::span<double>(theta, size(npts)), std::span<double>(ws.get(), n)).status);
   }
 
   SplineTarget target(int t) noexcept {
@@ -83,22 +88,22 @@ namespace {
 
 extern "C" {
 
-const char *clothoids_status_name(int status) {
-  if (status < CLOTHOIDS_OK || status > CLOTHOIDS_CAPACITY_EXCEEDED) {
+const char *clothoids_status_name(int status) noexcept {
+  if (status < CLOTHOIDS_OK || status > CLOTHOIDS_OUT_OF_MEMORY) {
     return "unknown";
   }
   return to_string(static_cast<Status>(status)).data();
 }
 
-int clothoids_fresnel_cs(double x, double cs[2]) {
+int clothoids_fresnel_cs(double x, double cs[2]) noexcept {
   const FresnelCS f = fresnel_cs(x);
   cs[0]             = f.C;
   cs[1]             = f.S;
   return CLOTHOIDS_OK;
 }
 
-int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C[], double S[]) {
-  auto out = [&](const auto &m) {
+int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C[], double S[]) noexcept {
+  auto out = [&](const auto &m) noexcept {
     for (std::size_t k = 0; k < m.C.size(); ++k) {
       C[k] = m.C[k];
       S[k] = m.S[k];
@@ -121,7 +126,13 @@ int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C
   }
 }
 
-int clothoids_build_G1(double x0, double y0, double theta0, double x1, double y1, double theta1, double clothoid[6]) {
+int clothoids_build_G1(double x0,
+                       double y0,
+                       double theta0,
+                       double x1,
+                       double y1,
+                       double theta1,
+                       double clothoid[6]) noexcept {
   const G1Result r = build_G1(x0, y0, theta0, x1, y1, theta1);
   if (r.ok()) {
     write(r.curve, clothoid);
@@ -129,15 +140,15 @@ int clothoids_build_G1(double x0, double y0, double theta0, double x1, double y1
   return code(r.status);
 }
 
-int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) {
+int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(solve_G2_3arc(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]) {
+int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]) noexcept {
   return write(solve_G2_2arc(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) {
+int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(solve_G2_CLC(state(p0), state(p1)), clothoids);
 }
 
@@ -146,23 +157,23 @@ int clothoids_spline_angles(int npts,
                             const double y[],
                             double theta_init,
                             double theta_end,
-                            double theta[]) {
-  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
+                            double theta[]) noexcept {
+  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
     return spline_angles_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end, th, ws);
   });
 }
 
-int clothoids_spline_angles_cyclic(int npts, const double x[], const double y[], double theta[]) {
-  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
+int clothoids_spline_angles_cyclic(int npts, const double x[], const double y[], double theta[]) noexcept {
+  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
     return spline_angles_G2_cyclic({ x, size(npts) }, { y, size(npts) }, th, ws);
   });
 }
 
-int clothoids_spline_angles_optimal(int npts, const double x[], const double y[], int t, double theta[]) {
+int clothoids_spline_angles_optimal(int npts, const double x[], const double y[], int t, double theta[]) noexcept {
   if (!valid_target(t)) {
     return CLOTHOIDS_INVALID_INPUT;
   }
-  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
+  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
     return spline_angles_G2_optimal({ x, size(npts) }, { y, size(npts) }, target(t), th, ws);
   });
 }
@@ -173,7 +184,7 @@ int clothoids_list_G1(int npts,
                       const double theta[],
                       int capacity,
                       double clothoids[],
-                      int nseg[1]) {
+                      int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G1({ x, size(npts) }, { y, size(npts) }, { theta, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
@@ -184,7 +195,7 @@ int clothoids_list_G1_guess(int npts,
                             const double y[],
                             int capacity,
                             double clothoids[],
-                            int nseg[1]) {
+                            int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G1({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
@@ -197,7 +208,7 @@ int clothoids_list_G2(int npts,
                       double theta_end,
                       int capacity,
                       double clothoids[],
-                      int nseg[1]) {
+                      int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end);
   return write(L, st, capacity, clothoids, nseg);
@@ -212,7 +223,7 @@ int clothoids_list_G2_kappa(int npts,
                             double kappa_end,
                             int capacity,
                             double clothoids[],
-                            int nseg[1]) {
+                            int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, kappa_init, theta_end, kappa_end);
   return write(L, st, capacity, clothoids, nseg);
@@ -223,7 +234,7 @@ int clothoids_list_G2_cyclic(int npts,
                              const double y[],
                              int capacity,
                              double clothoids[],
-                             int nseg[1]) {
+                             int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G2_cyclic({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
@@ -235,7 +246,7 @@ int clothoids_list_G2_optimal(int npts,
                               int t,
                               int capacity,
                               double clothoids[],
-                              int nseg[1]) {
+                              int nseg[1]) noexcept {
   if (!valid_target(t)) {
     nseg[0] = 0;
     return CLOTHOIDS_INVALID_INPUT;
@@ -254,14 +265,16 @@ int clothoids_list_eval(int nseg,
                         double x[],
                         double y[],
                         double theta[],
-                        double kappa[]) {
+                        double kappa[]) noexcept {
   if (nseg < 1 || ns < 0) {
     return CLOTHOIDS_INVALID_INPUT;
   }
   ClothoidList L;
-  L.reserve(size(nseg));
+  if (const Status st = L.reserve(size(nseg)); st != Status::ok) {
+    return code(st);
+  }
   for (std::size_t i = 0; i < size(nseg); ++i) {
-    L.push_back(read(clothoids + 6 * i));
+    L.push_back(read(clothoids + 6 * i));  // cannot fail: the storage is reserved
   }
   if (closed != 0) {
     L.make_closed();

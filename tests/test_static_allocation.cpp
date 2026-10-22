@@ -1,4 +1,5 @@
-// The static API must never touch the heap: the global allocation functions are replaced to count the calls.
+// The static API must never touch the heap: the global allocation functions are replaced to count the calls. The
+// non-throwing ones, used by ClothoidList, can also be made to fail.
 
 #include <array>
 #include <atomic>
@@ -12,6 +13,7 @@
 namespace {
 
   std::atomic<std::size_t> allocations{ 0 };
+  std::atomic<bool> fail_nothrow_allocations{ false };
 
   void *counted_alloc(std::size_t n) {
     ++allocations;
@@ -44,11 +46,11 @@ void operator delete[](void *p, std::size_t) noexcept {
 // the nothrow forms too: every allocation must pair with the free above
 void *operator new(std::size_t n, const std::nothrow_t &) noexcept {
   ++allocations;
-  return std::malloc(n == 0 ? 1 : n);
+  return fail_nothrow_allocations ? nullptr : std::malloc(n == 0 ? 1 : n);
 }
 void *operator new[](std::size_t n, const std::nothrow_t &) noexcept {
   ++allocations;
-  return std::malloc(n == 0 ? 1 : n);
+  return fail_nothrow_allocations ? nullptr : std::malloc(n == 0 ? 1 : n);
 }
 void operator delete(void *p, const std::nothrow_t &) noexcept {
   std::free(p);
@@ -115,4 +117,57 @@ TEST_CASE("allocations are counted", "[static]") {
   const std::size_t after  = allocations.load();
   ::operator delete(p);
   CHECK(after == before + 1);
+}
+
+TEST_CASE("a failed allocation of ClothoidList is reported as a status", "[static]") {
+  // Through a Windows DLL the library keeps the operator new of its C runtime (see above) and cannot be made to fail.
+  const std::size_t before = allocations.load();
+  {
+    clothoids::ClothoidList probe;
+    static_cast<void>(probe.reserve(1));
+  }
+  if (allocations.load() == before) {
+    SKIP("the allocations of the library do not go through this executable");
+  }
+
+  using clothoids::Status;
+  const std::array<double, 5> px{ 0, 1, 2, 3, 4 };
+  const std::array<double, 5> py{ 0, 1, 0.5, 2, 1 };
+  clothoids::ClothoidList L;
+  REQUIRE(L.build_G1(px, py) == Status::ok);  // capacity: exactly 4 segments
+  const clothoids::Vec2 p = L.eval(2.5);
+
+  clothoids::ClothoidList empty;
+  fail_nothrow_allocations  = true;
+  const Status st_segments  = empty.build_G1(px, py);        // storage of the segments
+  const Status st_workspace = L.build_G2(px, py, 0.1, 0.2);  // workspace of the spline solver
+  const Status st_grow      = L.push_back(L.segment(0));     // geometric growth
+  const Status st_copy      = empty.assign(L);
+  const Status st_reserve   = empty.reserve(10);
+  bool copy_threw           = false;
+  try {
+    const clothoids::ClothoidList copy(L);
+  } catch (const std::bad_alloc &) {
+    copy_threw = true;
+  }
+  bool assignment_threw = false;
+  try {
+    empty = L;
+  } catch (const std::bad_alloc &) {
+    assignment_threw = true;
+  }
+  fail_nothrow_allocations = false;
+
+  CHECK(st_segments == Status::out_of_memory);
+  CHECK(st_workspace == Status::out_of_memory);
+  CHECK(st_grow == Status::out_of_memory);
+  CHECK(st_copy == Status::out_of_memory);
+  CHECK(st_reserve == Status::out_of_memory);
+  CHECK(copy_threw);  // the copy cannot return a Status
+  CHECK(assignment_threw);
+  // a failure leaves the list as it was
+  CHECK(empty.empty());
+  CHECK(L.num_segments() == 4);
+  CHECK(L.eval(2.5) == p);
+  CHECK(L.push_back(L.segment(0)) == Status::ok);
 }

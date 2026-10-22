@@ -141,8 +141,11 @@ namespace {
     const std::size_t n = mxGetM(a);
     const double *p     = mxGetPr(a);
     ClothoidList L;
-    L.reserve(n);
+    if (L.reserve(n) != Status::ok) {
+      fail("out of memory");
+    }
     for (std::size_t i = 0; i < n; ++i) {
+      // cannot fail: the storage is reserved
       L.push_back(ClothoidCurve(p[i], p[i + n], p[i + 2 * n], p[i + 3 * n], p[i + 4 * n], p[i + 5 * n]));
     }
     return L;

@@ -3,6 +3,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -196,8 +197,8 @@ TEST_CASE("building a list by hand", "[list]") {
   ClothoidList L;
   CHECK(L.empty());
   CHECK(L.length() == 0);
-  L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1));
-  L.push_back(0.5, 0.2, 2.0);  // continues from the end
+  REQUIRE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)) == Status::ok);
+  REQUIRE(L.push_back(0.5, 0.2, 2.0) == Status::ok);  // continues from the end
   REQUIRE(L.push_back_G1(5, 3, 0.4) == Status::ok);
   REQUIRE(L.num_segments() == 3);
   check_continuity(L, false, 1e-12);
@@ -208,7 +209,7 @@ TEST_CASE("building a list by hand", "[list]") {
 
   const auto g2 = clothoids::solve_G2_3arc({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
   REQUIRE(g2.ok());
-  L.push_back(g2);
+  REQUIRE(L.push_back(g2) == Status::ok);
   CHECK(L.num_segments() == 6);
   CHECK_THAT(L.length(), WithinAbs(3.0 + L.segment(2).length() + g2.length(), 1e-12));
   L.clear();
@@ -262,7 +263,14 @@ TEST_CASE("fixed capacity list", "[list]") {
   CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, ws) == Status::ok);
   CHECK(L.num_segments() == 3);
   CHECK(L.segments().data() == buffer.segments.data());  // no copy
-  CHECK_FALSE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)));
+  CHECK(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)) == Status::capacity_exceeded);
+  CHECK(L.num_segments() == 3);
+  const auto g2 = clothoids::solve_G2_3arc({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
+  REQUIRE(g2.ok());
+  L.clear();
+  REQUIRE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)) == Status::ok);
+  CHECK(L.push_back(g2) == Status::capacity_exceeded);  // all or nothing
+  CHECK(L.num_segments() == 1);
   std::vector<double> small(clothoids::list_workspace_size(4) - 1);
   CHECK(L.build_G2(std::span(px, 4), std::span(py, 4), 0, 0, small) == Status::capacity_exceeded);
 
@@ -292,9 +300,13 @@ TEST_CASE("copies between lists", "[list]") {
   CHECK(C.eval(2.0) == L.eval(2.0));
   L.make_closed();
   ClothoidList D;
-  D = L;                         // copy assignment keeps the closure flag
+  D = L;                               // copy assignment keeps the closure flag
   CHECK(D.is_closed());
-  ClothoidList M(std::move(D));  // move
+  ClothoidList E;
+  REQUIRE(E.assign(L) == Status::ok);  // the same copy, with a Status
+  CHECK(E.is_closed());
+  CHECK(E.eval(2.0) == L.eval(2.0));
+  ClothoidList M(std::move(D));        // move
   CHECK(M.is_closed());
   CHECK(M.num_segments() == L.num_segments());
   CHECK(D.empty());
@@ -304,6 +316,33 @@ TEST_CASE("copies between lists", "[list]") {
   CHECK(M.empty());
   REQUIRE(M.assign(F) == Status::ok);  // a moved-from list is reusable
   CHECK(M.num_segments() == F.num_segments());
+}
+
+TEST_CASE("lists report errors without exceptions", "[list]") {
+  // a copy cannot return a Status: it is the only operation that throws (std::bad_alloc), assign() does not
+  STATIC_CHECK(std::is_copy_constructible_v<ClothoidList>);
+  STATIC_CHECK(std::is_copy_assignable_v<ClothoidList>);
+  STATIC_CHECK_FALSE(std::is_nothrow_copy_constructible_v<ClothoidList>);
+  STATIC_CHECK_FALSE(std::is_nothrow_copy_assignable_v<ClothoidList>);
+  STATIC_CHECK(std::is_nothrow_move_constructible_v<ClothoidList>);
+  STATIC_CHECK(std::is_nothrow_move_assignable_v<ClothoidList>);
+  STATIC_CHECK(std::is_nothrow_destructible_v<ClothoidList>);
+
+  ClothoidList L;
+  const std::span<const double> x(px);
+  const std::span<const double> y(py);
+  std::vector<double> storage(clothoids::list_workspace_size(x.size()));
+  const std::span<double> ws(storage);  // the conversion from a vector is not noexcept
+  STATIC_CHECK(noexcept(L.assign(L)));
+  STATIC_CHECK(noexcept(L.reserve(1)));
+  STATIC_CHECK(noexcept(L.push_back(ClothoidCurve())));
+  STATIC_CHECK(noexcept(L.push_back_G1(0, 0, 0)));
+  STATIC_CHECK(noexcept(L.build_G1(x, y)));
+  STATIC_CHECK(noexcept(L.build_G2(x, y, 0, 0)));
+  STATIC_CHECK(noexcept(L.build_G2(x, y, 0, 0, ws)));
+  STATIC_CHECK(noexcept(L.build_G2(x, y, 0, 0, 0, 0)));
+  STATIC_CHECK(noexcept(L.build_G2_cyclic(x, y)));
+  STATIC_CHECK(noexcept(L.build_G2_optimal(x, y, clothoids::SplineTarget::min_jerk2)));
 }
 
 TEST_CASE("workspace sizes at compile and run time agree", "[list]") {

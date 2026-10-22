@@ -86,6 +86,8 @@ int main(int argc, char **argv) {
 
   /* status names and Fresnel integrals */
   check(strcmp(status_name(CLOTHOIDS_NOT_CONVERGED), "not_converged") == 0, "status name");
+  check(strcmp(status_name(CLOTHOIDS_OUT_OF_MEMORY), "out_of_memory") == 0, "status name out of memory");
+  check(strcmp(status_name(CLOTHOIDS_OUT_OF_MEMORY + 1), "unknown") == 0, "status name unknown");
   double cs[2];
   check(fresnel(1.0, cs) == CLOTHOIDS_OK && near(cs[0], 0.7798934003768228, 1e-14) &&
             near(cs[1], 0.4382591473903548, 1e-14),

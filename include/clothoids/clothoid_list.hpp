@@ -5,7 +5,6 @@
 #include <array>
 #include <cstddef>
 #include <span>
-#include <vector>
 
 #include "clothoids/clothoid_curve.hpp"
 #include "clothoids/config.hpp"
@@ -22,6 +21,11 @@ namespace clothoids {
   /// - ClothoidList grows on the heap and is copyable;
   /// - FixedClothoidList has a fixed capacity on memory given by the caller (e.g. static arrays, see
   ///   ClothoidListBuffer): it never allocates and is not copyable.
+  ///
+  /// The operations that can fail return a Status: Status::capacity_exceeded when a fixed storage is full,
+  /// Status::out_of_memory when a heap allocation fails (ClothoidList allocates with the non-throwing operator new).
+  /// Every function is noexcept but the copy constructor and the copy assignment of ClothoidList, which cannot return
+  /// a Status: they throw std::bad_alloc (see ClothoidList).
   ///
   /// The builders that solve for the spline angles need list_workspace_size(n) reals of scratch memory; ClothoidList
   /// also has overloads that allocate it.
@@ -81,39 +85,41 @@ namespace clothoids {
 
     /// @brief Replaces the content with a copy of another list.
     /// @param other The list to copy.
-    /// @return Status::capacity_exceeded when the segments of @p other do not fit in the storage.
-    Status assign(const ClothoidListBase &other);
+    /// @return Status::capacity_exceeded or Status::out_of_memory when the segments of @p other do not fit in the
+    ///         storage; the list is unchanged then.
+    Status assign(const ClothoidListBase &other) noexcept;
 
     /// @brief Appends a segment; it is not checked that it starts where the list ends.
     /// @param c The segment.
-    /// @return False when the capacity is exhausted.
-    bool push_back(const ClothoidCurve &c);
+    /// @return Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold one more segment; the
+    ///         list is unchanged then.
+    Status push_back(const ClothoidCurve &c) noexcept;
 
     /// @brief Appends a segment starting at the end of the list, with its final angle.
     /// @param kappa0 Initial curvature of the segment.
     /// @param dkappa Derivative of the curvature of the segment.
     /// @param length Length of the segment.
-    /// @return False when the capacity is exhausted.
+    /// @return As push_back(const ClothoidCurve &).
     /// @pre The list is not empty.
-    bool push_back(real_type kappa0, real_type dkappa, real_type length);
+    Status push_back(real_type kappa0, real_type dkappa, real_type length) noexcept;
 
-    /// @brief Appends the two segments of a G2 Hermite solution.
+    /// @brief Appends the two segments of a G2 Hermite solution, or none of them.
     /// @param sol The solution, see solve_G2_2arc().
-    /// @return False when the capacity is exhausted.
-    bool push_back(const G2Solution<2> &sol);
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const G2Solution<2> &sol) noexcept;
 
-    /// @brief Appends the three segments of a G2 Hermite solution.
+    /// @brief Appends the three segments of a G2 Hermite solution, or none of them.
     /// @param sol The solution, see solve_G2_3arc().
-    /// @return False when the capacity is exhausted.
-    bool push_back(const G2Solution<3> &sol);
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const G2Solution<3> &sol) noexcept;
 
     /// @brief Appends the G1 clothoid from the end of the list to (x1, y1) with angle theta1, see build_G1().
     /// @param x1 x coordinate of the final point.
     /// @param y1 y coordinate of the final point.
     /// @param theta1 Final tangent angle, in radians.
-    /// @return The status of build_G1(), or Status::capacity_exceeded when the capacity is exhausted.
+    /// @return The status of build_G1(), or that of push_back().
     /// @pre The list is not empty.
-    Status push_back_G1(real_type x1, real_type y1, real_type theta1);
+    Status push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept;
 
     /// @}
 
@@ -125,8 +131,11 @@ namespace clothoids {
     /// @param y y coordinates of the points, same size as x.
     /// @param theta Angles at the points, same size as x.
     /// @return Status::invalid_input when there are less than 2 points or the sizes differ,
-    ///         Status::capacity_exceeded when the capacity is too small, or the status of a failed build_G1().
-    Status build_G1(std::span<const real_type> x, std::span<const real_type> y, std::span<const real_type> theta);
+    ///         Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the segments, or the
+    ///         status of a failed build_G1().
+    Status build_G1(std::span<const real_type> x,
+                    std::span<const real_type> y,
+                    std::span<const real_type> theta) noexcept;
 
     /// @brief G1 list through the points: n - 1 segments, with the angles of the biarcs through each triple of
     /// consecutive points (see three_point_angles()).
@@ -135,7 +144,7 @@ namespace clothoids {
     /// @param x x coordinates of the n >= 2 points.
     /// @param y y coordinates of the points, same size as x.
     /// @return As the other build_G1(), and Status::invalid_input when a biarc does not exist.
-    Status build_G1(std::span<const real_type> x, std::span<const real_type> y);
+    Status build_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept;
 
     /// @brief G2 spline with assigned initial and final angle (target P1): n - 1 segments.
     /// @param x x coordinates of the n >= 2 points.
@@ -150,7 +159,7 @@ namespace clothoids {
                     real_type theta_init,
                     real_type theta_end,
                     std::span<real_type> workspace,
-                    const SplineOptions &options = {});
+                    const SplineOptions &options = {}) noexcept;
 
     /// @brief G2 spline with assigned angle and curvature at both ends: n + 3 segments, 3 when n = 2.
     ///
@@ -172,7 +181,7 @@ namespace clothoids {
                     real_type theta_end,
                     real_type kappa_end,
                     std::span<real_type> workspace,
-                    const SplineOptions &options = {});
+                    const SplineOptions &options = {}) noexcept;
 
     /// @brief Closed G2 spline (target P2): n - 1 segments; the list is marked as closed.
     /// @param x x coordinates of the n >= 3 points; the last point must coincide with the first one.
@@ -184,7 +193,7 @@ namespace clothoids {
     Status build_G2_cyclic(std::span<const real_type> x,
                            std::span<const real_type> y,
                            std::span<real_type> workspace,
-                           const SplineOptions &options = {});
+                           const SplineOptions &options = {}) noexcept;
 
     /// @brief G2 spline whose free end angles minimize a functional (targets P4 .. P9): n - 1 segments.
     /// @param x x coordinates of the n >= 2 points.
@@ -197,7 +206,7 @@ namespace clothoids {
                             std::span<const real_type> y,
                             SplineTarget target,
                             std::span<real_type> workspace,
-                            const SplineOptions &options = {});
+                            const SplineOptions &options = {}) noexcept;
 
     /// @}
 
@@ -433,8 +442,8 @@ namespace clothoids {
     void set_content(std::size_t num_segments, bool closed) noexcept;
 
    private:
-    // Make room for nseg segments; false if it is not possible.
-    virtual bool reserve_storage(std::size_t nseg) = 0;
+    // Make room for nseg segments keeping the content: Status::ok, Status::capacity_exceeded or Status::out_of_memory.
+    virtual Status reserve_storage(std::size_t nseg) noexcept = 0;
 
     [[nodiscard]] real_type wrap(real_type s) const noexcept;
     [[nodiscard]] std::size_t last() const noexcept;
@@ -449,6 +458,11 @@ namespace clothoids {
   };
 
   /// @brief Clothoid list with storage on the heap.
+  ///
+  /// The storage is allocated with the non-throwing operator new, and a failed allocation is reported as
+  /// Status::out_of_memory. The copy constructor and the copy assignment cannot return it: they are the only functions
+  /// of the library that throw, std::bad_alloc, or call std::abort() when exceptions are disabled. assign() makes the
+  /// same copy and returns the Status instead.
   class ClothoidList final : public ClothoidListBase {
    public:
     /// @name Construction and assignment
@@ -459,6 +473,7 @@ namespace clothoids {
 
     /// @brief Copy of another list.
     /// @param other The list to copy.
+    /// @throw std::bad_alloc when the allocation fails; std::abort() without exceptions. See assign().
     ClothoidList(const ClothoidList &other);
 
     /// @brief Takes the storage of another list, which is left empty.
@@ -467,9 +482,11 @@ namespace clothoids {
 
     /// @brief Replaces the content with a copy of another list.
     /// @param other The list to copy.
+    /// @throw std::bad_alloc when the allocation fails, leaving the list unchanged; std::abort() without exceptions.
+    ///        See assign().
     ClothoidList &operator=(const ClothoidList &other);
 
-    /// @brief Takes the storage of another list, which is left empty.
+    /// @brief Releases the storage and takes that of another list, which is left empty.
     /// @param other The list to move from.
     ClothoidList &operator=(ClothoidList &&other) noexcept;
 
@@ -478,7 +495,8 @@ namespace clothoids {
 
     /// @brief Makes room for a number of segments.
     /// @param nseg Number of segments.
-    void reserve(std::size_t nseg);
+    /// @return Status::out_of_memory when the allocation fails; the list is unchanged then.
+    Status reserve(std::size_t nseg) noexcept;
 
     /// @}
 
@@ -491,6 +509,8 @@ namespace clothoids {
     using ClothoidListBase::build_G2_optimal;
 
     /// @brief As ClothoidListBase::build_G2(), allocating the workspace.
+    ///
+    /// The four builders below return Status::out_of_memory when the workspace cannot be allocated.
     /// @param x x coordinates of the n >= 2 points.
     /// @param y y coordinates of the points, same size as x.
     /// @param theta_init Angle at the first point.
@@ -500,7 +520,7 @@ namespace clothoids {
                     std::span<const real_type> y,
                     real_type theta_init,
                     real_type theta_end,
-                    const SplineOptions &options = {});
+                    const SplineOptions &options = {}) noexcept;
 
     /// @brief As ClothoidListBase::build_G2() with end curvatures, allocating the workspace.
     /// @param x x coordinates of the n >= 2 points.
@@ -516,7 +536,7 @@ namespace clothoids {
                     real_type kappa_init,
                     real_type theta_end,
                     real_type kappa_end,
-                    const SplineOptions &options = {});
+                    const SplineOptions &options = {}) noexcept;
 
     /// @brief As ClothoidListBase::build_G2_cyclic(), allocating the workspace.
     /// @param x x coordinates of the n >= 3 points; the last point must coincide with the first one.
@@ -524,7 +544,7 @@ namespace clothoids {
     /// @param options Options of the spline solver.
     Status build_G2_cyclic(std::span<const real_type> x,
                            std::span<const real_type> y,
-                           const SplineOptions &options = {});
+                           const SplineOptions &options = {}) noexcept;
 
     /// @brief As ClothoidListBase::build_G2_optimal(), allocating the workspace.
     /// @param x x coordinates of the n >= 2 points.
@@ -534,16 +554,17 @@ namespace clothoids {
     Status build_G2_optimal(std::span<const real_type> x,
                             std::span<const real_type> y,
                             SplineTarget target,
-                            const SplineOptions &options = {});
+                            const SplineOptions &options = {}) noexcept;
 
     /// @}
 
    private:
-    bool reserve_storage(std::size_t nseg) override;
-    void adopt_storage() noexcept;
+    Status reserve_storage(std::size_t nseg) noexcept override;
+    void take_storage(ClothoidList &other) noexcept;
+    void release_storage() noexcept;
 
-    std::vector<ClothoidCurve> m_segment_storage;
-    std::vector<real_type> m_abscissa_storage;
+    ClothoidCurve *m_segment_storage{ nullptr };  // owned, from operator new[]
+    real_type *m_abscissa_storage{ nullptr };     // owned, from new[]
   };
 
   /// @brief Clothoid list on caller-provided storage of fixed capacity; it never allocates.
@@ -557,7 +578,7 @@ namespace clothoids {
     FixedClothoidList(std::span<ClothoidCurve> segments, std::span<real_type> abscissae) noexcept;
 
    private:
-    bool reserve_storage(std::size_t nseg) noexcept override;
+    Status reserve_storage(std::size_t nseg) noexcept override;
   };
 
   /// @brief Angles at the three points of the biarc through them, see three_point_angles().

@@ -161,16 +161,21 @@ namespace clothoids {
     }
 
     G1Derivatives &d = res.derivatives;
-    auto fill =
-        [&](real_type cc, real_type r1, real_type r2, real_type &dL, real_type &dk0, real_type &ddk, real_type &dk1) {
-          const real_type L_ = (r1 * a22 - a12 * r2) / det;
-          const real_type A_ = (a11 * r2 - a21 * r1) / det;
-          const real_type B_ = cc - 0.5 * A_;
-          dL                 = L_;
-          dk0                = (B_ - kappa0 * L_) / L;
-          ddk                = (A_ / L - 2 * dkappa * L_) / L;
-          dk1                = dk0 + L_ * dkappa + L * ddk;
-        };
+    auto fill        = [&](real_type cc,
+                           real_type r1,
+                           real_type r2,
+                           real_type &dL,
+                           real_type &dk0,
+                           real_type &ddk,
+                           real_type &dk1) noexcept {
+      const real_type L_ = (r1 * a22 - a12 * r2) / det;
+      const real_type A_ = (a11 * r2 - a21 * r1) / det;
+      const real_type B_ = cc - 0.5 * A_;
+      dL                 = L_;
+      dk0                = (B_ - kappa0 * L_) / L;
+      ddk                = (A_ / L - 2 * dkappa * L_) / L;
+      dk1                = dk0 + L_ * dkappa + L * ddk;
+    };
     fill(-1, L * (Y0 - Y1), L * (X1 - X0), d.length.d_theta0, d.kappa0.d_theta0, d.dkappa.d_theta0, d.kappa1.d_theta0);
     fill(1, L * Y1, -L * X1, d.length.d_theta1, d.kappa0.d_theta1, d.dkappa.d_theta1, d.kappa1.d_theta1);
     return res;
