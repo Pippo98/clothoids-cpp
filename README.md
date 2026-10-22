@@ -80,6 +80,10 @@ cmake -S clothoids -B build -DCLOTHOIDS_BUILD_DOCS=ON
 cmake --build build --target clothoids_docs   # writes build/docs/html/index.html
 ```
 
+The Docs workflow (`.github/workflows/docs.yml`) builds them with a pinned
+Doxygen and publishes them on GitHub Pages at every push to `main` that touches
+the public headers, the README or the docs configuration, or when run by hand.
+
 ### Using the library from CMake
 
 The project can be added with `add_subdirectory`, `FetchContent` or
@@ -432,7 +436,7 @@ tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration
 docs/                TOFIX.md, Doxygen configuration (CMakeLists.txt)
-.github/workflows/   CI
+.github/workflows/   CI, documentation on GitHub Pages
 ```
 
 The code is formatted with the `.clang-format` at the root.
