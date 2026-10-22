@@ -296,6 +296,33 @@ namespace {
     clothoids::guess_spline_angles(p.x, p.y, std::span<double>(theta, p.x.size()));
   }
 
+  // -- Closest point in a range --------------------------------------------------------------------------------------
+
+  void do_closest_point_in_range(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 7, 6, 8);
+    const ClothoidList &list = nonempty(object<ClothoidList>(nrhs, prhs));
+    const std::size_t first  = get_integer(prhs[4], "first", 1) - 1;
+    const std::size_t last   = get_integer(prhs[5], "last", 1) - 1;
+    require(first < list.num_segments() && last < list.num_segments(), "the segments must be in 1..num_segments()");
+    require(first <= last || list.is_closed(), "first must be <= last on an open list");
+    const QueryPoints q(nrhs, prhs, 2, 6);
+    set_closest_points(nlhs, plhs, q, true, [&](double qx, double qy, double offset) {
+      return list.closest_point_in_range_ISO(qx, qy, first, last, offset);
+    });
+  }
+
+  void do_closest_point_in_s_range(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 7, 6, 8);
+    const ClothoidList &list = nonempty(object<ClothoidList>(nrhs, prhs));
+    const double s_begin     = get_scalar(prhs[4], "s_begin");
+    const double s_end       = get_scalar(prhs[5], "s_end");
+    require(s_begin <= s_end || list.is_closed(), "s_begin must be <= s_end on an open list");
+    const QueryPoints q(nrhs, prhs, 2, 6);
+    set_closest_points(nlhs, plhs, q, true, [&](double qx, double qy, double offset) {
+      return list.closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, offset);
+    });
+  }
+
   // -- Table ----------------------------------------------------------------------------------------------------------
 
   using L = ClothoidList;
@@ -333,6 +360,14 @@ namespace {
     { "make_closed", do_make_closed, "list.make_closed()" },
     { "make_open", do_make_open, "list.make_open()" },
     { "is_closed", do_is_closed, "closed = list.is_closed()" },
+    { "closest_point_in_range",
+      do_closest_point_in_range,
+      "[x, y, s, t, iflag, dst, segment] = list.closest_point_in_range(qx, qy, first, last [, offset [, 'ISO' or "
+      "'SAE']])" },
+    { "closest_point_in_s_range",
+      do_closest_point_in_s_range,
+      "[x, y, s, t, iflag, dst, segment] = list.closest_point_in_s_range(qx, qy, s_begin, s_end [, offset [, 'ISO' "
+      "or 'SAE']])" },
     { "spline_angles_G2", do_spline_angles_G2, "[theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1)" },
     { "spline_angles_G2_cyclic",
       do_spline_angles_G2_cyclic,

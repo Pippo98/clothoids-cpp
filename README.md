@@ -13,6 +13,9 @@ A small, fast C++20 library for G2 clothoid curves:
   and optimal end angles for six functionals (P4..P9);
 - `ClothoidList`, a sequence of clothoids evaluated by arc length, and
   `FixedClothoidList`, the same on caller-provided (e.g. static) memory;
+- closest point of a curve or of a list, or of their offset curves, to a
+  point (ISO and SAE conventions), also on a range of a list, through a
+  spatial index of the list;
 - Python, MATLAB/Octave, C and Maple interfaces built on the same code.
 
 It is a reimplementation of the G2 part of
@@ -138,13 +141,13 @@ More in [`examples/`](examples).
 | Header | Content |
 |--------|---------|
 | `clothoids/config.hpp` | `real_type` (double), constants, `CLOTHOIDS_ASSERT` |
-| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `Status` |
+| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Status` |
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
-| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO), integrals, transformations |
+| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, bounding box, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
-| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>` |
+| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries |
 | `clothoids/clothoids.hpp` | all of the above |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
 
@@ -153,8 +156,8 @@ defined in `src/` (the templates `fresnel_moments<N>`,
 `generalized_fresnel_moments<N>` and `G2Solution<N>` are instantiated there
 for the supported `N`). The only expressions left in the headers are the
 constants of `config.hpp` and the compile time sizes
-`spline_workspace_size_v<N>` and `list_workspace_size_v<N>`, needed to size
-static arrays.
+`spline_workspace_size_v<N>`, `list_workspace_size_v<N>` and
+`list_index_size_v<N>`, needed to size static arrays.
 
 Conventions:
 
@@ -168,8 +171,10 @@ Conventions:
 - Arguments always come in the order `x, y, theta, kappa`; sequences of points
   are `std::span<const double>` (a `std::vector`, `std::array` or C array
   converts implicitly), so their size travels with them.
-- Offsets follow the ISO convention: positive on the left, along
-  `(-sin θ, cos θ)`. The SAE convention is the same with the offset negated.
+- Offsets come in two conventions: ISO, positive on the left along
+  `(-sin θ, cos θ)`, and SAE, positive on the right. The `_SAE` functions are
+  the `_ISO` ones with the offset negated (and, for the closest points, the
+  normal coordinate `t` negated).
 - Abscissae outside `[0, length]` extend the first or last segment; for a
   closed list (`build_G2_cyclic`, `make_closed`) they are wrapped.
 - `locate(s, hint)` finds the segment in O(1) when a list is sampled in order
@@ -185,6 +190,37 @@ Conventions:
   full headers need (`<span>`, `<array>`, `<string_view>`: about 50 thousand
   preprocessed lines, 0.25 s per translation unit with clang and libc++), for
   headers that only pass the types by reference or pointer.
+
+### Closest point
+
+```cpp
+const clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);  // or (qx, qy, offset)
+// p.point, p.s: the closest point and its abscissa; p.t: signed distance of q, positive on the left;
+// p.distance; p.segment: index of the segment; p.orthogonal: false when p is an end and q is off its normal
+const auto near = path.closest_point_in_s_range_ISO(qx, qy, s_prev - 1, s_prev + 5);  // tracking along the path
+```
+
+On a single arc the projection is the algorithm of Bertolazzi and Frego
+(see the references), which handles spirals of any number of turns; on an
+offset curve an osculating circle iteration on pieces of the arc that turn by
+at most 15 degrees. `t` is the signed distance of the query point from the
+(offset) curve along the normal at `s`: when `orthogonal` is true the query
+point is `eval_ISO(s, offset + t)`. Where an offset curve has cusps
+(`offset κ = 1`) the closest point can be a cusp, which is not an orthogonal
+projection.
+
+A list keeps a spatial index: a complete binary tree of the bounding boxes of
+its segments, whose nodes cover runs of consecutive segments
+(`2 bit_ceil(capacity)` boxes of 32 bytes). The functions that change the list
+keep it current (`push_back` in O(log n), the builders and the transformations
+in O(n)), so a query only reads it: it is thread safe, does not allocate, and
+one index serves every offset (the boxes are enlarged by the offset). The query
+visits the segments whose box can hold a closer point and solves them nearest
+box first. `closest_point_in_range_ISO` (segments `first..last`) and
+`closest_point_in_s_range_ISO` (abscissae) restrict the search to a part of the
+list; on a closed list the ranges can wrap around the closing point. A
+`FixedClothoidList` has the index when it is given storage for it
+(`ClothoidListBuffer<N>::index`), otherwise its queries scan the segments.
 
 ### Spline targets
 
@@ -213,19 +249,24 @@ the static API is checked not to call `operator new`.
 #include <clothoids/clothoids.hpp>
 
 constexpr std::size_t max_points = 32;
-// static memory: the segments and the scratch space of the solvers
+// static memory: the segments, their spatial index and the scratch space of the solvers
 clothoids::ClothoidListBuffer<max_points + 3> buffer;
 std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
 
-clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae);
+clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae, buffer.index);
 clothoids::Status st = path.build_G2(x, y, theta0, theta1, workspace);
+clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);
 ```
 
 The spline functions take their scratch memory as a span:
 `spline_workspace_size(n)` reals for `spline_angles_*`,
 `list_workspace_size(n)` for the list builders (about 28 doubles per point);
-the `_v<N>` forms are the same numbers as constant expressions. A
-`FixedClothoidList` returns `Status::capacity_exceeded` instead of growing.
+the `_v<N>` forms are the same numbers as constant expressions. The spatial
+index takes `list_index_size(n)` boxes (`2 bit_ceil(n)`, 64 bytes per segment
+when `n` is a power of two); without it (`FixedClothoidList(segments,
+abscissae)`) the closest point queries scan the segments. A closest point
+query uses about 1.5 KB of stack. A `FixedClothoidList` returns
+`Status::capacity_exceeded` instead of growing.
 Precondition violations (e.g. an out of range segment index) are checked by
 `CLOTHOIDS_ASSERT`, which defaults to `assert` and can be redefined.
 
@@ -254,6 +295,7 @@ sol = cl.solve_G2_3arc(cl.CurveState(0, 0, 0.5, 0.2), cl.CurveState(6, 2, -1.0, 
 path = cl.ClothoidList()
 assert path.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0) == cl.Status.ok
 xs, ys = path.eval([path.length * k / 100 for k in range(101)])
+p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal
 ```
 
 Points are `(x, y)` tuples and sequences of abscissae give `(xs, ys)` lists, so
@@ -276,7 +318,15 @@ L = ClothoidList();
 L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
 [x, y] = L.eval(linspace(0, L.length(), 100));
 L.plot();
+[x, y, s, t, iflag, dst, segment] = L.closest_point(1.5, 0.2);   % also (qx, qy, offset, 'SAE')
 ```
+
+The closest point methods keep the signatures of the original toolbox
+(`closest_point`, `distance`, `closest_point_in_range`,
+`closest_point_in_s_range`, with an optional offset and `'ISO'` or `'SAE'`),
+take arrays of query points and return the same outputs for all of them,
+`[x, y, s, t, iflag, dst]` plus the 1-based `segment` for a list (`iflag` is 1
+for an orthogonal projection, -1 otherwise); segment indices are 1-based.
 
 Objects are handles (`B = A` shares the curve, `B = A.copy()` duplicates it)
 and `save`/`load` rebuild them. Failures raise MATLAB errors:
@@ -348,9 +398,17 @@ Produced by `tools/reference_generator/compare_performance`.
 | optimal spline P6, 12 points | 417 | 266 | 1.6x |
 | optimal spline P7, 12 points | 577 | 298 | 1.9x |
 | `ClothoidList::eval`, 199 segments | 1.08 | 0.18 | 6.2x |
+| `ClothoidCurve` closest point (6 curves, 1600 points each) | 7.52 | 0.71 | 10.6x |
+| same, offset 0.3 | 9.54 | 3.74 | 2.6x |
+| `ClothoidList` closest point, 199 segments (2500 points) | 48.0 | 3.65 | 13.2x |
+| same, in a range of 5 segments | 9.04 | 1.37 | 6.6x |
+| `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.84 | 3.3x |
+| same, in a range of 5 segments | 7.18 | 1.41 | 5.1x |
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
-`/dev/null` during the measure), with the reduced BFGS of this library.
+`/dev/null` during the measure), with the reduced BFGS of this library. The
+closest points of the original lists are measured after the first query, which
+builds and caches its AABB tree.
 
 Where the time went: sparse LU with symbolic analysis at every Newton
 iteration of the spline solvers (here an O(n) tridiagonal LU), a mutex and a
@@ -410,7 +468,9 @@ code, which is why it is off by default.
 
 `tests/data/reference_data.hpp` holds the results of the original library on
 Fresnel integrals, curve evaluations, 147 G1 problems, 1088 G2 Hermite problems,
-40 splines and 22 list constructions; `tools/reference_generator` regenerates
+40 splines, 22 list constructions, 275 closest points of curves and 734 of
+lists (offset 0, see [docs/TOFIX.md](docs/TOFIX.md) for the offset curves);
+`tools/reference_generator` regenerates
 it from a build of the original. Besides the comparison, the tests check the
 results independently: quadrature for the Fresnel integrals and the curve
 integrals, finite differences for every derivative, G2 continuity of every
@@ -443,12 +503,19 @@ solution, stationarity of the optimal splines.
 | `ClothoidList::push_back(x0, y0, theta0, kappa0, dkappa, L)` | `push_back(ClothoidCurve(...))` |
 | `ClothoidList::get(i)`, `find_at_s(s)` | `segment(i)`, `find_segment(s)`, `locate(s [, hint])` |
 | `ClothoidList::eval(s, x, y)` | `eval(s)` → `Vec2` |
+| `c.closest_point_ISO(qx, qy, [offs,] x, y, s, t, dst)` → ±1 | `c.closest_point_ISO(qx, qy [, offset])` → `ClosestPoint{status, point, s, t, distance, segment, orthogonal}` (`t` from the offset curve) |
+| `c.closest_point_SAE(...)`, `c.distance(qx, qy)`, `c.distance_ISO(qx, qy, offs)` | `c.closest_point_SAE(...)`, `.distance` of the result |
+| `c.findST_ISO(x, y, s, t)`, `ClothoidList::findST1(...)` | `.s` and `.t` of `closest_point_ISO` |
+| `ClothoidList::closest_point_ISO(...)` → `icurve` or `-(icurve + 1)`, `closest_segment(qx, qy)` | `.segment` and `.orthogonal` of the result |
+| `closest_point_in_range_ISO(qx, qy, ib, ie, x, y, s, t, dst, icurve)`, `closest_point_in_s_range_ISO(...)` | `closest_point_in_range_ISO(qx, qy, first, last [, offset])`, `closest_point_in_s_range_ISO(qx, qy, s_begin, s_end [, offset])` |
+| `G2lib::lib_use_ISO()`, `lib_use_SAE()` (global) | the `_ISO` or `_SAE` function |
+| `c.bbox(xmin, ymin, xmax, ymax)` | `c.bounding_box()` → `BoundingBox` |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (a clothoid with `dkappa = 0` is a circle arc),
-polylines, Dubins paths, bounding boxes, AABB trees, intersections, distances
-and projections, I/O of curves, the Asymptote library, target P3
+polylines, Dubins paths, triangle covers, intersections and collisions,
+`closest_point_by_sample`, I/O of curves, the Asymptote library, target P3
 (`build_forward`, documented as unstable), `smooth_quasi_G2`,
 `build_G2_with_target` (a no-op, see [docs/TOFIX.md](docs/TOFIX.md)).
 
@@ -456,7 +523,7 @@ and projections, I/O of curves, the Asymptote library, target P3
 
 ```
 include/clothoids/   public headers (declarations only)
-src/                 implementation (linear_algebra.hpp is private)
+src/                 implementation (linear_algebra.hpp and projection.hpp are private)
 tests/               Catch2 tests and reference data
 tests/package/       program using the installed or fetched library (CI)
 examples/            example programs
@@ -486,6 +553,9 @@ The code is formatted with the `.clang-format` at the root.
   https://doi.org/10.1016/j.cam.2018.03.029
 - E. Bertolazzi, M. Frego, *A note on robust biarc computation*, Computer-Aided
   Design and Applications, 2019. https://doi.org/10.14733/cadaps.2019.822-835
+- E. Bertolazzi, M. Frego, *Point-clothoid distance and projection
+  computation*, SIAM Journal on Scientific Computing, 2019.
+  https://doi.org/10.1137/18M1200439
 
 ## License
 

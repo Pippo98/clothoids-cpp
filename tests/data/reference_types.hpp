@@ -96,6 +96,36 @@ namespace reference {
     int npts;
   };
 
+  // Closest point of a curve to (qx, qy), offset 0 (ISO).
+  struct CurveClosestRow {
+    CurveParams curve;
+    double qx;
+    double qy;
+    double x;
+    double y;
+    double s;
+    double t;
+    double distance;
+  };
+
+  // Closest point of a list to (qx, qy), offset 0 (ISO), on the whole list (first = last = -1) or on the segments
+  // first, ..., last (first > last wraps around a closed list).
+  struct ListClosestRow {
+    const CurveParams *segments;
+    int nseg;
+    int closed;
+    int first;
+    int last;
+    double qx;
+    double qy;
+    double x;
+    double y;
+    double s;
+    double t;
+    double distance;
+    int segment;
+  };
+
   // kind: "G1" (angles guessed), "G2K" (end angles and curvatures), "G2C" (cyclic)
   struct ListRow {
     const char *kind;

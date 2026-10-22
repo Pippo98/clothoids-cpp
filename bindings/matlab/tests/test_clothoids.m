@@ -295,6 +295,62 @@ tc.verifyEqual([xo2 yo2], [xo yo], 'AbsTol', 1e-12);
 tc.verifySize(xs, [1 3]);
 end
 
+% -- Closest point -----------------------------------------------------------------------------------------------------
+
+function testClosestPoint(tc)
+C = ClothoidCurve(0, 0, 0, 0.1, 0.02, 10);
+% the closest point against fminbnd on the squared distance
+qx = [4 -2 6];
+qy = [3 1 -1];
+[x, y, s, t, iflag, dst] = C.closest_point(qx, qy);
+tc.verifySize(s, [1 3]);
+for k = 1:3
+    d2 = @(ss) sum((C.eval(ss) - [qx(k); qy(k)]).^2);
+    sk = fminbnd(d2, 0, C.length(), optimset('TolX', 1e-12));
+    tc.verifyLessThanOrEqual(dst(k), sqrt(d2(sk)) + 1e-12);
+end
+tc.verifyEqual(iflag, [1 -1 1]);  % (-2, 1) is behind the start
+tc.verifyEqual(s(2), 0);
+tc.verifyEqual(hypot(qx - x, qy - y), dst, 'AbsTol', 1e-14);
+% an orthogonal projection: the query point is on the offset curve of offset t
+[xq, yq] = C.eval(s(1), t(1));
+tc.verifyEqual([xq yq], [qx(1) qy(1)], 'AbsTol', 1e-10);
+% offset curve: t is the signed distance from it, along the left (ISO) or the right (SAE) normal
+[~, ~, so, to] = C.closest_point(4, 3, 0.5);
+tc.verifyEqual([so to], [s(1) t(1) - 0.5], 'AbsTol', 1e-12);
+[~, ~, ss, ts] = C.closest_point(4, 3, -0.5, 'SAE');
+tc.verifyEqual([ss ts], [so -to], 'AbsTol', 1e-15);
+tc.verifyEqual(C.distance(qx, qy), dst);
+P = C.closest_point(qx, qy);
+tc.verifySize(P, [6 3]);
+[x_min, y_min, x_max, y_max] = C.bounding_box();
+[xs, ys] = C.eval(linspace(0, C.length(), 2000));
+tc.verifyLessThanOrEqual([x_min y_min -x_max -y_max], [min(xs) min(ys) -max(xs) -max(ys)] + 1e-14);
+end
+
+function testListClosestPoint(tc)
+L = ClothoidList();
+L.build_G2_cyclic([0 2 4 4 2 0], [0 3 2 0 -1 0]);
+[x, y, s, t, iflag, dst, segment] = L.closest_point(1, 1);
+tc.verifyEqual(iflag, 1);
+tc.verifyEqual(segment, L.find_segment(s));
+tc.verifyEqual(hypot(1 - x, 1 - y), dst, 'AbsTol', 1e-14);
+tc.verifyEqual(abs(t), dst, 'AbsTol', 1e-12);
+% ranges of segments and of abscissae, wrapping around the closed list
+n = L.num_segments();
+[~, ~, ~, ~, ~, d_range, seg_range] = L.closest_point_in_range(1, 1, n, 1);
+tc.verifyTrue(seg_range == n || seg_range == 1);
+tc.verifyGreaterThanOrEqual(d_range, dst);
+len = L.length();
+[~, ~, s_r, ~, ~, d_r] = L.closest_point_in_s_range(1, 1, s - 0.1, s + 0.1, 0, 'ISO');
+tc.verifyEqual([s_r d_r], [s dst], 'AbsTol', 1e-12);
+[~, ~, s_w] = L.closest_point_in_s_range(1, 1, len - 0.5, len + 0.5);
+tc.verifyTrue(s_w <= 0.5 || s_w >= len - 0.5);
+L.make_open();
+tc.verifyError(@() L.closest_point_in_range(1, 1, n, 1), 'clothoids:invalid_input');
+tc.verifyError(@() L.closest_point(1, 1, 0, 'XYZ'), 'clothoids:argument');
+end
+
 % -- Errors ------------------------------------------------------------------------------------------------------------
 
 function testErrors(tc)

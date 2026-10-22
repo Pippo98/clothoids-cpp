@@ -1,6 +1,7 @@
 // Run the same computations with the original library (G2lib) and with this one (clothoids) and print the timings. Both
 // libraries are linked in the same executable: their symbols live in different namespaces.
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -286,6 +287,118 @@ int main() {
       }
     });
     report("ClothoidList::eval with hint (new only)", t0, t2, N);
+  }
+
+  // -- Closest point ------------------------------------------------------------------------------------------------
+  {
+    // Curves of the tests: lines, circles, clothoids with and without an inflection point, a spiral.
+    const double P[][6] = {
+      { 0, 0, 0, 0, 0, 2 },          { 1, -2, 0.3, 0.5, 0, 3 },           { 0, 0, 0, 0, 1, 2 },
+      { -1, 3, 2.5, -0.7, 0.35, 4 }, { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 }, { 0, 0, 0, 0.2, 2.5, 6 }
+    };
+    std::vector<G2lib::ClothoidCurve> c0;
+    std::vector<clothoids::ClothoidCurve> c1;
+    for (const auto &p : P) {
+      c0.emplace_back("c");
+      c0.back().build(p[0], p[1], p[2], p[3], p[4], p[5]);
+      c1.emplace_back(p[0], p[1], p[2], p[3], p[4], p[5]);
+    }
+    constexpr int G = 40;  // G x G query points per curve
+    const int N     = static_cast<int>(c1.size()) * G * G;
+    for (const double offset : { 0.0, 0.3 }) {
+      const double t0 = best_time_us([&] {
+        for (const auto &c : c0) {
+          for (int i = 0; i < G * G; ++i) {
+            double x, y, s, t, d;
+            c.closest_point_ISO(-3 + 6.0 * (i % G) / G, -3 + 6.0 * (i / G) / G, offset, x, y, s, t, d);
+            sink = sink + d;
+          }
+        }
+      });
+      const double t1 = best_time_us([&] {
+        for (const auto &c : c1) {
+          for (int i = 0; i < G * G; ++i) {
+            sink = sink + c.closest_point_ISO(-3 + 6.0 * (i % G) / G, -3 + 6.0 * (i / G) / G, offset).distance;
+          }
+        }
+      });
+      report(offset == 0 ? "ClothoidCurve closest point" : "ClothoidCurve closest point, offset", t0, t1, N);
+    }
+  }
+
+  // Lists: the original builds its AABB tree on the first query and keeps it; the index of the new one is built with
+  // the list. The query points are on a grid over the bounding box of the list.
+  auto list_closest = [](const char *name, const Dataset &d, bool g2, int G) {
+    const int n = static_cast<int>(d.x.size());
+    G2lib::ClothoidList L0{ "L" };
+    clothoids::ClothoidList L1;
+    if (g2) {
+      L0.build_G2_cyclic(n, d.x.data(), d.y.data());
+      static_cast<void>(L1.build_G2_cyclic(d.x, d.y));
+    } else {
+      L0.build_G1(n, d.x.data(), d.y.data());
+      static_cast<void>(L1.build_G1(d.x, d.y));
+    }
+    const clothoids::BoundingBox b = L1.bounding_box();
+    auto qx                        = [&](int i) {
+      return b.x_min - 1 + (b.x_max - b.x_min + 2) * (i % G) / G;
+    };
+    auto qy = [&](int i) {
+      return b.y_min - 1 + (b.y_max - b.y_min + 2) * (i / G) / G;
+    };
+    double max_difference = 0;
+    for (int i = 0; i < G * G; ++i) {
+      double x, y, s, t, dst;
+      L0.closest_point_ISO(qx(i), qy(i), x, y, s, t, dst);
+      max_difference = std::max(max_difference, std::abs(dst - L1.closest_point_ISO(qx(i), qy(i)).distance));
+    }
+    const double t0 = best_time_us([&] {
+      for (int i = 0; i < G * G; ++i) {
+        double x, y, s, t, dst;
+        L0.closest_point_ISO(qx(i), qy(i), x, y, s, t, dst);
+        sink = sink + dst;
+      }
+    });
+    const double t1 = best_time_us([&] {
+      for (int i = 0; i < G * G; ++i) {
+        sink = sink + L1.closest_point_ISO(qx(i), qy(i)).distance;
+      }
+    });
+    report(name, t0, t1, G * G);
+    std::fprintf(stderr, "%-40s %12.1e\n", "  largest difference of the distances", max_difference);
+
+    // a window of 5 segments, as when tracking a point along the list
+    const int nseg  = L0.num_segments();
+    const double t2 = best_time_us([&] {
+      for (int i = 0; i < G * G; ++i) {
+        const int first = (i * 7) % (nseg - 5);
+        double x, y, s, t, dst;
+        int segment;
+        L0.closest_point_in_range_ISO(qx(i), qy(i), first, first + 4, x, y, s, t, dst, segment);
+        sink = sink + dst;
+      }
+    });
+    const double t3 = best_time_us([&] {
+      for (int i = 0; i < G * G; ++i) {
+        const auto first = static_cast<std::size_t>((i * 7) % (nseg - 5));
+        sink             = sink + L1.closest_point_in_range_ISO(qx(i), qy(i), first, first + 4).distance;
+      }
+    });
+    report("  in a range of 5 segments", t2, t3, G * G);
+  };
+  list_closest("ClothoidList closest point, 199 segments", closed_shape(200), true, 50);
+  {
+    // G1 list through a random walk of 10000 points
+    Dataset walk{ { 0 }, { 0 } };
+    unsigned state = 1;
+    double angle   = 0;
+    for (int i = 1; i < 10000; ++i) {
+      state = state * 1664525u + 1013904223u;
+      angle += 1.2 * (static_cast<double>(state >> 8) / 16777216.0 - 0.5);
+      walk.x.push_back(walk.x.back() + std::cos(angle));
+      walk.y.push_back(walk.y.back() + std::sin(angle));
+    }
+    list_closest("ClothoidList closest point, 9999 segments", walk, false, 50);
   }
   return 0;
 }

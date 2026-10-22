@@ -246,6 +246,48 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  // -- Closest point of a curve ---------------------------------------------------------------------------------------
+  // Offset 0 only: with an offset the original returns a wrong normal coordinate t (see docs/TOFIX.md).
+  void curve_closest() {
+    struct P {
+      real_type x0, y0, th0, k0, dk, L;
+    };
+    const P curves[] = {
+      { 0, 0, 0, 0, 0, 2 },
+      { 1, -2, 0.3, 0.5, 0, 3 },
+      { 0, 0, 0, 0, 1, 2 },
+      { -1, 3, 2.5, -0.7, 0.35, 4 },
+      { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 },
+      { 2, 2, PI, 0.01, 1e-4, 50 },
+      { 3, -4, -3.0, -2.0, 6.0, 0.9 },
+      { 0, 0, 0, 0.2, 2.5, 6 },
+      { 1, 1, 1, 3, -1.5, 5 },
+      { 0, 0, -0.5, 4, 0, 9 },
+      { -2, 0.5, 0.2, -0.3, -0.8, 12 },
+    };
+    std::fprintf(out, "inline constexpr CurveClosestRow curve_closest[] = {\n");
+    for (const auto &p : curves) {
+      G2lib::ClothoidCurve c{ "c" };
+      c.build(p.x0, p.y0, p.th0, p.k0, p.dk, p.L);
+      real_type xmin, ymin, xmax, ymax;
+      c.bbox(xmin, ymin, xmax, ymax);
+      const real_type w = xmax - xmin + 1;
+      const real_type h = ymax - ymin + 1;
+      for (int i = 0; i <= 4; ++i) {
+        for (int j = 0; j <= 4; ++j) {
+          const real_type qx = xmin - 0.5 + w * i / 4.0 + 0.0123 * j;
+          const real_type qy = ymin - 0.5 + h * j / 4.0 - 0.0071 * i;
+          real_type x, y, s, t, dst;
+          c.closest_point_ISO(qx, qy, x, y, s, t, dst);
+          std::fprintf(out, "  {");
+          emit_curve(c);
+          std::fprintf(out, ", %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g},\n", qx, qy, x, y, s, t, dst);
+        }
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Splines and lists ----------------------------------------------------------------------------------------------
   struct Dataset {
     std::string name;
@@ -320,6 +362,60 @@ namespace {
       std::fprintf(out, ",\n");
     }
     std::fprintf(out, "};\n");
+  }
+
+  // Closest points of a list on a grid of query points: the whole list and ranges of segments (closest_point_in_s_range
+  // of the original can return points out of the range, see docs/TOFIX.md).
+  void list_closest(std::vector<std::string> &rows,
+                    const std::string &name,
+                    const G2lib::ClothoidList &L,
+                    bool closed) {
+    real_type xmin, ymin, xmax, ymax;
+    L.bbox(xmin, ymin, xmax, ymax);
+    const int nseg = L.num_segments();
+    auto row       = [&](int first, int last, real_type qx, real_type qy) {
+      real_type x, y, s, t, dst;
+      int segment = 0;
+      if (first < 0) {
+        const int r = L.closest_point_ISO(qx, qy, x, y, s, t, dst);
+        segment     = r >= 0 ? r : -(r + 1);
+      } else {
+        L.closest_point_in_range_ISO(qx, qy, first, last, x, y, s, t, dst, segment);
+      }
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {%s, %d, %d, %d, %d, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d},\n",
+                    name.c_str(),
+                    nseg,
+                    closed ? 1 : 0,
+                    first,
+                    last,
+                    qx,
+                    qy,
+                    x,
+                    y,
+                    s,
+                    t,
+                    dst,
+                    segment);
+      rows.emplace_back(buf);
+    };
+    const real_type w = xmax - xmin + 1;
+    const real_type h = ymax - ymin + 1;
+    for (int i = 0; i <= 4; ++i) {
+      for (int j = 0; j <= 4; ++j) {
+        const real_type qx = xmin - 0.5 + w * i / 4.0 + 0.0137 * j;
+        const real_type qy = ymin - 0.5 + h * j / 4.0 - 0.0059 * i;
+        row(-1, -1, qx, qy);
+        if (nseg >= 3 && (i + j) % 3 == 0) {
+          row(1, nseg - 2, qx, qy);
+          if (closed) {
+            row(nseg - 2, 1, qx, qy);
+          }
+        }
+      }
+    }
   }
 
   void splines() {
@@ -443,6 +539,7 @@ namespace {
 
     // -- ClothoidList builders ----------------------------------------------------------------------------------------
     std::vector<std::string> lrows;
+    std::vector<std::string> crows;
     int lid       = 0;
     auto add_list = [&](const char *kind,
                         const Dataset &d,
@@ -471,6 +568,9 @@ namespace {
                     L.num_segments() > 0 ? lname.c_str() : "nullptr",
                     L.num_segments());
       lrows.emplace_back(buf);
+      if (ok && L.num_segments() > 0) {
+        list_closest(crows, lname, L, std::string(kind) == "G2C");
+      }
     };
     for (const auto &d : opened) {
       const int n = static_cast<int>(d.x.size());
@@ -532,6 +632,10 @@ namespace {
     for (const auto &r : lrows)
       std::fputs(r.c_str(), out);
     std::fprintf(out, "};\n\n");
+    std::fprintf(out, "inline constexpr ListClosestRow list_closest[] = {\n");
+    for (const auto &r : crows)
+      std::fputs(r.c_str(), out);
+    std::fprintf(out, "};\n\n");
   }
 
 }  // namespace
@@ -556,6 +660,7 @@ int main(int argc, char **argv) {
 
   fresnel();
   curve_eval();
+  curve_closest();
   g1();
   g2_hermite<G2lib::G2solve2arc, 2>("g2_2arc", { -1.0, 0.0, 0.7 });
   g2_hermite<G2lib::G2solveCLC, 3>("g2_clc", { -1.0, 0.4, 2.0 });

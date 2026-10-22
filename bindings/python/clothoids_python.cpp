@@ -70,6 +70,29 @@ namespace {
     }
   }
 
+  const ClothoidList &nonempty(const ClothoidList &L) {
+    if (L.empty()) {
+      throw std::invalid_argument("empty list");
+    }
+    return L;
+  }
+
+  // Preconditions of the closest point queries on a range of a list.
+  void check_segment_range(const ClothoidList &L, std::size_t first_segment, std::size_t last_segment) {
+    if (first_segment >= L.num_segments() || last_segment >= L.num_segments()) {
+      throw py::index_error("segment index out of range");
+    }
+    if (first_segment > last_segment && !L.is_closed()) {
+      throw std::invalid_argument("first_segment must be <= last_segment on an open list");
+    }
+  }
+
+  void check_s_range(const ClothoidList &L, double s_begin, double s_end) {
+    if (s_begin > s_end && !L.is_closed()) {
+      throw std::invalid_argument("s_begin must be <= s_end on an open list");
+    }
+  }
+
   template <std::size_t N>
   void bind_g2_solution(py::module_ &m, const char *name) {
     using S = G2Solution<N>;
@@ -125,6 +148,50 @@ PYBIND11_MODULE(clothoids, m) {
       .def("__repr__", [](const CurveState &p) {
         std::ostringstream os;
         os << "CurveState(x=" << p.x << ", y=" << p.y << ", theta=" << p.theta << ", kappa=" << p.kappa << ")";
+        return os.str();
+      });
+
+  py::class_<BoundingBox>(m, "BoundingBox")
+      .def(py::init<>())
+      .def(py::init([](double x_min, double y_min, double x_max, double y_max) {
+             return BoundingBox{ x_min, y_min, x_max, y_max };
+           }),
+           py::arg("x_min"),
+           py::arg("y_min"),
+           py::arg("x_max"),
+           py::arg("y_max"))
+      .def_readonly("x_min", &BoundingBox::x_min)
+      .def_readonly("y_min", &BoundingBox::y_min)
+      .def_readonly("x_max", &BoundingBox::x_max)
+      .def_readonly("y_max", &BoundingBox::y_max)
+      .def_property_readonly("empty", &BoundingBox::empty)
+      .def("distance", &BoundingBox::distance, py::arg("x"), py::arg("y"))
+      .def(py::self == py::self)
+      .def("__repr__", [](const BoundingBox &b) {
+        std::ostringstream os;
+        os << "BoundingBox(x_min=" << b.x_min << ", y_min=" << b.y_min << ", x_max=" << b.x_max << ", y_max=" << b.y_max
+           << ")";
+        return os.str();
+      });
+
+  py::class_<ClosestPoint>(m, "ClosestPoint")
+      .def_readonly("status", &ClosestPoint::status)
+      .def_property_readonly("point",
+                             [](const ClosestPoint &r) {
+                               return tuple(r.point);
+                             })
+      .def_readonly("s", &ClosestPoint::s)
+      .def_readonly("t", &ClosestPoint::t)
+      .def_readonly("distance", &ClosestPoint::distance)
+      .def_readonly("segment", &ClosestPoint::segment)
+      .def_readonly("orthogonal", &ClosestPoint::orthogonal)
+      .def_property_readonly("ok", &ClosestPoint::ok)
+      .def("__repr__", [](const ClosestPoint &r) {
+        std::ostringstream os;
+        os.precision(10);
+        os << "ClosestPoint(point=(" << r.point.x << ", " << r.point.y << "), s=" << r.s << ", t=" << r.t
+           << ", distance=" << r.distance << ", segment=" << r.segment
+           << ", orthogonal=" << (r.orthogonal ? "True" : "False") << ")";
         return os.str();
       });
 
@@ -244,6 +311,33 @@ PYBIND11_MODULE(clothoids, m) {
           },
           py::arg("s"),
           py::arg("offset"))
+      .def(
+          "eval_SAE",
+          [](const ClothoidCurve &c, double s, double offset) {
+            return tuple(c.eval_SAE(s, offset));
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "eval_SAE",
+          [](const ClothoidCurve &c, const Points &s, double offset) {
+            return sample(s, [&](double t) {
+              return c.eval_SAE(t, offset);
+            });
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def("closest_point_ISO",
+           &ClothoidCurve::closest_point_ISO,
+           py::arg("qx"),
+           py::arg("qy"),
+           py::arg("offset") = 0.0)
+      .def("closest_point_SAE",
+           &ClothoidCurve::closest_point_SAE,
+           py::arg("qx"),
+           py::arg("qy"),
+           py::arg("offset") = 0.0)
+      .def("bounding_box", &ClothoidCurve::bounding_box)
       .def(
           "tangent",
           [](const ClothoidCurve &c, double s) {
@@ -694,6 +788,84 @@ PYBIND11_MODULE(clothoids, m) {
           },
           py::arg("s"),
           py::arg("offset"))
+      .def(
+          "eval_SAE",
+          [](const ClothoidList &L, double s, double offset) {
+            return tuple(nonempty(L).eval_SAE(s, offset));
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "eval_SAE",
+          [](const ClothoidList &L, const Points &s, double offset) {
+            return sample(s, [&](double t) {
+              return nonempty(L).eval_SAE(t, offset);
+            });
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "closest_point_ISO",
+          [](const ClothoidList &L, double qx, double qy, double offset) {
+            return nonempty(L).closest_point_ISO(qx, qy, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("offset") = 0.0)
+      .def(
+          "closest_point_SAE",
+          [](const ClothoidList &L, double qx, double qy, double offset) {
+            return nonempty(L).closest_point_SAE(qx, qy, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("offset") = 0.0)
+      .def(
+          "closest_point_in_range_ISO",
+          [](const ClothoidList &L, double qx, double qy, std::size_t first, std::size_t last, double offset) {
+            check_segment_range(L, first, last);
+            return L.closest_point_in_range_ISO(qx, qy, first, last, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("first_segment"),
+          py::arg("last_segment"),
+          py::arg("offset") = 0.0)
+      .def(
+          "closest_point_in_range_SAE",
+          [](const ClothoidList &L, double qx, double qy, std::size_t first, std::size_t last, double offset) {
+            check_segment_range(L, first, last);
+            return L.closest_point_in_range_SAE(qx, qy, first, last, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("first_segment"),
+          py::arg("last_segment"),
+          py::arg("offset") = 0.0)
+      .def(
+          "closest_point_in_s_range_ISO",
+          [](const ClothoidList &L, double qx, double qy, double s_begin, double s_end, double offset) {
+            check_s_range(nonempty(L), s_begin, s_end);
+            return L.closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("s_begin"),
+          py::arg("s_end"),
+          py::arg("offset") = 0.0)
+      .def(
+          "closest_point_in_s_range_SAE",
+          [](const ClothoidList &L, double qx, double qy, double s_begin, double s_end, double offset) {
+            check_s_range(nonempty(L), s_begin, s_end);
+            return L.closest_point_in_s_range_SAE(qx, qy, s_begin, s_end, offset);
+          },
+          py::arg("qx"),
+          py::arg("qy"),
+          py::arg("s_begin"),
+          py::arg("s_end"),
+          py::arg("offset") = 0.0)
+      .def_property_readonly("has_index", &ClothoidList::has_index)
+      .def("bounding_box", &ClothoidList::bounding_box)
       .def(
           "theta",
           [](const ClothoidList &L, double s) {

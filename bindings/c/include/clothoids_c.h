@@ -60,6 +60,12 @@ enum {
   CLOTHOIDS_OUT_OF_MEMORY     = 6  /**< A heap allocation failed. */
 };
 
+/** @brief Conventions of the offsets and of the normal coordinates of the closest points. */
+enum {
+  CLOTHOIDS_ISO = 0, /**< Positive on the left of the curve. */
+  CLOTHOIDS_SAE = 1  /**< Positive on the right of the curve. */
+};
+
 /** @brief Spline targets, the values of clothoids::SplineTarget. */
 enum {
   CLOTHOIDS_MIN_END_DKAPPA  = 0, /**< P4: kappa'(0)^2 + kappa'(L)^2. */
@@ -362,6 +368,122 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
                                         double y[],
                                         double theta[],
                                         double kappa[]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
+/**
+ * @name Closest point
+ * The point of a clothoid or of a list, or of an offset curve, closest to each query point (see
+ * clothoids::ClosestPoint), written as 7 doubles: x y s t distance segment orthogonal. (x, y) is the closest point and
+ * s its abscissa; t is the signed distance of the query point from the offset curve along the normal, the left one with
+ * #CLOTHOIDS_ISO and the right one with #CLOTHOIDS_SAE; segment is the index of the segment of a list (0 for a
+ * clothoid); orthogonal is 1 when the query point is on the normal at the closest point, 0 when the closest point is
+ * an end of the curve or of the range and the query point is not on the normal there.
+ *
+ * The functions return #CLOTHOIDS_NOT_CONVERGED when an iteration hit its limit for some query point (all the points
+ * are written, with the best estimates). The list functions build the spatial index of the list once per call: pass
+ * all the query points of a list in one call.
+ * @{
+ */
+
+/**
+ * @brief Closest points of a clothoid, or of an offset curve.
+ * @param clothoid The clothoid, 6 doubles.
+ * @param nq Number of query points.
+ * @param qx x coordinates of the query points.
+ * @param qy y coordinates of the query points.
+ * @param offset Distance of the offset curve, positive on the left with #CLOTHOIDS_ISO, on the right with
+ *        #CLOTHOIDS_SAE; 0 for the clothoid itself.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] closest The closest points, 7 nq doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT when nq < 0, the length is negative or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_closest_point(const double clothoid[6],
+                                            int nq,
+                                            const double qx[],
+                                            const double qy[],
+                                            double offset,
+                                            int convention,
+                                            double closest[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Closest points of a list of clothoids, or of an offset curve.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param closed Nonzero for a closed list.
+ * @param nq Number of query points.
+ * @param qx x coordinates of the query points.
+ * @param qy y coordinates of the query points.
+ * @param offset Distance of the offset curve, as in clothoids_closest_point().
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] closest The closest points, 7 nq doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1, nq < 0 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_closest_point(int nseg,
+                                                 const double clothoids[],
+                                                 int closed,
+                                                 int nq,
+                                                 const double qx[],
+                                                 const double qy[],
+                                                 double offset,
+                                                 int convention,
+                                                 double closest[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief As clothoids_list_closest_point(), on the segments first_segment, ..., last_segment.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param closed Nonzero for a closed list: then first_segment > last_segment wraps around the end of the list.
+ * @param first_segment Index of the first segment of the range, 0-based.
+ * @param last_segment Index of the last segment of the range, 0-based.
+ * @param nq Number of query points.
+ * @param qx x coordinates of the query points.
+ * @param qy y coordinates of the query points.
+ * @param offset Distance of the offset curve, as in clothoids_closest_point().
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] closest The closest points, 7 nq doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT also when a segment index is out of range, or first_segment > last_segment on an
+ *         open list.
+ */
+CLOTHOIDS_C_API int clothoids_list_closest_point_in_range(int nseg,
+                                                          const double clothoids[],
+                                                          int closed,
+                                                          int first_segment,
+                                                          int last_segment,
+                                                          int nq,
+                                                          const double qx[],
+                                                          const double qy[],
+                                                          double offset,
+                                                          int convention,
+                                                          double closest[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief As clothoids_list_closest_point(), with the abscissa in [s_begin, s_end].
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param closed Nonzero for a closed list: then the range goes forward from s_begin to s_end, wrapping around the end
+ *        of the list.
+ * @param s_begin Abscissa of the start of the range.
+ * @param s_end Abscissa of the end of the range.
+ * @param nq Number of query points.
+ * @param qx x coordinates of the query points.
+ * @param qy y coordinates of the query points.
+ * @param offset Distance of the offset curve, as in clothoids_closest_point().
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] closest The closest points, 7 nq doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT also when s_begin > s_end on an open list.
+ */
+CLOTHOIDS_C_API int clothoids_list_closest_point_in_s_range(int nseg,
+                                                            const double clothoids[],
+                                                            int closed,
+                                                            double s_begin,
+                                                            double s_end,
+                                                            int nq,
+                                                            const double qx[],
+                                                            const double qy[],
+                                                            double offset,
+                                                            int convention,
+                                                            double closest[]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 

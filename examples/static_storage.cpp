@@ -10,7 +10,7 @@ namespace {
   constexpr std::size_t max_points = 32;
 
   clothoids::ClothoidListBuffer<max_points + 3> buffer;
-  clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae);
+  clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae, buffer.index);
   std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
 
 }  // namespace
@@ -31,5 +31,8 @@ int main() {
     max_jump          = jump > max_jump ? jump : (-jump > max_jump ? -jump : max_jump);
   }
   std::printf("%zu segments, length %.6f, max curvature jump %.3e\n", path.num_segments(), path.length(), max_jump);
-  return max_jump < 1e-8 ? 0 : 1;
+  // position of a point in the frame of the path: abscissa and lateral offset (positive on the left, ISO)
+  const clothoids::ClosestPoint p = path.closest_point_ISO(5.0, 1.0);
+  std::printf("point (5, 1): s = %.6f, t = %.6f on segment %zu\n", p.s, p.t, p.segment);
+  return max_jump < 1e-8 && p.ok() ? 0 : 1;
 }

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <span>
 
@@ -32,6 +33,12 @@ namespace clothoids {
   ///
   /// Evaluation at an abscissa s outside [0, length()] extends the first or the last segment, unless the list is
   /// closed: then s is wrapped.
+  ///
+  /// The closest point queries use a spatial index: a complete binary tree of the bounding boxes of the segments,
+  /// whose nodes cover runs of consecutive segments. The functions that change the list keep it up to date (push_back()
+  /// in O(log n)), so the queries only read it and are thread safe. ClothoidList always has the index;
+  /// FixedClothoidList has it when it is given list_index_size(capacity) boxes of storage, else the queries scan the
+  /// segments.
   /// @{
 
   /// @name List workspace
@@ -50,14 +57,30 @@ namespace clothoids {
 
   /// @}
 
+  /// @name Spatial index size
+  /// @{
+
+  /// @brief Number of boxes of the spatial index of a list of a given capacity, 2 bit_ceil(nseg).
+  /// @param nseg Capacity of the list, in segments.
+  [[nodiscard]] std::size_t list_index_size(std::size_t nseg) noexcept;
+
+  /// @brief list_index_size(N) as a constant expression, to size static storage.
+  /// @tparam N Capacity of the list, in segments.
+  template <std::size_t N>
+  inline constexpr std::size_t list_index_size_v = N == 0 ? 0 : 2 * std::bit_ceil(N);
+
+  /// @}
+
   /// @brief Storage for a FixedClothoidList of up to N segments, e.g. in static memory.
   ///
-  /// For example `FixedClothoidList list(buffer.segments, buffer.abscissae);`.
+  /// For example `FixedClothoidList list(buffer.segments, buffer.abscissae, buffer.index);`; without `buffer.index`
+  /// the list has no spatial index. A power of two N wastes no space in the index.
   /// @tparam N Number of segments.
   template <std::size_t N>
   struct ClothoidListBuffer {
-    std::array<ClothoidCurve, N> segments{};   ///< Storage of the segments.
-    std::array<real_type, N + 1> abscissae{};  ///< Storage of the abscissae of the breakpoints.
+    std::array<ClothoidCurve, N> segments{};                ///< Storage of the segments.
+    std::array<real_type, N + 1> abscissae{};               ///< Storage of the abscissae of the breakpoints.
+    std::array<BoundingBox, list_index_size_v<N>> index{};  ///< Storage of the spatial index.
   };
 
   /// @brief Segment index and local abscissa of a list abscissa, see ClothoidListBase::locate().
@@ -398,6 +421,123 @@ namespace clothoids {
 
     /// @}
 
+    /// @name Offset curve (SAE)
+    /// The list must not be empty.
+    /// @{
+
+    /// @brief Point of the offset curve, eval(s) - offset normal(s).
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE(real_type s, real_type offset) const noexcept;
+
+    /// @brief First derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_D(real_type s, real_type offset) const noexcept;
+
+    /// @brief Second derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_DD(real_type s, real_type offset) const noexcept;
+
+    /// @brief Third derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Closest point
+    /// The point of the list, or of an offset curve, at minimum distance from a query point q, see
+    /// ClothoidCurve::closest_point_ISO(); s is the abscissa of the list and `segment` the index of the segment. The
+    /// list must not be empty. The search visits the segments whose bounding box can hold a closer point, through the
+    /// spatial index when the list has it.
+    /// @{
+
+    /// @brief Closest point of the offset curve eval_ISO(s, offset).
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    [[nodiscard]] ClosestPoint closest_point_ISO(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+
+    /// @brief Closest point of the offset curve eval_SAE(s, offset).
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    [[nodiscard]] ClosestPoint closest_point_SAE(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+
+    /// @brief As closest_point_ISO(), on the segments first_segment, ..., last_segment.
+    ///
+    /// On a closed list first_segment > last_segment selects the segments from first_segment to the last one and
+    /// from the first one to last_segment.
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param first_segment Index of the first segment of the range.
+    /// @param last_segment Index of the last segment of the range.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    /// @pre first_segment and last_segment are less than num_segments(); first_segment <= last_segment on an open list.
+    [[nodiscard]] ClosestPoint closest_point_in_range_ISO(real_type qx,
+                                                          real_type qy,
+                                                          std::size_t first_segment,
+                                                          std::size_t last_segment,
+                                                          real_type offset = 0) const noexcept;
+
+    /// @brief As closest_point_in_range_ISO(), with the SAE convention.
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param first_segment Index of the first segment of the range.
+    /// @param last_segment Index of the last segment of the range.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    /// @pre As closest_point_in_range_ISO().
+    [[nodiscard]] ClosestPoint closest_point_in_range_SAE(real_type qx,
+                                                          real_type qy,
+                                                          std::size_t first_segment,
+                                                          std::size_t last_segment,
+                                                          real_type offset = 0) const noexcept;
+
+    /// @brief As closest_point_ISO(), with the abscissa in [s_begin, s_end].
+    ///
+    /// On an open list the range is clipped to [0, length()]. On a closed list it is the part of the list from s_begin
+    /// forward to s_end, wrapping at the closing point, and the whole list when s_end - s_begin >= length().
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param s_begin Abscissa of the start of the range.
+    /// @param s_end Abscissa of the end of the range.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    /// @pre s_begin <= s_end on an open list.
+    [[nodiscard]] ClosestPoint closest_point_in_s_range_ISO(real_type qx,
+                                                            real_type qy,
+                                                            real_type s_begin,
+                                                            real_type s_end,
+                                                            real_type offset = 0) const noexcept;
+
+    /// @brief As closest_point_in_s_range_ISO(), with the SAE convention.
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param s_begin Abscissa of the start of the range.
+    /// @param s_end Abscissa of the end of the range.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    /// @pre As closest_point_in_s_range_ISO().
+    [[nodiscard]] ClosestPoint closest_point_in_s_range_SAE(real_type qx,
+                                                            real_type qy,
+                                                            real_type s_begin,
+                                                            real_type s_end,
+                                                            real_type offset = 0) const noexcept;
+
+    /// @}
+
+    /// @name Spatial index
+    /// @{
+
+    /// @brief True when the list has a spatial index: a ClothoidList once it has storage, a FixedClothoidList when it
+    /// was given storage for the index.
+    [[nodiscard]] bool has_index() const noexcept;
+
+    /// @brief Smallest axis-aligned box containing the list; empty for an empty list.
+    [[nodiscard]] BoundingBox bounding_box() const noexcept;
+
+    /// @}
+
     /// @name Transformations
     /// @{
 
@@ -432,8 +572,16 @@ namespace clothoids {
     /// @brief Sets the storage of the segments; the content is not touched.
     /// @param segments Storage of @p capacity segments.
     /// @param abscissae Storage of @p capacity + 1 abscissae.
+    /// @param index Storage of list_index_size(capacity) boxes of the spatial index, or null for no index.
     /// @param capacity Number of segments the storage can hold.
-    void set_storage(ClothoidCurve *segments, real_type *abscissae, std::size_t capacity) noexcept;
+    void set_storage(ClothoidCurve *segments, real_type *abscissae, BoundingBox *index, std::size_t capacity) noexcept;
+
+    /// @brief Recomputes the spatial index, e.g. after the segments were copied into new storage.
+    /// @param leaves The boxes of the segments, e.g. index_leaves() of the old storage; null to compute them.
+    void rebuild_index(const BoundingBox *leaves = nullptr) noexcept;
+
+    /// @brief The boxes of the segments in the spatial index, null when there is no index.
+    [[nodiscard]] const BoundingBox *index_leaves() const noexcept;
 
     /// @brief Sets the number of segments and the closure flag, for a list copied or moved into new storage.
     /// @param num_segments Number of segments.
@@ -446,12 +594,23 @@ namespace clothoids {
     virtual Status reserve_storage(std::size_t nseg) noexcept = 0;
 
     [[nodiscard]] real_type wrap(real_type s) const noexcept;
+    [[nodiscard]] SegmentLocation find(real_type s) const noexcept;
     [[nodiscard]] std::size_t last() const noexcept;
     void adjust_angles() noexcept;
     void update_abscissae() noexcept;
+    void update_index(std::size_t k) noexcept;
+    [[nodiscard]] ClosestPoint closest_point_in(real_type qx,
+                                                real_type qy,
+                                                real_type offset,
+                                                SegmentLocation first,
+                                                SegmentLocation last) const noexcept;
 
     ClothoidCurve *m_segments{ nullptr };
     real_type *m_s{ nullptr };  // m_s[i] = abscissa of the start of segment i
+    // Spatial index, null when there is none: node i in [1, 2 m_leaves) has children 2i and 2i + 1, leaf k is node
+    // m_leaves + k and holds the box of segment k (empty past the content), m_leaves = bit_ceil(m_capacity).
+    BoundingBox *m_index{ nullptr };
+    std::size_t m_leaves{ 0 };
     std::size_t m_size{ 0 };
     std::size_t m_capacity{ 0 };
     bool m_closed{ false };
@@ -565,6 +724,7 @@ namespace clothoids {
 
     ClothoidCurve *m_segment_storage{ nullptr };  // owned, from operator new[]
     real_type *m_abscissa_storage{ nullptr };     // owned, from new[]
+    BoundingBox *m_index_storage{ nullptr };      // owned, from new[]
   };
 
   /// @brief Clothoid list on caller-provided storage of fixed capacity; it never allocates.
@@ -575,7 +735,11 @@ namespace clothoids {
     /// The capacity is min(segments.size(), abscissae.size() - 1) segments; see ClothoidListBuffer.
     /// @param segments Storage of the segments.
     /// @param abscissae Storage of the abscissae of the breakpoints.
-    FixedClothoidList(std::span<ClothoidCurve> segments, std::span<real_type> abscissae) noexcept;
+    /// @param index Storage of the spatial index, at least list_index_size(capacity) boxes; empty for no index, then
+    ///        the closest point queries scan the segments.
+    FixedClothoidList(std::span<ClothoidCurve> segments,
+                      std::span<real_type> abscissae,
+                      std::span<BoundingBox> index = {}) noexcept;
 
    private:
     Status reserve_storage(std::size_t nseg) noexcept override;

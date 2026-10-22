@@ -32,3 +32,7 @@ plots:-display(
   plots:-pointplot(zip((a, b) -> [a, b], x, y), symbol = solidcircle),
   scaling = constrained);
 plot(zip((a, b) -> [a, b], s, e[4]), labels = ["s", "kappa"]);
+
+# abscissa s and lateral offset t (positive on the left) of a point
+cp := ListClosestPoint(S, [2.5], [0.5])[1];
+cp[3], cp[4];

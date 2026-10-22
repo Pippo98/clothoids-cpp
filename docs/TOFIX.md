@@ -3,9 +3,9 @@
 This file records what was found while reimplementing the G2 part of
 [ebertolazzi/Clothoids](https://github.com/ebertolazzi/Clothoids) (branch
 `Clothoids3.0`, commit `dd220fa`), and what is still marked `TOFIX` in this
-code base. Every bug listed in section 1 was reproduced by running the original
-library (see `tools/reference_generator`); the file names refer to the
-original repository.
+code base. Every bug listed in section 1 but row 22 was reproduced by running
+the original library (see `tools/reference_generator`); the file names refer to
+the original repository.
 
 ## 1. Bugs of the original, fixed here
 
@@ -27,8 +27,16 @@ original repository.
 | 14 | `Fresnel.cc`, `build_G1` | The Newton loop `do {...} while (++niter <= 10 && ...)` runs up to 11 iterations. | `max_iterations` is the exact cap (G1 never needs more than 4 on a 401x401 grid of angles). |
 | 15 | `ClothoidList_ClothoidSplineG2.hxx` | `numConstraints()` returns `npts` for P1/P2 while `constraints()` always returns `npts - 2` values. | No NLP interface (see 2.2). |
 | 16 | `Fresnel.hxx` | `FresnelCS(nk, x, C, S)` is documented as "Fresnel integrals and their derivatives" but computes the moments `∫ t^k cos(π t²/2)`. | `fresnel_moments<N>`, documented as moments. |
-| 17 | `Fresnel.hxx` | `eval_DAE_DD`: typo for `eval_SAE_DD`. | Single offset convention (ISO); SAE is the opposite offset. |
+| 17 | `Fresnel.hxx` | `eval_DAE_DD`: typo for `eval_SAE_DD`. | `eval_SAE_DD`; the SAE functions are the ISO ones with the offset negated. |
 | 18 | `Fresnel.cc`, `build_forward` | The bounds `thmin`, `thmax` use the absolute `theta0` instead of the angle relative to the chord `th0`. | Dropped with target P3 (see 2.2). |
+| 19 | `Clothoid.cc`, `ClothoidCurve::closest_point_ISO` with an offset (and `ClothoidList`) | Returns `t = (q - P)·N - offs`, where `P` is already the point of the offset curve: neither the distance from the offset curve nor the coordinate from the arc. For the curve `(0, 0, 0, 0.1, 0.02, 10)`, `q = (4, 3)` and offset 0.5 it gives `t = 0.409`, while the distance from the offset curve is 0.909 and the coordinate from the arc 1.409. | `t` is the signed distance from the offset curve: `q = eval_ISO(s, offset + t)`. |
+| 20 | `Clothoid.cc`, `closest_point_internal`; `BaseCurve::evaluate_ISO` | The curvature of the ISO offset curve is computed as `κ / (1 + offs κ)` instead of `κ / (1 - offs κ)` (a positive offset is on the left, towards the center of a left turn). The osculating circle iteration still has the right fixed point but converges linearly, and stops after 10 iterations: in the case above `s` is wrong by 6e-8 and the projection, orthogonal, is reported as not orthogonal (-1). | Scale `1 - offset κ`; the iteration stops when `s` does not move. |
+| 21 | `ClothoidList.cc`, `closest_point_in_s_range_ISO` | The segments between the first and the last are searched with `closest_point_in_range_ISO(..., i_begin + 1, i_end, ...)`, which includes the last segment untrimmed: on five straight segments of length 2, the range [1, 5] and `q = (5.8, 1)` give `s = 5.8`. When both ends of the range are on one segment the output `icurve` is not written. The range is wrapped by the length also on open lists. | The end segments are trimmed once, `segment` is always set, open lists clip the range to [0, L]. |
+| 22 | `mex_ClothoidListMexWrapper.cc`, `closest_point_in_s_range` | `s_begin` and `s_end` are stored in `int64_t` variables: the abscissae are truncated to integers. | Real abscissae. |
+| 23 | `BaseCurve.hxx`, `ClothoidList.hxx`, closest points | Three return conventions: `1`/`-1` for a curve, `icurve`/`-(icurve + 1)` for a list, `1`/`-1` plus an output `icurve` for the ranges; the documented value `0` ("more than one projection") is never returned. | One `ClosestPoint` struct with `segment` and `orthogonal`. |
+
+Row 22 was found reading the MEX source (the MATLAB toolbox of the original was
+not built); the others were reproduced with the original library.
 
 ### Build system and packaging
 
@@ -88,6 +96,13 @@ original repository.
   and the Lommel series stops at the double precision.
 - `fresnel_moments` and `fresnel_cs` computed the same `sin`/`cos` twice, and
   the Newton loops recomputed `cos`/`sin` of angles that do not change.
+- The closest point of a list builds an AABB tree of triangles covering the
+  curve on the first query, for one offset: a query with another offset
+  rebuilds it, a copy or a change of the list drops it, and the tree lives in a
+  `mutable` member guarded by a mutex. Every query allocates a `std::set` of
+  candidates. Here the index holds the boxes of the segments, valid for every
+  offset, is kept current by the functions that change the list, and the query
+  allocates nothing.
 
 ## 3. Differences that are not bugs
 

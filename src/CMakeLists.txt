@@ -6,6 +6,7 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/projection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/types.cpp)
 # also used by the test that builds the library without exceptions

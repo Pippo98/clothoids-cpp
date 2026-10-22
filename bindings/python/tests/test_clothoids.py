@@ -140,5 +140,61 @@ class TestSpline(unittest.TestCase):
         self.assertEqual(lst.build_G2_cyclic(self.x, self.y), cl.Status.invalid_input)
 
 
+class TestClosestPoint(unittest.TestCase):
+    def test_curve(self):
+        c = cl.ClothoidCurve(0, 0, 0, 0.1, 0.02, 10)
+        r = c.closest_point_ISO(4, 3)
+        self.assertTrue(r.ok)
+        self.assertTrue(r.orthogonal)
+        self.assertEqual(r.segment, 0)
+        x, y = c.eval_ISO(r.s, r.t)
+        self.assertAlmostEqual(x, 4, places=10)
+        self.assertAlmostEqual(y, 3, places=10)
+        # t is the signed distance from the offset curve
+        o = c.closest_point_ISO(4, 3, offset=0.5)
+        self.assertAlmostEqual(o.s, r.s, places=12)
+        self.assertAlmostEqual(o.t, r.t - 0.5, places=12)
+        sae = c.closest_point_SAE(4, 3, -0.5)
+        self.assertEqual(sae.s, o.s)
+        self.assertEqual(sae.t, -o.t)
+        self.assertEqual(c.eval_SAE(1.0, 0.3), c.eval_ISO(1.0, -0.3))
+        behind = c.closest_point_ISO(-2, 1)
+        self.assertEqual(behind.s, 0)
+        self.assertFalse(behind.orthogonal)
+        self.assertIn("ClosestPoint(", repr(r))
+        b = c.bounding_box()
+        self.assertFalse(b.empty)
+        self.assertLessEqual(b.x_min, 0)
+        self.assertEqual(b.distance(b.x_min, b.y_min), 0)
+
+    def test_list(self):
+        L = cl.ClothoidList()
+        self.assertFalse(L.has_index)
+        with self.assertRaises(ValueError):
+            L.closest_point_ISO(0, 0)
+        self.assertEqual(L.build_G2_cyclic([0, 2, 4, 4, 2, 0], [0, 3, 2, 0, -1, 0]), cl.Status.ok)
+        self.assertTrue(L.has_index)
+        r = L.closest_point_ISO(1, 1)
+        self.assertEqual(r.segment, L.find_segment(r.s))
+        self.assertAlmostEqual(abs(r.t), r.distance, places=12)
+        n = L.num_segments
+        w = L.closest_point_in_range_ISO(1, 1, n - 1, 0)  # wraps around the closed list
+        self.assertIn(w.segment, (n - 1, 0))
+        self.assertGreaterEqual(w.distance, r.distance)
+        s = L.closest_point_in_s_range_SAE(1, 1, r.s - 0.1, r.s + 0.1)
+        self.assertAlmostEqual(s.s, r.s, places=12)
+        self.assertAlmostEqual(s.t, -r.t, places=12)
+        box = L.bounding_box()
+        self.assertLessEqual(box.x_min, 0)
+        self.assertGreaterEqual(box.x_max, 4)
+        with self.assertRaises(IndexError):
+            L.closest_point_in_range_ISO(1, 1, 0, n)
+        L.make_open()
+        with self.assertRaises(ValueError):
+            L.closest_point_in_range_ISO(1, 1, n - 1, 0)
+        with self.assertRaises(ValueError):
+            L.closest_point_in_s_range_ISO(1, 1, 3, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

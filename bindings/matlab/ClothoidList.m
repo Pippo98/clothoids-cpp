@@ -132,6 +132,27 @@ classdef ClothoidList < CurveBase
       i = ClothoidListMexWrapper('find_segment', self.objectHandle, s);
     end
 
+    % -- Closest point in a range --------------------------------------------------------------------------------------
+
+    function varargout = closest_point_in_range(self, qx, qy, first, last, varargin)
+      % [x, y, s, t, iflag, dst, segment] = list.closest_point_in_range(qx, qy, first, last) is closest_point on the
+      % clothoids first, ..., last (1-based); on a closed list first > last wraps around the end of the list.
+      % list.closest_point_in_range(qx, qy, first, last, offset [, 'ISO' or 'SAE']) on the offset curve.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('closest_point_in_range', self.objectHandle, qx, qy, first, last, ...
+                                              varargin{:});
+    end
+
+    function varargout = closest_point_in_s_range(self, qx, qy, s_begin, s_end, varargin)
+      % [x, y, s, t, iflag, dst, segment] = list.closest_point_in_s_range(qx, qy, s_begin, s_end) is closest_point
+      % with the abscissa in [s_begin, s_end]; on a closed list the range goes forward from s_begin to s_end, wrapping
+      % at the end of the list.
+      % list.closest_point_in_s_range(qx, qy, s_begin, s_end, offset [, 'ISO' or 'SAE']) on the offset curve.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('closest_point_in_s_range', self.objectHandle, qx, qy, s_begin, ...
+                                              s_end, varargin{:});
+    end
+
     % -- Closure -------------------------------------------------------------------------------------------------------
 
     function make_closed(self)

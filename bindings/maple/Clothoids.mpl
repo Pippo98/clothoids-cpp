@@ -9,6 +9,8 @@
 #
 # A clothoid is the list [x0, y0, theta0, kappa0, dkappa, L], a list of
 # clothoids is a Maple list of them, a curve state is [x, y, theta, kappa].
+# A closest point is [x, y, s, t, distance, segment, orthogonal], see
+# ClosestPoint; segments are numbered from 1.
 # A failure raises an error with the status of the library.
 
 Clothoids := module()
@@ -17,9 +19,10 @@ Clothoids := module()
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G2_3arc,
          G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
-         ListG2Optimal, ListEval, ListLength;
+         ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
+         ListClosestPointInRange, ListClosestPointInSRange;
   local lib, ext, statusNames, targetNames, Init, Check, Floats, Unflatten,
-        Flatten, TargetCode, ListOutput;
+        Flatten, TargetCode, ListOutput, ClosestOutput;
 
   lib := "libclothoids_c";
   ext := table();
@@ -136,6 +139,35 @@ Clothoids := module()
       'arg_thetas'::ARRAY(datatype = float[8]),
       'arg_kappas'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
+    ext["closest_point"] := define_external('clothoids_closest_point',
+      'arg_clothoid'::ARRAY(datatype = float[8]), 'arg_nq'::integer[4],
+      'arg_qx'::ARRAY(datatype = float[8]), 'arg_qy'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_closest'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_closest_point"] := define_external(
+      'clothoids_list_closest_point', 'arg_nseg'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]), 'arg_closed'::integer[4],
+      'arg_nq'::integer[4], 'arg_qx'::ARRAY(datatype = float[8]),
+      'arg_qy'::ARRAY(datatype = float[8]), 'arg_offset'::float[8],
+      'arg_convention'::integer[4], 'arg_closest'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_closest_point_in_range"] := define_external(
+      'clothoids_list_closest_point_in_range', 'arg_nseg'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]), 'arg_closed'::integer[4],
+      'arg_first'::integer[4], 'arg_last'::integer[4], 'arg_nq'::integer[4],
+      'arg_qx'::ARRAY(datatype = float[8]), 'arg_qy'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_closest'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_closest_point_in_s_range"] := define_external(
+      'clothoids_list_closest_point_in_s_range', 'arg_nseg'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]), 'arg_closed'::integer[4],
+      'arg_s_begin'::float[8], 'arg_s_end'::float[8], 'arg_nq'::integer[4],
+      'arg_qx'::ARRAY(datatype = float[8]), 'arg_qy'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_closest'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
     NULL
   end proc;
 
@@ -176,6 +208,25 @@ Clothoids := module()
     nseg := Array(1 .. 1, datatype = integer[4]);
     Check(f(capacity, out, nseg), name);
     Unflatten(out, nseg[1])
+  end proc;
+
+  # Call f(nq, qx, qy, offset, convention, closest) of the C interface and
+  # return the closest points, with 1-based segments.
+  ClosestOutput := proc(name::string, qx::list(realcons), qy::list(realcons),
+                        offset::realcons, convention::string, f)
+    local nq, out, c, k;
+    if nops(qx) <> nops(qy) then
+      error "qx and qy must have the same length"
+    end if;
+    if not member(convention, ["ISO", "SAE"], 'c') then
+      error "unknown convention %1, one of ISO, SAE", convention
+    end if;
+    nq  := nops(qx);
+    out := Array(1 .. 7 * max(1, nq), datatype = float[8]);
+    Check(f(nq, Floats(qx), Floats(qy), evalf(offset), c - 1, out), name);
+    [seq([out[7 * k - 6], out[7 * k - 5], out[7 * k - 4], out[7 * k - 3],
+          out[7 * k - 2], round(out[7 * k - 1]) + 1, evalb(out[7 * k] > 0.5)],
+         k = 1 .. nq)]
   end proc;
 
   # [C(x), S(x)]
@@ -363,6 +414,61 @@ Clothoids := module()
   ListLength := proc(P::list(list(realcons)))
     local c;
     add(c[6], c in P)
+  end proc;
+
+  # Closest points of the clothoid C, or of its offset curve, to the points
+  # (qx[i], qy[i]): one [x, y, s, t, distance, segment, orthogonal] per point.
+  # (x, y) is the closest point and s its abscissa, t the signed distance of
+  # the query point from the offset curve along the left (convention = "ISO")
+  # or right ("SAE") normal; orthogonal is false when the closest point is an
+  # end and the query point is not on the normal there.
+  ClosestPoint := proc(C::list(realcons), qx::list(realcons),
+                       qy::list(realcons), {offset::realcons := 0,
+                       convention::string := "ISO"})
+    Init();
+    ClosestOutput("ClosestPoint", qx, qy, offset, convention,
+                  (nq, X, Y, o, c, out) -> ext["closest_point"](Floats(C), nq, X,
+                                                                Y, o, c, out))
+  end proc;
+
+  # As ClosestPoint, for the list of clothoids P.
+  ListClosestPoint := proc(P::list(list(realcons)), qx::list(realcons),
+                           qy::list(realcons), {offset::realcons := 0,
+                           convention::string := "ISO",
+                           closed::truefalse := false})
+    Init();
+    ClosestOutput("ListClosestPoint", qx, qy, offset, convention,
+                  (nq, X, Y, o, c, out) -> ext["list_closest_point"](nops(P),
+                    Flatten(P), `if`(closed, 1, 0), nq, X, Y, o, c, out))
+  end proc;
+
+  # As ListClosestPoint, on the segments first .. last; with closed = true,
+  # first > last wraps around the end of the list.
+  ListClosestPointInRange := proc(P::list(list(realcons)), qx::list(realcons),
+                                  qy::list(realcons), first::posint,
+                                  last::posint, {offset::realcons := 0,
+                                  convention::string := "ISO",
+                                  closed::truefalse := false})
+    Init();
+    ClosestOutput("ListClosestPointInRange", qx, qy, offset, convention,
+                  (nq, X, Y, o, c, out) -> ext["list_closest_point_in_range"](
+                    nops(P), Flatten(P), `if`(closed, 1, 0), first - 1,
+                    last - 1, nq, X, Y, o, c, out))
+  end proc;
+
+  # As ListClosestPoint, with the abscissa in [s_begin, s_end]; with
+  # closed = true the range goes forward from s_begin to s_end, wrapping around
+  # the end of the list.
+  ListClosestPointInSRange := proc(P::list(list(realcons)), qx::list(realcons),
+                                   qy::list(realcons), s_begin::realcons,
+                                   s_end::realcons, {offset::realcons := 0,
+                                   convention::string := "ISO",
+                                   closed::truefalse := false})
+    Init();
+    ClosestOutput("ListClosestPointInSRange", qx, qy, offset, convention,
+                  (nq, X, Y, o, c, out) -> ext["list_closest_point_in_s_range"](
+                    nops(P), Flatten(P), `if`(closed, 1, 0), evalf(s_begin),
+                    evalf(s_end), nq, X, Y, o, c, out))
   end proc;
 
 end module:

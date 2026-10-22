@@ -2,7 +2,9 @@
 /// @brief Small value types shared by the whole library.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string_view>
 
 #include "clothoids/config.hpp"
@@ -11,7 +13,7 @@
 namespace clothoids {
 
   /// @defgroup types Basic types
-  /// @brief Points, curve states, intervals and the status of the operations that can fail.
+  /// @brief Points, curve states, intervals, boxes, closest points and the status of the operations that can fail.
   ///
   /// Results are returned by value in named structs instead of being written into output reference arguments, so every
   /// quantity has one name across the API.
@@ -48,6 +50,25 @@ namespace clothoids {
     [[nodiscard]] real_type width() const noexcept;
   };
 
+  /// @brief Axis-aligned box [x_min, x_max] x [y_min, y_max]; the default box is empty (+inf minima, -inf maxima).
+  struct BoundingBox {
+    real_type x_min{ std::numeric_limits<real_type>::infinity() };   ///< Smallest x.
+    real_type y_min{ std::numeric_limits<real_type>::infinity() };   ///< Smallest y.
+    real_type x_max{ -std::numeric_limits<real_type>::infinity() };  ///< Largest x.
+    real_type y_max{ -std::numeric_limits<real_type>::infinity() };  ///< Largest y.
+
+    /// @brief True when the box contains no point.
+    [[nodiscard]] bool empty() const noexcept;
+
+    /// @brief Distance of a point from the box: 0 inside, +inf for an empty box.
+    /// @param x x coordinate of the point.
+    /// @param y y coordinate of the point.
+    [[nodiscard]] real_type distance(real_type x, real_type y) const noexcept;
+
+    /// @brief Exact comparison of the bounds.
+    friend bool operator==(const BoundingBox &, const BoundingBox &) noexcept = default;
+  };
+
   /// @brief Outcome of every operation that can fail: the library reports errors through it instead of throwing.
   enum class Status : std::uint8_t {
     ok = 0,             ///< Success.
@@ -63,6 +84,25 @@ namespace clothoids {
   /// @param s The status.
   /// @return The name of the enumerator, e.g. "not_converged".
   [[nodiscard]] std::string_view to_string(Status s) noexcept;
+
+  /// @brief Point of a curve, or of one of its offset curves, closest to a query point q.
+  ///
+  /// When the projection is orthogonal q = point + t n(s), where n(s) is the unit normal of the curve at s: the left
+  /// one with the ISO convention, the right one with the SAE convention. Then t is the signed distance of q from the
+  /// (offset) curve, and the curve with offset `offset + t` passes through q.
+  struct ClosestPoint {
+    Status status{ Status::ok };  ///< Status::not_converged: an iteration hit its limit, s is the best estimate.
+    Vec2 point{};                 ///< Closest point of the (offset) curve.
+    real_type s{ 0 };             ///< Arc length abscissa of the closest point.
+    real_type t{ 0 };             ///< Signed distance of q from the (offset) curve, along the normal at s.
+    real_type distance{ 0 };      ///< Distance |q - point|.
+    std::size_t segment{ 0 };     ///< Index of the segment of a list containing the point; 0 for a single curve.
+    bool orthogonal{ false };     ///< False when the closest point is an end of the curve or of the range of the search
+                                  ///< and q is not on the normal there.
+
+    /// @brief True when status is Status::ok.
+    [[nodiscard]] bool ok() const noexcept;
+  };
 
   /// @}
 
