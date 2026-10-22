@@ -6,7 +6,8 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
   % parfor) store the parameters of the curve and build a new C++ object.
   %
   % The abscissae s and the offsets may be arrays: s and offset have the same size or one of them is a scalar, and
-  % the results have the size of the larger one. A positive offset is on the left of the curve (ISO convention).
+  % the results have the size of the larger one. A positive offset is on the left of the curve (ISO convention);
+  % closest_point and distance also take the SAE convention (positive on the right).
   %
   % Errors have the identifier clothoids:argument (wrong call), clothoids:invalid_input (data that break a
   % precondition, e.g. an empty list) or clothoids:<status> (failure of the library, e.g. clothoids:not_converged).
@@ -139,6 +140,36 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
     function dkappa = kappa_D(self, s)
       % dkappa = obj.kappa_D(s) is the derivative of the curvature at the abscissae s.
       dkappa = feval(self.mexName, 'kappa_D', self.objectHandle, s);
+    end
+
+    % -- Closest point -------------------------------------------------------------------------------------------------
+
+    function varargout = closest_point(self, qx, qy, varargin)
+      % [x, y, s, t, iflag, dst] = obj.closest_point(qx, qy) is the point (x, y) of the curve closest to each query
+      % point (qx, qy): s is its abscissa, t the signed distance of the query point along the left normal (when the
+      % projection is orthogonal the query point is obj.eval(s, t)), dst the distance and iflag 1 when the
+      % projection is orthogonal, -1 when the closest point is an end of the curve and the query point is not on the
+      % normal there. A ClothoidList also returns the index of the segment as 7th output.
+      % obj.closest_point(qx, qy, offset) is the closest point of the offset curve, positive on the left, and t the
+      % signed distance from it.
+      % obj.closest_point(qx, qy, offset, 'SAE') uses the SAE convention: positive offsets and t on the right;
+      % 'ISO' is the default.
+      % P = obj.closest_point(...) returns them as a 6 x numel(qx) matrix (7 x numel(qx) for a ClothoidList).
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'closest_point', self.objectHandle, qx, qy, varargin{:});
+    end
+
+    function dst = distance(self, qx, qy, varargin)
+      % dst = obj.distance(qx, qy [, offset [, 'ISO' or 'SAE']]) is the distance of the query points from the curve,
+      % or from its offset curve, see closest_point.
+      dst = feval(self.mexName, 'distance', self.objectHandle, qx, qy, varargin{:});
+    end
+
+    function varargout = bounding_box(self)
+      % [x_min, y_min, x_max, y_max] = obj.bounding_box() is the smallest axis-aligned box containing the curve.
+      % B = obj.bounding_box() returns it as the row [x_min y_min x_max y_max].
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'bounding_box', self.objectHandle);
     end
 
     % -- Transformations -----------------------------------------------------------------------------------------------

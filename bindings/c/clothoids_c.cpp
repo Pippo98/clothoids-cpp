@@ -38,6 +38,55 @@ namespace {
     return { in[0], in[1], in[2], in[3] };
   }
 
+  // The list of nseg clothoids; Status::invalid_input when nseg < 1.
+  Status read(int nseg, const double clothoids[], int closed, ClothoidList &L) noexcept {
+    if (nseg < 1) {
+      return Status::invalid_input;
+    }
+    if (const Status st = L.reserve(size(nseg)); st != Status::ok) {
+      return st;
+    }
+    for (std::size_t i = 0; i < size(nseg); ++i) {
+      L.push_back(read(clothoids + 6 * i));  // cannot fail: the storage is reserved
+    }
+    if (closed != 0) {
+      L.make_closed();
+    }
+    return Status::ok;
+  }
+
+  // Writes the closest points of the query points, given by closest_ISO(qx, qy, offset) with the ISO convention, as 7
+  // doubles each.
+  template <class F>
+  int write_closest(int nq,
+                    const double qx[],
+                    const double qy[],
+                    double offset,
+                    int convention,
+                    double out[],
+                    F &&closest_ISO) noexcept {
+    if (nq < 0 || (convention != CLOTHOIDS_ISO && convention != CLOTHOIDS_SAE)) {
+      return CLOTHOIDS_INVALID_INPUT;
+    }
+    const bool sae = convention == CLOTHOIDS_SAE;
+    Status status  = Status::ok;
+    for (std::size_t k = 0; k < size(nq); ++k) {
+      const ClosestPoint r = closest_ISO(qx[k], qy[k], sae ? -offset : offset);
+      double *o            = out + 7 * k;
+      o[0]                 = r.point.x;
+      o[1]                 = r.point.y;
+      o[2]                 = r.s;
+      o[3]                 = sae ? -r.t : r.t;
+      o[4]                 = r.distance;
+      o[5]                 = static_cast<double>(r.segment);
+      o[6]                 = r.orthogonal ? 1 : 0;
+      if (r.status != Status::ok) {
+        status = r.status;
+      }
+    }
+    return code(status);
+  }
+
   template <std::size_t N>
   int write(const G2Solution<N> &sol, double *out) noexcept {
     if (sol.ok()) {
@@ -266,18 +315,12 @@ int clothoids_list_eval(int nseg,
                         double y[],
                         double theta[],
                         double kappa[]) noexcept {
-  if (nseg < 1 || ns < 0) {
+  if (ns < 0) {
     return CLOTHOIDS_INVALID_INPUT;
   }
   ClothoidList L;
-  if (const Status st = L.reserve(size(nseg)); st != Status::ok) {
+  if (const Status st = read(nseg, clothoids, closed, L); st != Status::ok) {
     return code(st);
-  }
-  for (std::size_t i = 0; i < size(nseg); ++i) {
-    L.push_back(read(clothoids + 6 * i));  // cannot fail: the storage is reserved
-  }
-  if (closed != 0) {
-    L.make_closed();
   }
   std::size_t hint = 0;
   for (std::size_t i = 0; i < size(ns); ++i) {
@@ -291,6 +334,89 @@ int clothoids_list_eval(int nseg,
     kappa[i]                = c.kappa(l.s);
   }
   return CLOTHOIDS_OK;
+}
+
+int clothoids_closest_point(const double clothoid[6],
+                            int nq,
+                            const double qx[],
+                            const double qy[],
+                            double offset,
+                            int convention,
+                            double closest[]) noexcept {
+  if (!(clothoid[5] >= 0)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  const ClothoidCurve c = read(clothoid);
+  return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
+    return c.closest_point_ISO(x, y, o);
+  });
+}
+
+int clothoids_list_closest_point(int nseg,
+                                 const double clothoids[],
+                                 int closed,
+                                 int nq,
+                                 const double qx[],
+                                 const double qy[],
+                                 double offset,
+                                 int convention,
+                                 double closest[]) noexcept {
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, closed, L); st != Status::ok) {
+    return code(st);
+  }
+  return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
+    return L.closest_point_ISO(x, y, o);
+  });
+}
+
+int clothoids_list_closest_point_in_range(int nseg,
+                                          const double clothoids[],
+                                          int closed,
+                                          int first_segment,
+                                          int last_segment,
+                                          int nq,
+                                          const double qx[],
+                                          const double qy[],
+                                          double offset,
+                                          int convention,
+                                          double closest[]) noexcept {
+  if (first_segment < 0 || first_segment >= nseg || last_segment < 0 || last_segment >= nseg ||
+      (first_segment > last_segment && closed == 0)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, closed, L); st != Status::ok) {
+    return code(st);
+  }
+  const std::size_t first = size(first_segment);
+  const std::size_t last  = size(last_segment);
+  return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
+    return L.closest_point_in_range_ISO(x, y, first, last, o);
+  });
+}
+
+int clothoids_list_closest_point_in_s_range(int nseg,
+                                            const double clothoids[],
+                                            int closed,
+                                            double s_begin,
+                                            double s_end,
+                                            int nq,
+                                            const double qx[],
+                                            const double qy[],
+                                            double offset,
+                                            int convention,
+                                            double closest[]) noexcept {
+  if (s_begin > s_end && closed == 0) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, closed, L); st != Status::ok) {
+    return code(st);
+  }
+  return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
+    return L.closest_point_in_s_range_ISO(x, y, s_begin, s_end, o);
+  });
 }
 
 }  // extern "C"

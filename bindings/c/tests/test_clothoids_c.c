@@ -33,6 +33,30 @@ typedef int (*list_g1_fn)(int, const double *, const double *, const double *, i
 typedef int (*list_g1_guess_fn)(int, const double *, const double *, int, double *, int *);
 typedef int (
     *list_eval_fn)(int, const double *, int, int, const double *, double, double *, double *, double *, double *);
+typedef int (*closest_fn)(const double *, int, const double *, const double *, double, int, double *);
+typedef int (*list_closest_fn)(int, const double *, int, int, const double *, const double *, double, int, double *);
+typedef int (*list_closest_range_fn)(int,
+                                     const double *,
+                                     int,
+                                     int,
+                                     int,
+                                     int,
+                                     const double *,
+                                     const double *,
+                                     double,
+                                     int,
+                                     double *);
+typedef int (*list_closest_s_range_fn)(int,
+                                       const double *,
+                                       int,
+                                       double,
+                                       double,
+                                       int,
+                                       const double *,
+                                       const double *,
+                                       double,
+                                       int,
+                                       double *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -68,6 +92,10 @@ int main(int argc, char **argv) {
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
   list_eval_fn list_eval;
+  closest_fn closest;
+  list_closest_fn list_closest;
+  list_closest_range_fn list_closest_range;
+  list_closest_s_range_fn list_closest_s_range;
   LOAD(status_name, "clothoids_status_name");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
@@ -80,6 +108,10 @@ int main(int argc, char **argv) {
   LOAD(list_g2, "clothoids_list_G2");
   LOAD(list_g2k, "clothoids_list_G2_kappa");
   LOAD(list_eval, "clothoids_list_eval");
+  LOAD(closest, "clothoids_closest_point");
+  LOAD(list_closest, "clothoids_list_closest_point");
+  LOAD(list_closest_range, "clothoids_list_closest_point_in_range");
+  LOAD(list_closest_s_range, "clothoids_list_closest_point_in_s_range");
   if (failures > 0) {
     return 1;
   }
@@ -139,6 +171,31 @@ int main(int argc, char **argv) {
   check(list_eval(nseg, segs, 0, 2, s, 0.0, px, py, pth, pk) == CLOTHOIDS_OK && near(pk[0], pk[1], 1e-6) &&
             near(px[0], 1, 1e-6) && near(py[0], 1, 1e-6),
         "G2 continuity at the first joint");
+
+  /* closest points: x y s t distance segment orthogonal */
+  const double line[6] = { 0, 0, 0, 0, 0, 4 };
+  const double qx[2]   = { 2, -1 };
+  const double qy[2]   = { 1, 0 };
+  double cp[14];
+  check(closest(line, 2, qx, qy, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK && near(cp[0], 2, 1e-15) && cp[2] == 2 &&
+            near(cp[3], 1, 1e-15) && cp[6] == 1 && cp[7 + 2] == 0 && cp[7 + 6] == 0,
+        "closest point");
+  check(closest(line, 1, qx, qy, 0.5, CLOTHOIDS_SAE, cp) == CLOTHOIDS_OK && near(cp[1], -0.5, 1e-15) &&
+            near(cp[3], -1.5, 1e-15),
+        "closest point SAE");
+  check(closest(line, 1, qx, qy, 0.0, 7, cp) == CLOTHOIDS_INVALID_INPUT, "unknown convention");
+  /* the interpolated points are on the list, at the joints between segments 0 and 1 and between 1 and 2 */
+  check(list_closest(nseg, segs, 0, 2, x + 1, y + 1, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK && near(cp[4], 0, 1e-9) &&
+            cp[5] <= 1 && near(cp[7 + 4], 0, 1e-9) && (cp[7 + 5] == 1 || cp[7 + 5] == 2),
+        "the points of a list are on it");
+  check(list_closest_range(nseg, segs, 0, 2, 3, 1, x, y, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK && cp[5] == 2 &&
+            cp[4] > 0.5,
+        "closest point in a range of segments");
+  check(list_closest_range(nseg, segs, 0, 3, 2, 1, x, y, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_INVALID_INPUT,
+        "no wrap on an open list");
+  check(list_closest_s_range(nseg, segs, 0, 0.5, 1.0, 1, x + 4, y + 4, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK &&
+            cp[2] == 1.0,
+        "closest point in a range of abscissae");
 
   dlclose(lib);
   if (failures == 0) {

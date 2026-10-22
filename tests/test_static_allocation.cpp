@@ -65,7 +65,7 @@ namespace {
 
   // Static storage, as on a microcontroller.
   clothoids::ClothoidListBuffer<npts + 3> buffer;
-  clothoids::FixedClothoidList list(buffer.segments, buffer.abscissae);
+  clothoids::FixedClothoidList list(buffer.segments, buffer.abscissae, buffer.index);
   std::array<double, clothoids::list_workspace_size_v<npts>> workspace;
   std::array<double, npts> x;
   std::array<double, npts> y;
@@ -92,6 +92,13 @@ TEST_CASE("the static API does not allocate", "[static]") {
   for (int k = 0; k <= 1000; ++k) {
     sum += list.eval(list.length() * k / 1000.0).x + list.kappa(0.01 * k);
   }
+  for (int k = 0; k <= 100; ++k) {  // through the spatial index
+    const double qx = 3 * std::cos(0.1 * k);
+    const double qy = 2 * std::sin(0.1 * k);
+    sum += list.closest_point_ISO(qx, qy, 0.1).distance + list.closest_point_SAE(qx, qy).t;
+    sum += list.closest_point_in_range_ISO(qx, qy, 20, 3).s + list.closest_point_in_s_range_ISO(qx, qy, 5, 2).s;
+    sum += list.segment(2).closest_point_ISO(qx, qy, -0.2).distance;
+  }
   st[1]         = list.build_G2(x, y, 0.1, -0.2, workspace);
   st[2]         = list.build_G2(x, y, 0.1, 0.0, -0.2, 0.3, workspace);
   st[3]         = list.build_G2_optimal(x, y, clothoids::SplineTarget::min_kappa2, workspace);
@@ -102,6 +109,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   const std::size_t after = allocations.load();
 
   CHECK(after == before);
+  CHECK(list.has_index());
   for (Status s : st) {
     CHECK(s == Status::ok);
   }

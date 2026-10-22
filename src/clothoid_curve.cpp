@@ -5,6 +5,7 @@
 
 #include "clothoids/angles.hpp"
 #include "clothoids/fresnel.hpp"
+#include "projection.hpp"
 
 namespace clothoids {
 
@@ -192,6 +193,89 @@ namespace clothoids {
     const real_type tt = -k * k * (1 - k * offset);        // tangent component
     const real_type tn = m_dkappa * (1 - 3 * k * offset);  // normal component
     return { tt * c - tn * sn, tt * sn + tn * c };
+  }
+
+  // -- Offset curve (SAE) ---------------------------------------------------------------------------------------------
+
+  Vec2 ClothoidCurve::eval_SAE(real_type s, real_type offset) const noexcept {
+    return eval_ISO(s, -offset);
+  }
+
+  Vec2 ClothoidCurve::eval_SAE_D(real_type s, real_type offset) const noexcept {
+    return eval_ISO_D(s, -offset);
+  }
+
+  Vec2 ClothoidCurve::eval_SAE_DD(real_type s, real_type offset) const noexcept {
+    return eval_ISO_DD(s, -offset);
+  }
+
+  Vec2 ClothoidCurve::eval_SAE_DDD(real_type s, real_type offset) const noexcept {
+    return eval_ISO_DDD(s, -offset);
+  }
+
+  // -- Closest point --------------------------------------------------------------------------------------------------
+
+  ClosestPoint ClothoidCurve::closest_point_ISO(real_type qx, real_type qy, real_type offset) const noexcept {
+    const detail::ArcProjection p = offset == 0 ? detail::project_on_arc(*this, qx, qy)
+                                                : detail::project_on_offset_arc(*this, qx, qy, offset);
+    ClosestPoint r;
+    r.status = p.converged ? Status::ok : Status::not_converged;
+    // an end of the arc can come back a few roundings inside it, through the mappings between the pieces of the arc
+    const real_type end_tolerance = 64 * machine_epsilon * m_length;
+    r.s                           = p.s < end_tolerance ? 0 : (p.s > m_length - end_tolerance ? m_length : p.s);
+    r.point                       = eval_ISO(r.s, offset);
+    const Vec2 n                  = normal(r.s);
+    const real_type dx            = qx - r.point.x;
+    const real_type dy            = qy - r.point.y;
+    r.t                           = dx * n.x + dy * n.y;
+    r.distance                    = std::hypot(dx, dy);
+    // Inside the arc the projection is orthogonal by construction, but not at a cusp of the offset curve (where it
+    // stops, 1 = offset kappa); at an end only if q - point is along the normal.
+    const bool inside          = r.s > 0 && r.s < m_length && std::abs(1 - offset * kappa(r.s)) > 1e-10;
+    const real_type tangential = std::abs(dx * n.y - dy * n.x);
+    r.orthogonal               = inside || tangential <= 1e-8 * r.distance;
+    return r;
+  }
+
+  ClosestPoint ClothoidCurve::closest_point_SAE(real_type qx, real_type qy, real_type offset) const noexcept {
+    ClosestPoint r = closest_point_ISO(qx, qy, -offset);
+    r.t            = -r.t;
+    return r;
+  }
+
+  // -- Bounding box ---------------------------------------------------------------------------------------------------
+
+  BoundingBox ClothoidCurve::bounding_box() const noexcept {
+    BoundingBox box;
+    auto add = [&box](Vec2 p) noexcept {
+      box.x_min = std::min(box.x_min, p.x);
+      box.y_min = std::min(box.y_min, p.y);
+      box.x_max = std::max(box.x_max, p.x);
+      box.y_max = std::max(box.y_max, p.y);
+    };
+    add(begin_point());
+    add(end_point());
+    // Inside the arc x and y have their extrema where the angle is a multiple of pi/2; the angle is monotone between
+    // the ends and the inflection point.
+    real_type parts[3]{ 0, m_length, m_length };
+    if (m_dkappa != 0) {
+      const real_type s_flex = -m_kappa0 / m_dkappa;
+      if (s_flex > 0 && s_flex < m_length) {
+        parts[1] = s_flex;
+      }
+    }
+    for (int i = 0; i < 2; ++i) {
+      const real_type u    = parts[i];
+      const real_type v    = parts[i + 1];
+      const real_type th_u = theta(u);
+      const real_type th_v = theta(v);
+      const real_type hi   = std::max(th_u, th_v);
+      for (real_type j = std::floor(std::min(th_u, th_v) / half_pi) + 1; j * half_pi < hi; ++j) {
+        const real_type h = detail::length_to_angle(kappa(u), m_dkappa, j * half_pi - th_u);
+        add(eval(std::min(v, u + h)));
+      }
+    }
+    return box;
   }
 
   // -- Integral quantities --------------------------------------------------------------------------------------------

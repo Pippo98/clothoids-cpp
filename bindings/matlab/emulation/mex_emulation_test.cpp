@@ -253,6 +253,24 @@ namespace {
     check(call(C, 1, { "build_G1", a, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0 }).error == "clothoids:invalid_input",
           "G1 between coincident points is an error");
 
+    // closest point on a segment
+    Array line = take_handle(call(C, 1, { "new", 0.0, 0.0, 0.0, 0.0, 0.0, 4.0 }));
+    Result cp  = call(C, 6, { "closest_point", line, { 2.0, -1.0 }, { 1.0, 0.0 } });
+    check(cp.ok() && cp.out[0]->n == 2 && near(cp.at(0), 2, 1e-15) && near(cp.at(2), 2, 1e-15) &&
+              near(cp.at(3), 1, 1e-15) && cp.at(4) == 1 && near(cp.at(5), 1, 1e-15),
+          "closest_point");
+    check(cp.ok() && cp.at(2, 1) == 0 && cp.at(4, 1) == -1 && near(cp.at(5, 1), 1, 1e-15),
+          "closest_point at the start, not orthogonal");
+    Result sae = call(C, 1, { "closest_point", line, 2.0, 1.0, 0.5, "SAE" });
+    check(sae.ok() && sae.out[0]->m == 6 && near(sae.at(0, 1), -0.5, 1e-15) && near(sae.at(0, 3), -1.5, 1e-15),
+          "closest_point SAE to one output");
+    Result d = call(C, 1, { "distance", line, { 2.0, 5.0 }, { 1.0, 0.0 }, -0.5 });
+    check(d.ok() && near(d.at(0, 0), 1.5, 1e-15) && near(d.at(0, 1), std::hypot(1.0, 0.5), 1e-15), "distance");
+    check(call(C, 1, { "distance", line, 1.0, 1.0, 0.0, "XYZ" }).error == "clothoids:argument", "unknown convention");
+    Result bb = call(C, 4, { "bounding_box", line });
+    check(bb.ok() && bb.at(0) == 0 && bb.at(2) == 4 && bb.at(3) == 0, "bounding_box");
+    check(call(C, 0, { "delete", line }).ok(), "delete the segment");
+
     // copies are independent objects
     Array b = take_handle(call(C, 1, { "copy", a }));
     check(call(C, 0, { "translate", b, 10.0, 0.0 }).ok(), "translate");
@@ -308,6 +326,22 @@ namespace {
     const double length = call(CL, 1, { "length", l }).at(0);
     Result w            = call(CL, 2, { "eval", l, { 1.0, 1.0 + length } });
     check(w.ok() && near(w.at(0, 0), w.at(0, 1), 1e-12), "a closed list wraps the abscissa");
+
+    // closest points: 1-based segments, ranges wrapping around the closed list
+    Result cp = call(CL, 7, { "closest_point", l, 2.0, 1.0 });
+    check(cp.ok() && cp.at(6) >= 1 && cp.at(6) <= 5 && cp.at(4) == 1, "list closest_point");
+    Result range = call(CL, 7, { "closest_point_in_range", l, 2.0, 1.0, 5, 1 });
+    check(range.ok() && (range.at(6) == 5 || range.at(6) == 1) && range.at(5) >= cp.at(5), "closest_point_in_range");
+    Result s_range = call(CL, 1, { "closest_point_in_s_range", l, 2.0, 1.0, length - 1, length + 1, 0.1, "ISO" });
+    check(s_range.ok() && s_range.out[0]->m == 7 && (s_range.at(0, 2) <= 1 || s_range.at(0, 2) >= length - 1),
+          "closest_point_in_s_range wraps");
+    check(call(CL, 1, { "closest_point_in_range", l, 2.0, 1.0, 6, 1 }).error == "clothoids:invalid_input",
+          "segment out of range");
+    check(call(CL, 0, { "make_open", l }).ok(), "make_open");
+    check(call(CL, 1, { "closest_point_in_range", l, 2.0, 1.0, 5, 1 }).error == "clothoids:invalid_input",
+          "a range of an open list does not wrap");
+    check(call(CL, 1, { "closest_point_in_s_range", l, 2.0, 1.0, 3.0, 1.0 }).error == "clothoids:invalid_input",
+          "an abscissa range of an open list does not wrap");
 
     // spline angles: static methods, without an object
     Result t = call(CL, 2, { "spline_angles_G2", { 0, 1, 2, 3, 4 }, { 0, 1, 0.5, 2, 1 }, 0.3, -0.2 });

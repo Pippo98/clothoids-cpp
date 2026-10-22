@@ -18,6 +18,8 @@ namespace clothoids {
   struct Vec2;
   struct CurveState;
   struct Interval;
+  struct BoundingBox;
+  struct ClosestPoint;
   enum class Status : std::uint8_t;
 
   // fresnel.hpp

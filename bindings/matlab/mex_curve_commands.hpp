@@ -1,7 +1,8 @@
 // Commands shared by the MEX files of the curves, ClothoidCurve and ClothoidList: the methods of CurveBase.m.
 //
 // The abscissae s and the offsets are arrays of the same size, or one of them is a scalar; the results have the size
-// of the larger one. A positive offset is on the left of the curve (ISO convention).
+// of the larger one. A positive offset is on the left of the curve (ISO convention), except for the closest point
+// commands, which take the convention 'ISO' or 'SAE' (positive offset on the right) as an option.
 #pragma once
 
 #include <cmath>
@@ -13,6 +14,8 @@
 
 namespace {
 
+  using clothoids::BoundingBox;
+  using clothoids::ClosestPoint;
   using clothoids::ClothoidCurve;
   using clothoids::ClothoidList;
   using clothoids::CurveState;
@@ -80,31 +83,39 @@ namespace {
       return new_matrix_like(m_shape, data);
     }
 
+    [[nodiscard]] const mxArray *shape() const {
+      return m_shape;
+    }
+
    private:
     const mxArray *m_shape;
     std::span<const double> m_s;
     std::span<const double> m_offset;
   };
 
-  // Outputs of nrows values per point: a nrows x n matrix for a single output, else one array per value.
+  // Outputs of nrows values per point, for the points of an input array (shape): a nrows x n matrix for a single
+  // output, else one array per value with the size of the input.
   class PointOutputs {
    public:
-    PointOutputs(int nlhs, mxArray *plhs[], const Abscissae &s, int nrows)
+    PointOutputs(int nlhs, mxArray *plhs[], const mxArray *shape, int nrows)
         : m_stride(nlhs <= 1 ? nrows : 1) {
       if (nlhs <= 1) {
-        plhs[0] = new_matrix(static_cast<std::size_t>(nrows), s.size(), m_data[0]);
+        plhs[0] = new_matrix(static_cast<std::size_t>(nrows), mxGetNumberOfElements(shape), m_data[0]);
         for (int r = 1; r < nrows && m_data[0] != nullptr; ++r) {
           m_data[r] = m_data[0] + r;
         }
       } else {
         for (int r = 0; r < nlhs; ++r) {
-          plhs[r] = s.new_output(m_data[r]);
+          plhs[r] = new_matrix_like(shape, m_data[r]);
         }
         for (int r = nlhs; r < nrows; ++r) {
           m_data[r] = nullptr;  // not requested
         }
       }
     }
+
+    PointOutputs(int nlhs, mxArray *plhs[], const Abscissae &s, int nrows)
+        : PointOutputs(nlhs, plhs, s.shape(), nrows) {}
 
     void set(int row, std::size_t k, double v) {
       if (m_data[row] != nullptr) {
@@ -113,9 +124,78 @@ namespace {
     }
 
    private:
-    double *m_data[4]{};
+    double *m_data[8]{};
     int m_stride;
   };
+
+  // Query points qx, qy of prhs[i], prhs[i + 1], followed by the optional arguments offset and convention ('ISO' or
+  // 'SAE') at prhs[options], prhs[options + 1].
+  class QueryPoints {
+   public:
+    QueryPoints(int nrhs, const mxArray *prhs[], int i, int options)
+        : m_shape(prhs[i]),
+          m_qx(get_array(prhs[i], "qx")),
+          m_qy(get_array(prhs[i + 1], "qy")) {
+      if (m_qx.size() != m_qy.size()) {
+        raise("argument", "qx and qy must have the same number of elements");
+      }
+      if (nrhs > options) {
+        m_offset = get_scalar(prhs[options], "offset");
+      }
+      if (nrhs > options + 1) {
+        const ShortString convention = get_string(prhs[options + 1], "convention");
+        m_sae                        = convention.view() == "SAE";
+        if (!m_sae && convention.view() != "ISO") {
+          raise("argument", "the convention must be 'ISO' or 'SAE'");
+        }
+      }
+    }
+
+    [[nodiscard]] std::size_t size() const {
+      return m_qx.size();
+    }
+
+    [[nodiscard]] const mxArray *shape() const {
+      return m_shape;
+    }
+
+    // Closest point of the k-th query point, closest(qx, qy, offset) with the ISO convention.
+    template <typename F>
+    [[nodiscard]] ClosestPoint closest(std::size_t k, F &&closest_ISO) const {
+      ClosestPoint r = closest_ISO(m_qx[k], m_qy[k], m_sae ? -m_offset : m_offset);
+      if (m_sae) {
+        r.t = -r.t;
+      }
+      check(r.status);
+      return r;
+    }
+
+   private:
+    const mxArray *m_shape;
+    std::span<const double> m_qx;
+    std::span<const double> m_qy;
+    double m_offset{ 0 };
+    bool m_sae{ false };
+  };
+
+  // Outputs x, y, s, t, iflag, dst (and the 1-based segment for a list) of the closest points; iflag is 1 when the
+  // projection is orthogonal, -1 otherwise.
+  template <typename F>
+  void set_closest_points(int nlhs, mxArray *plhs[], const QueryPoints &q, bool with_segment, F &&closest_ISO) {
+    PointOutputs out(nlhs, plhs, q.shape(), with_segment ? 7 : 6);
+    for (std::size_t k = 0; k < q.size(); ++k) {
+      const ClosestPoint r = q.closest(k, closest_ISO);
+      out.set(0, k, r.point.x);
+      out.set(1, k, r.point.y);
+      out.set(2, k, r.s);
+      out.set(3, k, r.t);
+      out.set(4, k, r.orthogonal ? 1 : -1);
+      out.set(5, k, r.distance);
+      if (with_segment) {
+        out.set(6, k, static_cast<double>(r.segment + 1));
+      }
+    }
+  }
 
   // -- Lifetime -------------------------------------------------------------------------------------------------------
 
@@ -201,6 +281,41 @@ namespace {
     }
   }
 
+  // -- Closest point --------------------------------------------------------------------------------------------------
+
+  template <typename T>
+  void do_closest_point(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    constexpr bool is_list = std::is_same_v<T, ClothoidList>;
+    check_call(nlhs, nrhs, is_list ? 7 : 6, 4, 6);
+    const T &curve = nonempty(object<T>(nrhs, prhs));
+    const QueryPoints q(nrhs, prhs, 2, 4);
+    set_closest_points(nlhs, plhs, q, is_list, [&](double qx, double qy, double offset) {
+      return curve.closest_point_ISO(qx, qy, offset);
+    });
+  }
+
+  template <typename T>
+  void do_distance(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 4, 6);
+    const T &curve = nonempty(object<T>(nrhs, prhs));
+    const QueryPoints q(nrhs, prhs, 2, 4);
+    double *dst = nullptr;
+    plhs[0]     = new_matrix_like(q.shape(), dst);
+    for (std::size_t k = 0; k < q.size(); ++k) {
+      dst[k] = q.closest(k, [&](double qx, double qy, double offset) {
+                  return curve.closest_point_ISO(qx, qy, offset);
+                }).distance;
+    }
+  }
+
+  template <typename T>
+  void do_bounding_box(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 4, 2, 2);
+    const BoundingBox b   = nonempty(object<T>(nrhs, prhs)).bounding_box();
+    const double values[] = { b.x_min, b.y_min, b.x_max, b.y_max };
+    set_values(nlhs, plhs, values);
+  }
+
   // -- Transformations ------------------------------------------------------------------------------------------------
 
   template <typename T>
@@ -262,6 +377,13 @@ namespace {
     { "theta_DD", do_function_of_s<T, &T::kappa_D>, "ddtheta = obj.theta_DD(s)" },
     { "kappa", do_function_of_s<T, &T::kappa>, "kappa = obj.kappa(s)" },
     { "kappa_D", do_function_of_s<T, &T::kappa_D>, "dkappa = obj.kappa_D(s)" },
+    { "closest_point",
+      do_closest_point<T>,
+      std::is_same_v<T, ClothoidList>
+          ? "[x, y, s, t, iflag, dst, segment] = obj.closest_point(qx, qy [, offset [, 'ISO' or 'SAE']])"
+          : "[x, y, s, t, iflag, dst] = obj.closest_point(qx, qy [, offset [, 'ISO' or 'SAE']])" },
+    { "distance", do_distance<T>, "dst = obj.distance(qx, qy [, offset [, 'ISO' or 'SAE']])" },
+    { "bounding_box", do_bounding_box<T>, "[x_min, y_min, x_max, y_max] = obj.bounding_box()" },
     { "translate", do_translate<T>, "obj.translate(dx, dy)" },
     { "rotate", do_rotate<T>, "obj.rotate(angle, cx, cy)" },
     { "scale", do_scale<T>, "obj.scale(factor)" },

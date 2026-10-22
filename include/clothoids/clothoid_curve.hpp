@@ -19,8 +19,9 @@ namespace clothoids {
   ///
   /// with 0 <= s <= length. dkappa = 0 gives a circle arc, kappa0 = dkappa = 0 a segment.
   ///
-  /// Offset curves follow the ISO convention: a positive offset is on the left of the curve, along the normal
-  /// (-sin(theta), cos(theta)). The SAE convention is the same with the sign of the offset flipped.
+  /// Offset curves come in two conventions: with ISO a positive offset is on the left of the curve, along the normal
+  /// (-sin(theta), cos(theta)); with SAE it is on the right. The `_SAE` functions are the `_ISO` ones with the sign of
+  /// the offset flipped.
   /// @{
 
   /// @brief A clothoid arc: a trivially copyable value type of six numbers.
@@ -198,6 +199,64 @@ namespace clothoids {
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
     [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Offset curve (SAE)
+    /// @{
+
+    /// @brief Point of the offset curve, eval(s) - offset normal(s).
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE(real_type s, real_type offset) const noexcept;
+
+    /// @brief First derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_D(real_type s, real_type offset) const noexcept;
+
+    /// @brief Second derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_DD(real_type s, real_type offset) const noexcept;
+
+    /// @brief Third derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Closest point
+    /// The point of the arc, or of an offset curve, at minimum distance from a query point q. With offset 0 the
+    /// algorithm is that of E. Bertolazzi, M. Frego, "Point-clothoid distance and projection computation", SIAM J.
+    /// Sci. Comput. 41(5), 2019; with an offset, an osculating circle iteration on pieces of the arc that turn by a
+    /// small angle. Where the offset curve has cusps (offset kappa(s) = 1 with ISO) the orthogonality of the
+    /// projection is not defined.
+    /// @{
+
+    /// @brief Closest point of the offset curve eval_ISO(s, offset), s in [0, length()].
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the left.
+    /// @return The closest point; t is the distance from the offset curve along the left normal.
+    [[nodiscard]] ClosestPoint closest_point_ISO(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+
+    /// @brief Closest point of the offset curve eval_SAE(s, offset), s in [0, length()].
+    /// @param qx x coordinate of the query point.
+    /// @param qy y coordinate of the query point.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the right.
+    /// @return The closest point; t is the distance from the offset curve along the right normal.
+    [[nodiscard]] ClosestPoint closest_point_SAE(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+
+    /// @}
+
+    /// @name Bounding box
+    /// @{
+
+    /// @brief Smallest axis-aligned box containing the arc: its end points and the points where the tangent is
+    /// horizontal or vertical.
+    [[nodiscard]] BoundingBox bounding_box() const noexcept;
 
     /// @}
 
