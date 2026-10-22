@@ -1,0 +1,64 @@
+name: Docs
+
+# API documentation built with Doxygen (target clothoids_docs) and published on GitHub Pages. It needs
+# Settings > Pages > Build and deployment > Source: GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths:
+      - include/**
+      - bindings/c/include/**
+      - docs/**
+      - README.md
+      - CMakeLists.txt
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# one deployment at a time, and a deployment in progress is never cancelled
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  # the same Doxygen as the one used to write the docs (the Ubuntu package is older); update the checksum with it
+  DOXYGEN_VERSION: 1.18.0
+  DOXYGEN_SHA256: 14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Doxygen
+        run: |
+          archive="$RUNNER_TEMP/doxygen.tar.gz"
+          curl -sSfL -o "$archive" \
+            "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
+          echo "$DOXYGEN_SHA256  $archive" | sha256sum --check
+          tar xzf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/doxygen-$DOXYGEN_VERSION/bin" >> "$GITHUB_PATH"
+      - name: Build
+        run: |
+          cmake -S . -B build -DCLOTHOIDS_BUILD_DOCS=ON -DCLOTHOIDS_BUILD_EXAMPLES=OFF
+          cmake --build build --target clothoids_docs
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/docs/html
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
