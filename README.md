@@ -274,9 +274,10 @@ Octave:
 CXXFLAGS="-std=c++20 -O2" mkoctfile --mex -Iinclude bindings/matlab/clothoids_mex.cpp src/*.cpp
 ```
 
-See `bindings/matlab/clothoids_example.m`. MATLAB and Octave were not available
-while writing the gateway: it is tested on an emulation of the C MEX API
-(`matlab_gateway_emulated` test), not on MATLAB itself.
+See `bindings/matlab/clothoids_example.m`. With the tests enabled and MATLAB
+installed, the `matlab_bindings` test runs `bindings/matlab/tests` in MATLAB
+(checked with R2026b on macOS); without MATLAB, the `matlab_gateway_emulated`
+test runs the gateway on an emulation of the C MEX API. Octave is untested.
 
 ## C and Maple
 
