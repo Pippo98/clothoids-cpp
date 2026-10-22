@@ -1,54 +1,109 @@
-// Runs the MATLAB gateway on an emulation of the C MEX API.
+// Runs the MEX files on an emulation of the C MEX API: each one is compiled with mexFunction renamed to its own name.
 
 #include <cmath>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "mex.h"
 
+extern "C" {
+void ClothoidCurveMexWrapper(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]);
+void ClothoidListMexWrapper(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]);
+void FresnelCS(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]);
+}
+
+// -- Emulation --------------------------------------------------------------------------------------------------------
+
 struct mxArray {
-  bool is_char{ false };
+  mxClassID id{ mxDOUBLE_CLASS };
   std::size_t m{ 0 };
   std::size_t n{ 0 };
-  std::vector<double> data;
-  std::string text;
+  std::vector<double> data;        // double and logical
+  std::vector<std::uint64_t> u64;  // uint64
+  std::string text;                // char
 };
+
+namespace {
+
+  // The error raised by mexErrMsgIdAndTxt.
+  struct MexError {
+    std::string id;
+    std::string message;
+  };
+
+  int lock_count = 0;
+
+  mxArray *new_array(mxClassID id, std::size_t m, std::size_t n) {
+    auto *a = new mxArray;
+    a->id   = id;
+    a->m    = m;
+    a->n    = n;
+    if (id == mxUINT64_CLASS) {
+      a->u64.assign(m * n, 0);
+    } else {
+      a->data.assign(m * n, 0.0);
+    }
+    return a;
+  }
+
+}  // namespace
 
 extern "C" {
 
-void mexErrMsgIdAndTxt(const char *, const char *fmt, ...) {
-  char buf[512];
+void mexErrMsgIdAndTxt(const char *id, const char *fmt, ...) {
+  char buf[1024];
   va_list args;
   va_start(args, fmt);
   std::vsnprintf(buf, sizeof(buf), fmt, args);
   va_end(args);
-  throw std::runtime_error(buf);
+  throw MexError{ id, buf };
 }
-char *mxArrayToString(const mxArray *a) {
-  char *s = static_cast<char *>(std::malloc(a->text.size() + 1));
-  std::memcpy(s, a->text.c_str(), a->text.size() + 1);
-  return s;
+void mexLock(void) {
+  ++lock_count;
+}
+void mexUnlock(void) {
+  --lock_count;
+}
+void *mxMalloc(mwSize n) {
+  return std::malloc(n);
 }
 void mxFree(void *p) {
   std::free(p);
 }
+int mxGetString(const mxArray *a, char *buf, mwSize buflen) {
+  std::snprintf(buf, buflen, "%s", a->text.c_str());
+  return a->id == mxCHAR_CLASS && a->text.size() < buflen ? 0 : 1;
+}
+mxClassID mxGetClassID(const mxArray *a) {
+  return a->id;
+}
 bool mxIsChar(const mxArray *a) {
-  return a->is_char;
+  return a->id == mxCHAR_CLASS;
 }
 bool mxIsDouble(const mxArray *a) {
-  return !a->is_char;
+  return a->id == mxDOUBLE_CLASS;
+}
+bool mxIsLogical(const mxArray *a) {
+  return a->id == mxLOGICAL_CLASS;
+}
+bool mxIsNumeric(const mxArray *a) {
+  return a->id == mxDOUBLE_CLASS || a->id == mxUINT64_CLASS;
 }
 bool mxIsComplex(const mxArray *) {
   return false;
 }
+bool mxIsSparse(const mxArray *) {
+  return false;
+}
 std::size_t mxGetNumberOfElements(const mxArray *a) {
-  return a->is_char ? a->text.size() : a->data.size();
+  return a->m * a->n;
 }
 std::size_t mxGetM(const mxArray *a) {
   return a->m;
@@ -57,35 +112,39 @@ std::size_t mxGetN(const mxArray *a) {
   return a->n;
 }
 double mxGetScalar(const mxArray *a) {
-  return a->data.at(0);
+  return a->id == mxUINT64_CLASS ? static_cast<double>(a->u64.at(0)) : a->data.at(0);
 }
-double *mxGetPr(const mxArray *a) {
-  return a->data.empty() ? nullptr : const_cast<double *>(a->data.data());
-}
-mxArray *mxCreateString(const char *s) {
-  auto *a    = new mxArray;
-  a->is_char = true;
-  a->text    = s;
-  a->m       = 1;
-  a->n       = a->text.size();
-  return a;
+void *mxGetData(const mxArray *a) {
+  auto *b = const_cast<mxArray *>(a);
+  if (b->id == mxUINT64_CLASS) {
+    return b->u64.empty() ? nullptr : b->u64.data();
+  }
+  return b->data.empty() ? nullptr : b->data.data();
 }
 mxArray *mxCreateDoubleScalar(double v) {
-  auto *a = new mxArray;
-  a->m = a->n = 1;
-  a->data     = { v };
+  mxArray *a = new_array(mxDOUBLE_CLASS, 1, 1);
+  a->data[0] = v;
   return a;
 }
 mxArray *mxCreateDoubleMatrix(mwSize m, mwSize n, mxComplexity) {
-  auto *a = new mxArray;
-  a->m    = m;
-  a->n    = n;
-  a->data.assign(m * n, 0.0);
+  return new_array(mxDOUBLE_CLASS, m, n);
+}
+mxArray *mxCreateLogicalScalar(mxLogical v) {
+  mxArray *a = new_array(mxLOGICAL_CLASS, 1, 1);
+  a->data[0] = v ? 1 : 0;
   return a;
+}
+mxArray *mxCreateNumericMatrix(mwSize m, mwSize n, mxClassID id, mxComplexity) {
+  return new_array(id, m, n);
 }
 }
 
+// -- Test helpers -----------------------------------------------------------------------------------------------------
+
 namespace {
+
+  using Array   = std::unique_ptr<mxArray>;
+  using Gateway = void (*)(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]);
 
   int failures = 0;
 
@@ -96,121 +155,193 @@ namespace {
     }
   }
 
-  using Array = std::unique_ptr<mxArray>;
-
-  Array str(const char *s) {
-    return Array(mxCreateString(s));
-  }
-  Array num(double v) {
-    return Array(mxCreateDoubleScalar(v));
-  }
-  Array row(std::vector<double> v) {
-    Array a(mxCreateDoubleMatrix(1, v.size(), mxREAL));
-    a->data = std::move(v);
-    return a;
+  bool near(double a, double b, double tol) {
+    return std::abs(a - b) <= tol;
   }
 
-  // Call the gateway; returns the outputs (empty on error).
-  std::vector<Array> call(std::vector<const mxArray *> args, int nlhs) {
-    std::vector<mxArray *> out(static_cast<std::size_t>(nlhs), nullptr);
-    try {
-      mexFunction(nlhs, out.data(), static_cast<int>(args.size()), args.data());
-    } catch (const std::runtime_error &e) {
-      std::printf("  (error raised: %s)\n", e.what());
-      for (mxArray *o : out) {
-        delete o;
-      }
-      return {};
+  // An argument of a call: a number, a row vector, a char array or an existing array (e.g. a handle).
+  class Arg {
+   public:
+    Arg(double v)
+        : m_owned(mxCreateDoubleScalar(v)),
+          m_array(m_owned.get()) {}
+    Arg(int v)
+        : Arg(static_cast<double>(v)) {}
+    Arg(std::initializer_list<double> v)
+        : m_owned(mxCreateDoubleMatrix(1, v.size(), mxREAL)),
+          m_array(m_owned.get()) {
+      m_owned->data.assign(v);
     }
-    std::vector<Array> r;
+    Arg(const char *s)
+        : m_owned(new_array(mxCHAR_CLASS, 1, std::strlen(s))),
+          m_array(m_owned.get()) {
+      m_owned->text = s;
+    }
+    Arg(const Array &a)
+        : m_array(a.get()) {}
+
+    [[nodiscard]] const mxArray *get() const {
+      return m_array;
+    }
+
+   private:
+    Array m_owned;
+    const mxArray *m_array;
+  };
+
+  // Outputs of a call, or the identifier of the error it raised.
+  struct Result {
+    std::vector<Array> out;
+    std::string error;
+
+    [[nodiscard]] bool ok() const {
+      return error.empty();
+    }
+    [[nodiscard]] double at(std::size_t i, std::size_t k = 0) const {
+      return out.at(i)->data.at(k);
+    }
+  };
+
+  Result call(Gateway gateway, int nlhs, std::initializer_list<Arg> args) {
+    std::vector<const mxArray *> in;
+    for (const Arg &a : args) {
+      in.push_back(a.get());
+    }
+    std::vector<mxArray *> out(static_cast<std::size_t>(nlhs > 0 ? nlhs : 1), nullptr);
+    Result r;
+    try {
+      gateway(nlhs, out.data(), static_cast<int>(in.size()), in.data());
+    } catch (const MexError &e) {
+      r.error = e.id;
+    }
     for (mxArray *o : out) {
-      r.emplace_back(o);
+      r.out.emplace_back(o);
+    }
+    if (!r.ok()) {
+      r.out.clear();
     }
     return r;
   }
 
-  bool near(double a, double b, double tol) {
-    return std::abs(a - b) <= tol;
+  // The handle created by a 'new' command.
+  Array take_handle(Result r) {
+    check(r.ok() && r.out[0]->id == mxUINT64_CLASS, "new returns a uint64 handle");
+    return std::move(r.out.at(0));
+  }
+
+  // -- Tests ----------------------------------------------------------------------------------------------------------
+
+  void test_curve() {
+    const Gateway C = ClothoidCurveMexWrapper;
+    Array a         = take_handle(call(C, 1, { "new", 1.0, 2.0, 0.3, 0.1, 0.05, 4.0 }));
+    Result p        = call(C, 1, { "get_pars", a });
+    check(p.ok() && p.out[0]->m == 1 && p.out[0]->n == 6 && p.at(0, 4) == 0.05, "get_pars as a row");
+    Result L = call(C, 1, { "length", a });
+    check(L.ok() && L.at(0) == 4.0, "length");
+
+    // G1 fit, then the end point
+    Result g = call(C, 1, { "build_G1", a, 0.0, 0.0, 0.0, 1.0, 1.0, std::acos(-1.0) / 2 });
+    check(g.ok() && g.at(0) > 0, "build_G1 returns the iterations");
+    L        = call(C, 1, { "length", a });
+    Result e = call(C, 2, { "eval", a, { 0.0, L.at(0) } });
+    check(e.ok() && e.out[0]->n == 2 && near(e.at(0, 1), 1, 1e-10) && near(e.at(1, 1), 1, 1e-10), "eval");
+    Result xy = call(C, 1, { "eval", a, { 0.0, L.at(0) } });
+    check(xy.ok() && xy.out[0]->m == 2 && xy.out[0]->n == 2 && near(xy.at(0, 3), 1, 1e-10), "eval to one output");
+    Result ev = call(C, 4, { "evaluate", a, L.at(0), { 0.0, 0.5 } });
+    check(ev.ok() && ev.out[0]->n == 2 && near(ev.at(0, 1), 1 - 0.5, 1e-10) && near(ev.at(2, 0), ev.at(2, 1), 0),
+          "evaluate with offsets");
+    check(call(C, 1, { "build_G1", a, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0 }).error == "clothoids:invalid_input",
+          "G1 between coincident points is an error");
+
+    // copies are independent objects
+    Array b = take_handle(call(C, 1, { "copy", a }));
+    check(call(C, 0, { "translate", b, 10.0, 0.0 }).ok(), "translate");
+    check(call(C, 1, { "x_begin", a }).at(0) == 0 && call(C, 1, { "x_begin", b }).at(0) == 10, "copy");
+    check(call(C, 0, { "scale", b, -1.0 }).error == "clothoids:invalid_input", "negative scale factor");
+
+    // deleted handles
+    check(call(C, 0, { "delete", a }).ok() && call(C, 0, { "delete", b }).ok(), "delete");
+    check(call(C, 1, { "length", a }).error == "clothoids:argument", "deleted handle");
+    check(call(C, 0, { "delete", a }).error == "clothoids:argument", "double delete");
+    check(call(C, 1, { "length", 1.0 }).error == "clothoids:argument", "a double is not a handle");
+  }
+
+  void test_list() {
+    const Gateway CL = ClothoidListMexWrapper;
+    Array l          = take_handle(call(CL, 1, { "new" }));
+    check(call(CL, 1, { "eval", l, 0.0 }).error == "clothoids:invalid_input", "eval of an empty list");
+    check(call(CL, 0, { "build_G2", l, { 0, 1, 2, 3, 4 }, { 0, 1, 0.5, 2, 1 }, 0.3, -0.2 }).ok(), "build_G2");
+    check(call(CL, 1, { "num_segments", l }).at(0) == 4, "num_segments");
+    Result P = call(CL, 1, { "segments", l });
+    check(P.ok() && P.out[0]->m == 4 && P.out[0]->n == 6 && P.at(0, 8) == 0.3, "segments");
+    Result s = call(CL, 1, { "abscissae", l });
+    check(s.ok() && s.out[0]->n == 5 && s.at(0, 0) == 0, "abscissae");
+    Result e = call(CL, 2, { "eval", l, s.at(0, 4) });
+    check(e.ok() && near(e.at(0), 4, 1e-9) && near(e.at(1), 1, 1e-9), "eval at the end");
+    Result i = call(CL, 1, { "find_segment", l, { 0.0, s.at(0, 4) } });
+    check(i.ok() && i.at(0, 0) == 1 && i.at(0, 1) == 4, "find_segment is 1-based");
+    Result g = call(CL, 6, { "get", l, 2 });
+    check(g.ok() && g.out.size() == 6 && g.at(0) == 1, "get");
+    check(call(CL, 1, { "get", l, 5 }).error == "clothoids:argument", "get out of range");
+
+    // builder failures and wrong arguments
+    check(call(CL, 0, { "build_G2_optimal", l, { 0, 1, 2 }, { 0, 1, 0 }, "min_jerk2" }).ok(), "build_G2_optimal");
+    check(call(CL, 0, { "build_G2_optimal", l, { 0, 1, 2 }, { 0, 1, 0 }, "nope" }).error == "clothoids:argument",
+          "unknown target");
+    check(call(CL, 0, { "build_G2_cyclic", l, { 0, 1, 2 }, { 0, 1, 0 } }).error == "clothoids:invalid_input",
+          "cyclic spline through open points");
+    check(call(CL, 0, { "build_G2", l, { 0, 1, 2 }, { 0, 1 }, 0.0, 0.0 }).error == "clothoids:argument",
+          "x and y of different sizes");
+    check(call(CL, 0, { "build_G2", l, { 0, 1, 2 }, { 0, 1, 0 }, 0.0 }).error == "clothoids:argument",
+          "wrong number of arguments");
+
+    // G2 Hermite interpolation
+    Result h = call(CL, 1, { "build_G2_3arc", l, 0.0, 0.0, 0.5, 0.2, 6.0, 2.0, -1.0, -0.3 });
+    check(h.ok() && h.at(0) > 0 && call(CL, 1, { "num_segments", l }).at(0) == 3, "build_G2_3arc");
+    check(near(call(CL, 1, { "kappa_end", l }).at(0), -0.3, 1e-9), "kappa_end");
+
+    // closure
+    check(call(CL, 0, { "build_G2_cyclic", l, { 0, 2, 4, 4, 2, 0 }, { 0, 3, 2, 0, -1, 0 } }).ok(), "build_G2_cyclic");
+    Result closed = call(CL, 1, { "is_closed", l });
+    check(closed.ok() && closed.out[0]->id == mxLOGICAL_CLASS, "is_closed is logical");
+    check(call(CL, 0, { "make_closed", l }).ok(), "make_closed");
+    const double length = call(CL, 1, { "length", l }).at(0);
+    Result w            = call(CL, 2, { "eval", l, { 1.0, 1.0 + length } });
+    check(w.ok() && near(w.at(0, 0), w.at(0, 1), 1e-12), "a closed list wraps the abscissa");
+
+    // spline angles: static methods, without an object
+    Result t = call(CL, 2, { "spline_angles_G2", { 0, 1, 2, 3, 4 }, { 0, 1, 0.5, 2, 1 }, 0.3, -0.2 });
+    check(t.ok() && t.out[0]->n == 5 && t.at(0, 0) == 0.3 && t.at(0, 4) == -0.2 && t.at(1) > 0, "spline_angles_G2");
+
+    check(call(CL, 0, { "delete", l }).ok(), "delete the list");
+  }
+
+  void test_fresnel() {
+    Result f = call(FresnelCS, 2, { { 0.0, 1.0 } });
+    check(f.ok() && near(f.at(0, 1), 0.7798934003768228, 1e-14) && near(f.at(1, 1), 0.4382591473903548, 1e-14),
+          "FresnelCS(x)");
+    Result m = call(FresnelCS, 2, { 3, 1.3, -0.4, { 0.7, 0.8 } });
+    check(m.ok() && m.out[0]->m == 3 && m.out[0]->n == 2, "FresnelCS(nk, a, b, c)");
+    check(call(FresnelCS, 2, { 6, 0.0, 0.0, 0.0 }).error == "clothoids:argument", "nk out of range");
+    check(call(FresnelCS, 1, { 1.0 }).ok(), "FresnelCS with one output");
+  }
+
+  void test_dispatch() {
+    check(call(ClothoidCurveMexWrapper, 1, {}).error == "clothoids:argument", "no command");
+    check(call(ClothoidCurveMexWrapper, 1, { "no_such_command" }).error == "clothoids:argument", "unknown command");
+    check(call(ClothoidCurveMexWrapper, 1, { 42.0 }).error == "clothoids:argument", "command not a string");
   }
 
 }  // namespace
 
 int main() {
-  {
-    auto c = str("fresnel");
-    auto x = row({ 0.0, 1.0 });
-    auto r = call({ c.get(), x.get() }, 2);
-    check(r.size() == 2 && near(r[0]->data[1], 0.7798934003768228, 1e-14) &&
-              near(r[1]->data[1], 0.4382591473903548, 1e-14),
-          "fresnel");
-  }
-  {
-    auto c  = str("g2_3arc");
-    auto p0 = row({ 0, 0, 0.5, 0.2 });
-    auto p1 = row({ 6, 2, -1.0, -0.3 });
-    auto r  = call({ c.get(), p0.get(), p1.get() }, 3);
-    check(r.size() == 3 && r[0]->m == 3 && r[0]->n == 6 && r[1]->text == "ok", "g2_3arc");
-    // evaluate the solution at its end
-    auto e     = str("eval");
-    double len = r[0]->data[15] + r[0]->data[16] + r[0]->data[17];
-    auto s     = row({ 0.0, len });
-    auto v     = call({ e.get(), r[0].get(), s.get() }, 4);
-    check(v.size() == 4 && near(v[0]->data[1], 6, 1e-9) && near(v[1]->data[1], 2, 1e-9) &&
-              near(v[3]->data[1], -0.3, 1e-9),
-          "eval of the 3-arc solution");
-  }
-  {
-    auto c = str("list_G2");
-    auto x = row({ 0, 1, 2, 3, 4 });
-    auto y = row({ 0, 1, 0.5, 2, 1 });
-    auto a = num(0.3);
-    auto b = num(-0.2);
-    auto r = call({ c.get(), x.get(), y.get(), a.get(), b.get() }, 2);
-    check(r.size() == 2 && r[0]->m == 4 && r[1]->text == "ok", "list_G2");
-    auto k0 = num(0.1);
-    auto k1 = num(-0.1);
-    auto r2 = call({ c.get(), x.get(), y.get(), a.get(), k0.get(), b.get(), k1.get() }, 2);
-    check(r2.size() == 2 && r2[0]->m == 8 && r2[1]->text == "ok", "list_G2 with curvatures");
-    auto t  = str("min_jerk2");
-    auto co = str("list_G2_optimal");
-    auto r3 = call({ co.get(), x.get(), y.get(), t.get() }, 2);
-    check(r3.size() == 2 && r3[1]->text == "ok", "list_G2_optimal");
-    auto sa = str("spline_angles");
-    auto r4 = call({ sa.get(), x.get(), y.get(), a.get(), b.get() }, 3);
-    check(r4.size() == 3 && r4[0]->n == 5 && r4[0]->data[0] == 0.3, "spline_angles");
-  }
-  {
-    auto c = str("list_G2_cyclic");
-    auto x = row({ 0, 2, 4, 4, 2, 0 });
-    auto y = row({ 0, 3, 2, 0, -1, 0 });
-    auto r = call({ c.get(), x.get(), y.get() }, 2);
-    check(r.size() == 2 && r[0]->m == 5 && r[1]->text == "ok", "list_G2_cyclic");
-    auto e   = str("eval");
-    double L = 0;
-    for (std::size_t i = 0; i < 5; ++i) {
-      L += r[0]->data[i + 25];
-    }
-    auto s      = row({ 1.0, 1.0 + L });
-    auto off    = num(0);
-    auto closed = num(1);
-    auto v      = call({ e.get(), r[0].get(), s.get(), off.get(), closed.get() }, 2);
-    check(v.size() == 2 && near(v[0]->data[0], v[0]->data[1], 1e-12), "closed eval");
-  }
-  {
-    // errors are reported through mexErrMsgIdAndTxt
-    auto c = str("no_such_command");
-    check(call({ c.get() }, 1).empty(), "unknown command");
-    auto g = str("generalized_fresnel");
-    auto n = num(6);
-    auto z = num(0);
-    check(call({ g.get(), n.get(), z.get(), z.get(), z.get() }, 2).empty(), "nk out of range");
-    auto l = str("list_G2");
-    auto x = row({ 0, 1, 2 });
-    auto y = row({ 0, 1 });
-    check(call({ l.get(), x.get(), y.get(), z.get(), z.get() }, 2).empty(), "size mismatch");
-  }
+  test_curve();
+  test_list();
+  test_fresnel();
+  test_dispatch();
+  check(lock_count == 0, "the MEX files are unlocked when all objects are deleted");
   if (failures == 0) {
-    std::printf("all MEX gateway checks passed\n");
+    std::printf("all MEX file checks passed\n");
   }
   return failures == 0 ? 0 : 1;
 }

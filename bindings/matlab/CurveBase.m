@@ -1,0 +1,181 @@
+classdef (Abstract) CurveBase < matlab.mixin.Copyable
+  % CurveBase  Methods shared by ClothoidCurve and ClothoidList.
+  %
+  % A curve is a handle to a C++ object owned by the MEX file of its class: B = A refers to the same curve,
+  % B = A.copy() makes an independent one. The C++ object is released with the MATLAB object. save and load (and
+  % parfor) store the parameters of the curve and build a new C++ object.
+  %
+  % The abscissae s and the offsets may be arrays: s and offset have the same size or one of them is a scalar, and
+  % the results have the size of the larger one. A positive offset is on the left of the curve (ISO convention).
+  %
+  % Errors have the identifier clothoids:argument (wrong call), clothoids:invalid_input (data that break a
+  % precondition, e.g. an empty list) or clothoids:<status> (failure of the library, e.g. clothoids:not_converged).
+
+  properties (SetAccess = private, Hidden = true)
+    mexName % MEX file of the class
+  end
+
+  properties (SetAccess = protected, Hidden = true, Transient = true)
+    objectHandle = uint64(0) % handle of the C++ object, valid only in this MATLAB session
+  end
+
+  methods (Access = protected)
+    function obj = copyElement(self)
+      obj = copyElement@matlab.mixin.Copyable(self);
+      obj.objectHandle = uint64(0); % if the copy fails, obj must not delete the object of self
+      obj.objectHandle = feval(self.mexName, 'copy', self.objectHandle);
+    end
+  end
+
+  methods
+    function self = CurveBase(mexName)
+      self.mexName = mexName;
+    end
+
+    function delete(self)
+      % Releases the C++ object.
+      if self.objectHandle ~= 0
+        feval(self.mexName, 'delete', self.objectHandle);
+        self.objectHandle = uint64(0);
+      end
+    end
+
+    % -- Initial and final state ---------------------------------------------------------------------------------------
+
+    function L = length(self)
+      % L = obj.length() is the length of the curve.
+      L = feval(self.mexName, 'length', self.objectHandle);
+    end
+
+    function x = x_begin(self)
+      x = feval(self.mexName, 'x_begin', self.objectHandle);
+    end
+
+    function y = y_begin(self)
+      y = feval(self.mexName, 'y_begin', self.objectHandle);
+    end
+
+    function theta = theta_begin(self)
+      theta = feval(self.mexName, 'theta_begin', self.objectHandle);
+    end
+
+    function kappa = kappa_begin(self)
+      kappa = feval(self.mexName, 'kappa_begin', self.objectHandle);
+    end
+
+    function x = x_end(self)
+      x = feval(self.mexName, 'x_end', self.objectHandle);
+    end
+
+    function y = y_end(self)
+      y = feval(self.mexName, 'y_end', self.objectHandle);
+    end
+
+    function theta = theta_end(self)
+      theta = feval(self.mexName, 'theta_end', self.objectHandle);
+    end
+
+    function kappa = kappa_end(self)
+      kappa = feval(self.mexName, 'kappa_end', self.objectHandle);
+    end
+
+    % -- Evaluation ----------------------------------------------------------------------------------------------------
+
+    function varargout = eval(self, varargin)
+      % [x, y] = obj.eval(s) are the points at the abscissae s.
+      % [x, y] = obj.eval(s, offset) are the points of the offset curve.
+      % XY = obj.eval(...) returns them as a 2 x numel(s) matrix.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'eval', self.objectHandle, varargin{:});
+    end
+
+    function varargout = eval_D(self, varargin)
+      % [dx, dy] = obj.eval_D(s [, offset]) is the first derivative of the position, as eval.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'eval_D', self.objectHandle, varargin{:});
+    end
+
+    function varargout = eval_DD(self, varargin)
+      % [ddx, ddy] = obj.eval_DD(s [, offset]) is the second derivative of the position, as eval.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'eval_DD', self.objectHandle, varargin{:});
+    end
+
+    function varargout = eval_DDD(self, varargin)
+      % [dddx, dddy] = obj.eval_DDD(s [, offset]) is the third derivative of the position, as eval.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'eval_DDD', self.objectHandle, varargin{:});
+    end
+
+    function varargout = evaluate(self, varargin)
+      % [x, y, theta, kappa] = obj.evaluate(s) are the points, the angles and the curvatures at the abscissae s.
+      % [x, y, theta, kappa] = obj.evaluate(s, offset): points of the offset curve, angles and curvatures of the
+      % curve.
+      % XYTK = obj.evaluate(...) returns them as a 4 x numel(s) matrix.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'evaluate', self.objectHandle, varargin{:});
+    end
+
+    function theta = theta(self, s)
+      % theta = obj.theta(s) is the tangent angle at the abscissae s.
+      theta = feval(self.mexName, 'theta', self.objectHandle, s);
+    end
+
+    function dtheta = theta_D(self, s)
+      % dtheta = obj.theta_D(s) is the derivative of the angle, the curvature.
+      dtheta = feval(self.mexName, 'theta_D', self.objectHandle, s);
+    end
+
+    function ddtheta = theta_DD(self, s)
+      % ddtheta = obj.theta_DD(s) is the second derivative of the angle, the derivative of the curvature.
+      ddtheta = feval(self.mexName, 'theta_DD', self.objectHandle, s);
+    end
+
+    function kappa = kappa(self, s)
+      % kappa = obj.kappa(s) is the curvature at the abscissae s.
+      kappa = feval(self.mexName, 'kappa', self.objectHandle, s);
+    end
+
+    function dkappa = kappa_D(self, s)
+      % dkappa = obj.kappa_D(s) is the derivative of the curvature at the abscissae s.
+      dkappa = feval(self.mexName, 'kappa_D', self.objectHandle, s);
+    end
+
+    % -- Transformations -----------------------------------------------------------------------------------------------
+
+    function translate(self, dx, dy)
+      % obj.translate(dx, dy) moves the curve by (dx, dy).
+      feval(self.mexName, 'translate', self.objectHandle, dx, dy);
+    end
+
+    function rotate(self, angle, cx, cy)
+      % obj.rotate(angle, cx, cy) rotates the curve counterclockwise by angle around (cx, cy).
+      feval(self.mexName, 'rotate', self.objectHandle, angle, cx, cy);
+    end
+
+    function scale(self, factor)
+      % obj.scale(factor) scales the curve around its initial point; factor > 0.
+      feval(self.mexName, 'scale', self.objectHandle, factor);
+    end
+
+    function reverse(self)
+      % obj.reverse() traverses the curve in the opposite direction.
+      feval(self.mexName, 'reverse', self.objectHandle);
+    end
+
+    % -- Plot ----------------------------------------------------------------------------------------------------------
+
+    function h = plot(self, npts, varargin)
+      % obj.plot() draws the curve with 400 points.
+      % obj.plot(npts, ...) draws it with npts points, passing the other arguments to plot.
+      if nargin < 2 || isempty(npts)
+        npts = 400;
+      end
+      [x, y] = self.eval(linspace(0, self.length(), npts));
+      hh = plot(x, y, varargin{:});
+      if nargout > 0
+        h = hh;
+      end
+    end
+  end
+end
