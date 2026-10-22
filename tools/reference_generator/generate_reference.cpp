@@ -1,9 +1,8 @@
 // Reference data generator.
 //
-// Links against the ORIGINAL library (https://github.com/ebertolazzi/Clothoids,
-// branch Clothoids3.0) and writes a C++ header with golden values that the
-// unit tests of this project compare against. It is not part of the normal
-// build: see tools/reference_generator/README.md.
+// Links against the ORIGINAL library (https://github.com/ebertolazzi/Clothoids, branch Clothoids3.0) and writes a C++
+// header with golden values that the unit tests of this project compare against. It is not part of the normal build:
+// see tools/reference_generator/CMakeLists.txt.
 
 #include <cmath>
 #include <cstdio>
@@ -39,23 +38,13 @@ namespace {
                  c.length());
   }
 
-  // ---------------------------------------------------------------------------
+  // -- Fresnel integrals ----------------------------------------------------------------------------------------------
   void fresnel() {
     std::fprintf(out, "inline constexpr FresnelRow fresnel[] = {\n");
     std::vector<real_type> xs;
     for (int i = -80; i <= 80; ++i)
       xs.push_back(i * 0.125);
-    for (real_type x : { 0.999,
-                         1.0,
-                         1.001,
-                         5.999,
-                         6.0,
-                         6.001,
-                         12.3,
-                         25.0,
-                         100.0,
-                         -0.3333,
-                         1e-8 })
+    for (real_type x : { 0.999, 1.0, 1.001, 5.999, 6.0, 6.001, 12.3, 25.0, 100.0, -0.3333, 1e-8 })
       xs.push_back(x);
     for (real_type x : xs) {
       real_type C, S;
@@ -81,31 +70,16 @@ namespace {
     }
     std::fprintf(out, "};\n\n");
 
-    std::fprintf(
-        out,
-        "inline constexpr GeneralizedFresnelRow generalized_fresnel[] = {\n");
-    for (real_type a : { -80.0,
-                         -7.0,
-                         -0.5,
-                         -0.0101,
-                         -0.0099,
-                         -1e-4,
-                         0.0,
-                         1e-7,
-                         3e-3,
-                         0.0099,
-                         0.0101,
-                         0.4,
-                         3.0,
-                         25.0 }) {
+    std::fprintf(out, "inline constexpr GeneralizedFresnelRow generalized_fresnel[] = {\n");
+    for (real_type a :
+         { -80.0, -7.0, -0.5, -0.0101, -0.0099, -1e-4, 0.0, 1e-7, 3e-3, 0.0099, 0.0101, 0.4, 3.0, 25.0 }) {
       for (real_type b : { -25.0, -3.0, -1e-4, 0.0, 0.6, 2.4, 9.0, 40.0 }) {
         for (real_type c : { 0.0, 0.7, -2.2 }) {
           real_type C[5], S[5], C1, S1;
           G2lib::GeneralizedFresnelCS(5, a, b, c, C, S);
           G2lib::GeneralizedFresnelCS(a, b, c, C1, S1);
           std::fprintf(out,
-                       "  {%.17g, %.17g, %.17g, %.17g, %.17g, {%.17g, %.17g, "
-                       "%.17g, %.17g, %.17g}, "
+                       "  {%.17g, %.17g, %.17g, %.17g, %.17g, {%.17g, %.17g, %.17g, %.17g, %.17g}, "
                        "{%.17g, %.17g, %.17g, %.17g, %.17g}},\n",
                        a,
                        b,
@@ -128,20 +102,15 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
-  // ---------------------------------------------------------------------------
+  // -- ClothoidCurve evaluation ---------------------------------------------------------------------------------------
   void curve_eval() {
     struct P {
       real_type x0, y0, th0, k0, dk, L;
     };
     const P curves[] = {
-      { 0, 0, 0, 0, 0, 2 },
-      { 1, -2, 0.3, 0.5, 0, 3 },
-      { 0, 0, 0, 0, 1, 2 },
-      { -1, 3, 2.5, -0.7, 0.35, 4 },
-      { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 },
-      { 2, 2, PI, 0.01, 1e-4, 50 },
-      { 0, 0, 0.1, 0, 0.004, 1.0 },
-      { 3, -4, -3.0, -2.0, 6.0, 0.9 },
+      { 0, 0, 0, 0, 0, 2 },          { 1, -2, 0.3, 0.5, 0, 3 },           { 0, 0, 0, 0, 1, 2 },
+      { -1, 3, 2.5, -0.7, 0.35, 4 }, { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 }, { 2, 2, PI, 0.01, 1e-4, 50 },
+      { 0, 0, 0.1, 0, 0.004, 1.0 },  { 3, -4, -3.0, -2.0, 6.0, 0.9 },
     };
     std::fprintf(out, "inline constexpr CurveEvalRow curve_eval[] = {\n");
     for (const auto &p : curves) {
@@ -179,7 +148,7 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
-  // ---------------------------------------------------------------------------
+  // -- G1 Hermite interpolation ---------------------------------------------------------------------------------------
   void g1() {
     std::fprintf(out, "inline constexpr G1Row g1[] = {\n");
     const real_type ths[] = { -3.0, -2.0, -0.7, 0.0, 0.4, 1.5, 2.9 };
@@ -200,8 +169,7 @@ namespace {
           }
           std::fprintf(out,
                        "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, "
-                       "%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, "
-                       "%.17g, %.17g},\n",
+                       "%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g},\n",
                        e.x0,
                        e.y0,
                        th0,
@@ -224,7 +192,7 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
-  // ---------------------------------------------------------------------------
+  // -- G2 Hermite interpolation ---------------------------------------------------------------------------------------
   template <typename SOLVER, int NSEG>
   void g2_hermite(const char *name, const std::vector<real_type> &ks) {
     std::fprintf(out, "inline constexpr G2HermiteRow %s[] = {\n", name);
@@ -246,8 +214,7 @@ namespace {
                 iter = -2;
               }
               std::fprintf(out,
-                           "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, "
-                           "%.17g, %.17g, %d, {",
+                           "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, {",
                            e.x0,
                            e.y0,
                            th0,
@@ -279,7 +246,7 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
-  // ---------------------------------------------------------------------------
+  // -- Splines and lists ----------------------------------------------------------------------------------------------
   struct Dataset {
     std::string name;
     std::vector<real_type> x, y;
@@ -316,20 +283,15 @@ namespace {
   std::vector<Dataset> closed_datasets() {
     std::vector<Dataset> d;
     d.push_back({ "hexa", { 0, 2, 4, 4, 2, 0 }, { 0, 3, 2, 0, -1, 0 } });
-    d.push_back({ "shape27",
-                  { 2.9265642,  2.6734362,  2.5109322,  1.9078122,  1.1859282,
-                    1.9249962,  2.8265562,  0.0046842,  -2.826567,  -1.9437558,
-                    -1.1859438, -1.9062558, -2.501565,  -2.6734386, -2.9265642,
-                    -2.6187522, -1.1406318, -0.8968758, -1.4562558, -1.9062558,
-                    -0.0046878, 1.9078122,  1.4468682,  0.8968722,  1.1406282,
-                    2.6187522,  2.9265642 },
-                  { -1.707808758, -1.707808758, -2.367185958, -2.582810358,
-                    -2.582810358, -1.167184758, 0.915619242,  3.178123242,
-                    0.915619242,  -1.150000758, -2.582810358, -2.582810358,
-                    -2.393750358, -1.707808758, -1.707808758, -3.178123242,
-                    -3.178123242, -2.989063158, -0.915616758, 0.925003242,
-                    2.953123242,  0.925003242,  -0.915616758, -2.989063158,
-                    -3.178123242, -3.178123242, -1.707808758 } });
+    d.push_back(
+        { "shape27",
+          { 2.9265642,  2.6734362,  2.5109322,  1.9078122, 1.1859282,  1.9249962,  2.8265562,  0.0046842,  -2.826567,
+            -1.9437558, -1.1859438, -1.9062558, -2.501565, -2.6734386, -2.9265642, -2.6187522, -1.1406318, -0.8968758,
+            -1.4562558, -1.9062558, -0.0046878, 1.9078122, 1.4468682,  0.8968722,  1.1406282,  2.6187522,  2.9265642 },
+          { -1.707808758, -1.707808758, -2.367185958, -2.582810358, -2.582810358, -1.167184758, 0.915619242,
+            3.178123242,  0.915619242,  -1.150000758, -2.582810358, -2.582810358, -2.393750358, -1.707808758,
+            -1.707808758, -3.178123242, -3.178123242, -2.989063158, -0.915616758, 0.925003242,  2.953123242,
+            0.925003242,  -0.915616758, -2.989063158, -3.178123242, -3.178123242, -1.707808758 } });
     {
       Dataset s{ "circle9", {}, {} };
       for (int i = 0; i <= 8; ++i) {
@@ -374,15 +336,13 @@ namespace {
       const char *ds;
       real_type th0, th1;
     };
-    const P1Case p1cases[] = {
-      { "d5", PI / 4, -PI / 4 }, { "d6", 0, PI / 4 }, { "d4", 0.3, -0.2 },
-      { "d3", 0.5, -0.5 },       { "d2", 0.2, 0.4 },  { "spiral", 1.0, 4.0 },
-      { "step", 0, 0 }
-    };
+    const P1Case p1cases[] = { { "d5", PI / 4, -PI / 4 }, { "d6", 0, PI / 4 }, { "d4", 0.3, -0.2 },
+                               { "d3", 0.5, -0.5 },       { "d2", 0.2, 0.4 },  { "spiral", 1.0, 4.0 },
+                               { "step", 0, 0 } };
 
     std::vector<std::string> rows;
     int id = 0;
-    // ---- P1
+    // -- P1 -----------------------------------------------------------------------------------------------------------
     for (const auto &c : p1cases) {
       const Dataset *d = nullptr;
       for (const auto &dd : opened)
@@ -393,12 +353,7 @@ namespace {
       G2lib::ClothoidSplineG2 sp;
       bool ok = false;
       try {
-        ok = sp.build_P1(n,
-                         d->x.data(),
-                         d->y.data(),
-                         theta.data(),
-                         c.th0,
-                         c.th1);
+        ok = sp.build_P1(n, d->x.data(), d->y.data(), theta.data(), c.th0, c.th1);
       } catch (const std::exception &) {
         ok = false;
       }
@@ -419,7 +374,7 @@ namespace {
       rows.emplace_back(buf);
       ++id;
     }
-    // ---- P2
+    // -- P2 -----------------------------------------------------------------------------------------------------------
     for (const auto &d : closed) {
       const int n = static_cast<int>(d.x.size());
       std::vector<real_type> theta(n);
@@ -445,10 +400,9 @@ namespace {
       rows.emplace_back(buf);
       ++id;
     }
-    // ---- P4 .. P9
-    const TargetType targets[] = { TargetType::P4, TargetType::P5,
-                                   TargetType::P6, TargetType::P7,
-                                   TargetType::P8, TargetType::P9 };
+    // -- P4 .. P9 -----------------------------------------------------------------------------------------------------
+    const TargetType targets[] = { TargetType::P4, TargetType::P5, TargetType::P6,
+                                   TargetType::P7, TargetType::P8, TargetType::P9 };
     const char *pn_ds[]        = { "d5", "d6", "d4", "d3", "spiral" };
     for (int it = 0; it < 6; ++it) {
       for (const char *ds : pn_ds) {
@@ -461,11 +415,7 @@ namespace {
         G2lib::ClothoidSplineG2 sp;
         bool ok = false;
         try {
-          ok = sp.build_PN(n,
-                           d->x.data(),
-                           d->y.data(),
-                           theta.data(),
-                           targets[it]);
+          ok = sp.build_PN(n, d->x.data(), d->y.data(), theta.data(), targets[it]);
         } catch (const std::exception &) {
           ok = false;
         }
@@ -491,7 +441,7 @@ namespace {
       std::fputs(r.c_str(), out);
     std::fprintf(out, "};\n\n");
 
-    // ---- ClothoidList builders
+    // -- ClothoidList builders ----------------------------------------------------------------------------------------
     std::vector<std::string> lrows;
     int lid       = 0;
     auto add_list = [&](const char *kind,
@@ -507,8 +457,7 @@ namespace {
       char buf[512];
       std::snprintf(buf,
                     sizeof(buf),
-                    "  {\"%s\", \"%s\", %.17g, %.17g, %.17g, %.17g, %d, %s_x, "
-                    "%s_y, %d, %s, %d},\n",
+                    "  {\"%s\", \"%s\", %.17g, %.17g, %.17g, %.17g, %d, %s_x, %s_y, %d, %s, %d},\n",
                     kind,
                     d.name.c_str(),
                     a,
@@ -589,9 +538,7 @@ namespace {
 
 int main(int argc, char **argv) {
   if (argc != 3) {
-    std::fprintf(stderr,
-                 "usage: %s <output-header> <reference-commit>\n",
-                 argv[0]);
+    std::fprintf(stderr, "usage: %s <output-header> <reference-commit>\n", argv[0]);
     return 1;
   }
   out = std::fopen(argv[1], "w");
@@ -600,8 +547,7 @@ int main(int argc, char **argv) {
 
   std::fprintf(out,
                "// clang-format off\n"
-               "// Generated by tools/reference_generator from "
-               "ebertolazzi/Clothoids@%s.\n"
+               "// Generated by tools/reference_generator from ebertolazzi/Clothoids@%s.\n"
                "// Do not edit by hand.\n"
                "#pragma once\n\n"
                "#include \"reference_types.hpp\"\n\n"

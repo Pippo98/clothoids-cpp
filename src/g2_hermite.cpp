@@ -1,6 +1,5 @@
-// G2 Hermite solvers. Each problem is first mapped to a reference frame where
-// the two points are (-1, 0) and (1, 0), solved there with a Newton method and
-// then mapped back.
+// G2 Hermite solvers. Each problem is first mapped to a reference frame where the two points are (-1, 0) and (1, 0),
+// solved there with a Newton method and then mapped back.
 
 #include "clothoids/g2_hermite.hpp"
 
@@ -26,17 +25,13 @@ namespace clothoids {
     }
 
     // Segment that ends at (x, y) with angle theta and curvature kappa.
-    ClothoidCurve curve_ending_at(const CurveState &p,
-                                  real_type dkappa,
-                                  real_type length) noexcept {
+    ClothoidCurve curve_ending_at(const CurveState &p, real_type dkappa, real_type length) noexcept {
       ClothoidCurve c(p.x, p.y, p.theta, p.kappa, dkappa, length);
       c.change_curvilinear_origin(-length, length);
       return c;
     }
 
-    // ---------------------------------------------------------------------
-    // Clothoid + clothoid.
-    // ---------------------------------------------------------------------
+    // -- Clothoid + clothoid ------------------------------------------------------------------------------------------
     class TwoArc {
      public:
       TwoArc(const CurveState &p0, const CurveState &p1) noexcept
@@ -74,8 +69,8 @@ namespace clothoids {
           if (!solver.factorize(J)) {
             break;
           }
-          // TOFIX: as in the original, the result of solve() (false when the
-          // system is singular and inconsistent) is not checked.
+          // TOFIX: as in the original, the result of solve() (false when the system is singular and inconsistent) is
+          // not checked.
           static_cast<void>(solver.solve(F, d));
           const real_type lenF = std::hypot(F[0], F[1]);
           // Affine invariant damped Newton step.
@@ -90,9 +85,7 @@ namespace clothoids {
             XX[1] = X[1] - tau * d[1];
             eval_F(XX, FF);
             static_cast<void>(solver.solve(FF, dd));
-            step_found = std::hypot(dd[0], dd[1]) <=
-                             (1 - tau / 2) * nd + 1e-6 &&
-                         XX[0] > 0 && XX[0] < 1 && XX[1] > 0;
+            step_found = std::hypot(dd[0], dd[1]) <= (1 - tau / 2) * nd + 1e-6 && XX[0] > 0 && XX[0] < 1 && XX[1] > 0;
           } while (tau > 1e-6 && !step_found);
           if (!step_found) {
             break;
@@ -123,11 +116,7 @@ namespace clothoids {
         A                  = alpha * (L * (aK - K) + 2 * m_DeltaTheta);
       }
 
-      void eval_A(real_type alpha,
-                  real_type L,
-                  real_type &A,
-                  real_type &A_1,
-                  real_type &A_2) const noexcept {
+      void eval_A(real_type alpha, real_type L, real_type &A, real_type &A_1, real_type &A_2) const noexcept {
         const real_type K  = m_k0 + m_k1;
         const real_type aK = alpha * m_DeltaK;
         A                  = alpha * (L * (aK - K) + 2 * m_DeltaTheta);
@@ -136,21 +125,13 @@ namespace clothoids {
       }
 
       // The angle th enters through cos_th and sin_th (fixed in the solve).
-      void eval_G(real_type alpha,
-                  real_type L,
-                  real_type cos_th,
-                  real_type sin_th,
-                  real_type k,
-                  real_type G[2]) const noexcept {
+      void eval_G(real_type alpha, real_type L, real_type cos_th, real_type sin_th, real_type k, real_type G[2])
+          const noexcept {
         real_type A;
         eval_A(alpha, L, A);
-        const FresnelMoments<1> f = generalized_fresnel_moments<1>(
-            A,
-            alpha * k * L,
-            cos_th,
-            sin_th);
-        G[0] = alpha * f.C[0];
-        G[1] = alpha * f.S[0];
+        const FresnelMoments<1> f = generalized_fresnel_moments<1>(A, alpha * k * L, cos_th, sin_th);
+        G[0]                      = alpha * f.C[0];
+        G[1]                      = alpha * f.S[0];
       }
 
       void eval_G(real_type alpha,
@@ -165,10 +146,7 @@ namespace clothoids {
         eval_A(alpha, L, A, A_1, A_2);
         const real_type ak        = alpha * k;
         const real_type Lk        = L * k;
-        const FresnelMoments<3> m = generalized_fresnel_moments<3>(A,
-                                                                   ak * L,
-                                                                   cos_th,
-                                                                   sin_th);
+        const FresnelMoments<3> m = generalized_fresnel_moments<3>(A, ak * L, cos_th, sin_th);
         const auto &X             = m.C;
         const auto &Y             = m.S;
 
@@ -193,9 +171,7 @@ namespace clothoids {
         F[1] -= G[1];
       }
 
-      void eval_FJ(const real_type vars[2],
-                   real_type F[2],
-                   real_type J[2][2]) const noexcept {
+      void eval_FJ(const real_type vars[2], real_type F[2], real_type J[2][2]) const noexcept {
         const real_type alpha = vars[0];
         const real_type L     = vars[1];
         real_type G[2], G_1[2], G_2[2];
@@ -217,9 +193,7 @@ namespace clothoids {
         J[1][1] -= G_2[1];
       }
 
-      void build_solution(real_type alpha,
-                          real_type L,
-                          G2Solution<2> &sol) const noexcept {
+      void build_solution(real_type alpha, real_type L, G2Solution<2> &sol) const noexcept {
         const real_type beta = 1 - alpha;
         real_type s0         = L * alpha;
         real_type s1         = L * beta;
@@ -233,12 +207,7 @@ namespace clothoids {
         s1 *= m_lambda;
         dk0 /= m_lambda * m_lambda;
         dk1 /= m_lambda * m_lambda;
-        sol.segments[0] = ClothoidCurve(m_p0.x,
-                                        m_p0.y,
-                                        m_p0.theta,
-                                        m_p0.kappa,
-                                        dk0,
-                                        s0);
+        sol.segments[0] = ClothoidCurve(m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa, dk0, s0);
         sol.segments[1] = curve_ending_at(m_p1, dk1, s1);
       }
 
@@ -254,9 +223,7 @@ namespace clothoids {
       real_type m_cos0{ 1 }, m_sin0{ 0 }, m_cos1{ 1 }, m_sin1{ 0 };
     };
 
-    // ---------------------------------------------------------------------
-    // Clothoid + segment + clothoid.
-    // ---------------------------------------------------------------------
+    // -- Clothoid + segment + clothoid --------------------------------------------------------------------------------
     class ClothoidLineClothoid {
      public:
       ClothoidLineClothoid(const CurveState &p0, const CurveState &p1) noexcept
@@ -285,18 +252,11 @@ namespace clothoids {
         do {
           real_type D0              = thM - m_th0;
           real_type D1              = thM - m_th1;
-          const FresnelMoments<3> A = generalized_fresnel_moments<3>(2 * D0,
-                                                                     -2 * D0,
-                                                                     D0);
-          const FresnelMoments<3> B = generalized_fresnel_moments<3>(2 * D1,
-                                                                     -2 * D1,
-                                                                     D1);
-          const real_type F         = D0 * m_k1 * A.S[0] - D1 * m_k0 * B.S[0] -
-                                      m_k0 * m_k1 * std::sin(thM);
-          const real_type dF = D0 * m_k1 * (A.C[2] - 2 * A.C[1] + A.C[0]) -
-                               D1 * m_k0 * (B.C[2] - 2 * B.C[1] + B.C[0]) -
-                               m_k0 * m_k1 * std::cos(thM) + m_k1 * A.S[0] -
-                               m_k0 * B.S[0];
+          const FresnelMoments<3> A = generalized_fresnel_moments<3>(2 * D0, -2 * D0, D0);
+          const FresnelMoments<3> B = generalized_fresnel_moments<3>(2 * D1, -2 * D1, D1);
+          const real_type F         = D0 * m_k1 * A.S[0] - D1 * m_k0 * B.S[0] - m_k0 * m_k1 * std::sin(thM);
+          const real_type dF = D0 * m_k1 * (A.C[2] - 2 * A.C[1] + A.C[0]) - D1 * m_k0 * (B.C[2] - 2 * B.C[1] + B.C[0]) -
+                               m_k0 * m_k1 * std::cos(thM) + m_k1 * A.S[0] - m_k0 * B.S[0];
           if (std::abs(dF) < 1e-10) {
             break;
           }
@@ -312,10 +272,9 @@ namespace clothoids {
             D1                 = thM1 - m_th1;
             const FresnelCS a  = generalized_fresnel_cs(2 * D0, -2 * D0, D0);
             const FresnelCS b  = generalized_fresnel_cs(2 * D1, -2 * D1, D1);
-            const real_type FF = D0 * m_k1 * a.S - D1 * m_k0 * b.S -
-                                 m_k0 * m_k1 * std::sin(thM1);
+            const real_type FF = D0 * m_k1 * a.S - D1 * m_k0 * b.S - m_k0 * m_k1 * std::sin(thM1);
             const real_type dd = FF / dF;
-            step_found = std::abs(dd) <= (1 - tau / 2) * std::abs(d) + 1e-6;
+            step_found         = std::abs(dd) <= (1 - tau / 2) * std::abs(d) + 1e-6;
           } while (tau > 1e-6 && !step_found);
           if (!step_found) {
             break;
@@ -343,9 +302,7 @@ namespace clothoids {
       }
 
      private:
-      bool build_solution(real_type sM,
-                          real_type thM,
-                          G2Solution<3> &sol) const noexcept {
+      bool build_solution(real_type sM, real_type thM, G2Solution<3> &sol) const noexcept {
         const real_type dk0 = 0.5 * power2(m_k0 / m_lambda) / (m_th0 - thM);
         const real_type dk1 = 0.5 * power2(m_k1 / m_lambda) / (m_th1 - thM);
         const real_type L0  = 2 * m_lambda * (thM - m_th0) / m_k0;
@@ -356,12 +313,7 @@ namespace clothoids {
         const ClothoidCurve S0(m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa, dk0, L0);
         const Vec2 e    = S0.end_point();
         sol.segments[0] = S0;
-        sol.segments[1] = ClothoidCurve(e.x,
-                                        e.y,
-                                        S0.theta_end(),
-                                        0,
-                                        0,
-                                        2 * sM * m_lambda);
+        sol.segments[1] = ClothoidCurve(e.x, e.y, S0.theta_end(), 0, 0, 2 * sM * m_lambda);
         sol.segments[2] = curve_ending_at(m_p1, dk1, L1);
         return true;
       }
@@ -375,9 +327,7 @@ namespace clothoids {
       real_type m_k1{ 0 };
     };
 
-    // ---------------------------------------------------------------------
-    // Clothoid + clothoid + clothoid.
-    // ---------------------------------------------------------------------
+    // -- Clothoid + clothoid + clothoid -------------------------------------------------------------------------------
     class ThreeArc {
      public:
       ThreeArc(const CurveState &p0, const CurveState &p1) noexcept
@@ -450,9 +400,7 @@ namespace clothoids {
       }
 
       // Assigned lengths of the first and last arc.
-      G2Solution<3> solve_fixed_length(real_type s0,
-                                       real_type s1,
-                                       const G2ThreeArcOptions &opt) noexcept {
+      G2Solution<3> solve_fixed_length(real_type s0, real_type s1, const G2ThreeArcOptions &opt) noexcept {
         G2Solution<3> sol;
         if (!setup_frame(sol)) {
           return sol;
@@ -506,59 +454,38 @@ namespace clothoids {
         const real_type t1 = 2 * m_th1 - m_K1;
         m_c0               = m_s0 * m_s1;
         m_c1               = 2 * m_s0;
-        m_c2  = 0.25 * ((m_K1 - 6 * (m_K0 + m_th0) - 2 * m_th1) * m_s0 -
-                        3 * m_K0 * m_s1);
-        m_c3  = -m_c0 * (m_K0 + m_th0);
-        m_c4  = 2 * m_s1;
-        m_c5  = 0.25 * ((6 * (m_K1 - m_th1) - m_K0 - 2 * m_th0) * m_s1 +
-                        3 * m_K1 * m_s0);
-        m_c6  = m_c0 * (m_K1 - m_th1);
-        m_c7  = -0.5 * (m_s0 + m_s1);
-        m_c8  = m_th0 + m_th1 + 0.5 * (m_K0 - m_K1);
-        m_c9  = 0.25 * (t1 * m_s0 + t0 * m_s1);
-        m_c10 = 0.5 * (m_s1 - m_s0);
-        m_c11 = 0.5 * (m_th1 - m_th0) - 0.25 * (m_K0 + m_K1);
-        m_c12 = 0.25 * (t1 * m_s0 - t0 * m_s1);
-        m_c13 = 0.5 * m_s0 * m_s1;
-        m_c14 = 0.75 * (m_s0 + m_s1);
+        m_c2               = 0.25 * ((m_K1 - 6 * (m_K0 + m_th0) - 2 * m_th1) * m_s0 - 3 * m_K0 * m_s1);
+        m_c3               = -m_c0 * (m_K0 + m_th0);
+        m_c4               = 2 * m_s1;
+        m_c5               = 0.25 * ((6 * (m_K1 - m_th1) - m_K0 - 2 * m_th0) * m_s1 + 3 * m_K1 * m_s0);
+        m_c6               = m_c0 * (m_K1 - m_th1);
+        m_c7               = -0.5 * (m_s0 + m_s1);
+        m_c8               = m_th0 + m_th1 + 0.5 * (m_K0 - m_K1);
+        m_c9               = 0.25 * (t1 * m_s0 + t0 * m_s1);
+        m_c10              = 0.5 * (m_s1 - m_s0);
+        m_c11              = 0.5 * (m_th1 - m_th0) - 0.25 * (m_K0 + m_K1);
+        m_c12              = 0.25 * (t1 * m_s0 - t0 * m_s1);
+        m_c13              = 0.5 * m_s0 * m_s1;
+        m_c14              = 0.75 * (m_s0 + m_s1);
       }
 
-      void eval_FJ(const real_type vars[2],
-                   real_type F[2],
-                   real_type J[2][2]) const noexcept {
+      void eval_FJ(const real_type vars[2], real_type F[2], real_type J[2][2]) const noexcept {
         const real_type sM  = vars[0];
         const real_type thM = vars[1];
 
         const real_type dsM   = 1.0 / (m_c13 + (m_c14 + sM) * sM);
         const real_type dsMsM = dsM * sM;
-        const real_type dK0   = dsM *
-                                (m_c0 * thM +
-                                 sM * (m_c1 * thM + m_c2 - sM * m_K0) + m_c3);
-        const real_type dK1   = dsM *
-                                (m_c0 * thM +
-                                 sM * (m_c4 * thM + m_c5 + sM * m_K1) + m_c6);
-        const real_type dKM   = dsMsM *
-                                (thM * (m_c7 - 2 * sM) + m_c8 * sM + m_c9);
+        const real_type dK0   = dsM * (m_c0 * thM + sM * (m_c1 * thM + m_c2 - sM * m_K0) + m_c3);
+        const real_type dK1   = dsM * (m_c0 * thM + sM * (m_c4 * thM + m_c5 + sM * m_K1) + m_c6);
+        const real_type dKM   = dsMsM * (thM * (m_c7 - 2 * sM) + m_c8 * sM + m_c9);
         const real_type KM    = dsMsM * (m_c10 * thM + m_c11 * sM + m_c12);
 
         const real_type cos_thM    = std::cos(thM);
         const real_type sin_thM    = std::sin(thM);
-        const FresnelMoments<3> A  = generalized_fresnel_moments<3>(dK0,
-                                                                    m_K0,
-                                                                    m_cos0,
-                                                                    m_sin0);
-        const FresnelMoments<3> B  = generalized_fresnel_moments<3>(dK1,
-                                                                    -m_K1,
-                                                                    m_cos1,
-                                                                    m_sin1);
-        const FresnelMoments<3> Mp = generalized_fresnel_moments<3>(dKM,
-                                                                    KM,
-                                                                    cos_thM,
-                                                                    sin_thM);
-        const FresnelMoments<3> Mm = generalized_fresnel_moments<3>(dKM,
-                                                                    -KM,
-                                                                    cos_thM,
-                                                                    sin_thM);
+        const FresnelMoments<3> A  = generalized_fresnel_moments<3>(dK0, m_K0, m_cos0, m_sin0);
+        const FresnelMoments<3> B  = generalized_fresnel_moments<3>(dK1, -m_K1, m_cos1, m_sin1);
+        const FresnelMoments<3> Mp = generalized_fresnel_moments<3>(dKM, KM, cos_thM, sin_thM);
+        const FresnelMoments<3> Mm = generalized_fresnel_moments<3>(dKM, -KM, cos_thM, sin_thM);
 
         // in the reference problem dx = 2, dy = 0
         const real_type t0 = Mp.C[0] + Mm.C[0];
@@ -571,12 +498,9 @@ namespace clothoids {
         const real_type g1   = (m_c13 - sM * sM) * dsM2;
         const real_type g2   = sM * (sM * m_c14 + 2 * m_c13) * dsM2;
 
-        const real_type dK0_sM = (m_c0 * thM + m_c3) * g0 +
-                                 (m_c1 * thM + m_c2) * g1 - m_K0 * g2;
-        const real_type dK1_sM = (m_c0 * thM + m_c6) * g0 +
-                                 (m_c4 * thM + m_c5) * g1 + m_K1 * g2;
-        const real_type dKM_sM = (m_c7 * thM + m_c9) * g1 +
-                                 (m_c8 - 2 * thM) * g2;
+        const real_type dK0_sM = (m_c0 * thM + m_c3) * g0 + (m_c1 * thM + m_c2) * g1 - m_K0 * g2;
+        const real_type dK1_sM = (m_c0 * thM + m_c6) * g0 + (m_c4 * thM + m_c5) * g1 + m_K1 * g2;
+        const real_type dKM_sM = (m_c7 * thM + m_c9) * g1 + (m_c8 - 2 * thM) * g2;
         const real_type KM_sM  = (m_c10 * thM + m_c12) * g1 + m_c11 * g2;
 
         const real_type dK0_thM = (m_c0 + m_c1 * sM) * dsM;
@@ -594,11 +518,9 @@ namespace clothoids {
         const real_type f7 = sM * (Mp.C[1] - Mm.C[1]);
 
         J[0][0] = f0 * dK0_sM + f1 * dK1_sM + f2 * dKM_sM + f3 * KM_sM + t0;
-        J[0][1] = f0 * dK0_thM + f1 * dK1_thM + f2 * dKM_thM + f3 * KM_thM -
-                  sM * t1;
+        J[0][1] = f0 * dK0_thM + f1 * dK1_thM + f2 * dKM_thM + f3 * KM_thM - sM * t1;
         J[1][0] = f4 * dK0_sM + f5 * dK1_sM + f6 * dKM_sM + f7 * KM_sM + t1;
-        J[1][1] = f4 * dK0_thM + f5 * dK1_thM + f6 * dKM_thM + f7 * KM_thM +
-                  sM * t0;
+        J[1][1] = f4 * dK0_thM + f5 * dK1_thM + f6 * dKM_thM + f7 * KM_thM + sM * t0;
       }
 
       G2Solution<3> &newton(real_type sM_guess,
@@ -616,9 +538,8 @@ namespace clothoids {
           if (converged || !solver.factorize(J)) {
             break;
           }
-          // TOFIX: as in the original, the result of solve() (false when the
-          // system is singular and inconsistent) is not checked and the
-          // Newton step is not damped.
+          // TOFIX: as in the original, the result of solve() (false when the system is singular and inconsistent) is
+          // not checked and the Newton step is not damped.
           static_cast<void>(solver.solve(F, d));
           X[0] -= d[0];
           X[1] -= d[1];
@@ -638,16 +559,12 @@ namespace clothoids {
         return sol;
       }
 
-      void build_solution(real_type sM,
-                          real_type thM,
-                          G2Solution<3> &sol) const noexcept {
+      void build_solution(real_type sM, real_type thM, G2Solution<3> &sol) const noexcept {
         const real_type dsM = 1.0 / (m_c13 + (m_c14 + sM) * sM);
-        real_type dK0 = dsM * (m_c0 * thM +
-                               sM * (m_c1 * thM - m_K0 * sM + m_c2) + m_c3);
-        real_type dK1 = dsM * (m_c0 * thM +
-                               sM * (m_c4 * thM + m_K1 * sM + m_c5) + m_c6);
-        real_type dKM = dsM * sM * (m_c7 * thM + sM * (m_c8 - 2 * thM) + m_c9);
-        real_type KM  = dsM * sM * (m_c10 * thM + m_c11 * sM + m_c12);
+        real_type dK0       = dsM * (m_c0 * thM + sM * (m_c1 * thM - m_K0 * sM + m_c2) + m_c3);
+        real_type dK1       = dsM * (m_c0 * thM + sM * (m_c4 * thM + m_K1 * sM + m_c5) + m_c6);
+        real_type dKM       = dsM * sM * (m_c7 * thM + sM * (m_c8 - 2 * thM) + m_c9);
+        real_type KM        = dsM * sM * (m_c10 * thM + m_c11 * sM + m_c12);
 
         const FresnelCS a  = generalized_fresnel_cs(dK0, m_K0, m_th0);
         const FresnelCS m  = generalized_fresnel_cs(dKM, -KM, thM);
@@ -663,27 +580,14 @@ namespace clothoids {
         dKM *= power2(m_Lscale / sM);
         KM *= m_Lscale / sM;
 
-        sol.segments[0] = ClothoidCurve(m_p0.x,
-                                        m_p0.y,
-                                        m_phi + m_th0,
-                                        m_p0.kappa,
-                                        dK0,
-                                        L0);
-        sol.segments[2] = curve_ending_at(
-            { m_p1.x, m_p1.y, m_phi + m_th1, m_p1.kappa },
-            dK1,
-            L1);
+        sol.segments[0] = ClothoidCurve(m_p0.x, m_p0.y, m_phi + m_th0, m_p0.kappa, dK0, L0);
+        sol.segments[2] = curve_ending_at({ m_p1.x, m_p1.y, m_phi + m_th1, m_p1.kappa }, dK1, L1);
 
         const real_type C  = std::cos(m_phi);
         const real_type S  = std::sin(m_phi);
         const real_type dx = (xM + 1) / m_Lscale;
         const real_type dy = yM / m_Lscale;
-        ClothoidCurve SM(m_p0.x + C * dx - S * dy,
-                         m_p0.y + C * dy + S * dx,
-                         thM + m_phi,
-                         KM,
-                         dKM,
-                         2 * LM);
+        ClothoidCurve SM(m_p0.x + C * dx - S * dy, m_p0.y + C * dy + S * dx, thM + m_phi, KM, dKM, 2 * LM);
         SM.change_curvilinear_origin(-LM, 2 * LM);
         sol.segments[1] = SM;
       }
@@ -706,6 +610,8 @@ namespace clothoids {
 
   }  // namespace
 
+  // -- G2Solution -----------------------------------------------------------------------------------------------------
+
   template <std::size_t N>
   bool G2Solution<N>::ok() const noexcept {
     return status == Status::ok;
@@ -721,33 +627,31 @@ namespace clothoids {
   }
 
   template struct G2Solution<2>;
+
   template struct G2Solution<3>;
 
-  G2Solution<2> solve_G2_2arc(const CurveState &p0,
-                              const CurveState &p1,
-                              const G2Options &options) noexcept {
-    return TwoArc(p0, p1).solve(options);
-  }
+  // -- Three arcs -----------------------------------------------------------------------------------------------------
 
-  G2Solution<3> solve_G2_CLC(const CurveState &p0,
-                             const CurveState &p1,
-                             const G2Options &options) noexcept {
-    return ClothoidLineClothoid(p0, p1).solve(options);
-  }
-
-  G2Solution<3> solve_G2_3arc(const CurveState &p0,
-                              const CurveState &p1,
-                              const G2ThreeArcOptions &options) noexcept {
+  G2Solution<3> solve_G2_3arc(const CurveState &p0, const CurveState &p1, const G2ThreeArcOptions &options) noexcept {
     return ThreeArc(p0, p1).solve(options);
   }
 
-  G2Solution<3> solve_G2_3arc_fixed_length(
-      real_type length0,
-      const CurveState &p0,
-      real_type length1,
-      const CurveState &p1,
-      const G2ThreeArcOptions &options) noexcept {
+  G2Solution<3> solve_G2_3arc_fixed_length(real_type length0,
+                                           const CurveState &p0,
+                                           real_type length1,
+                                           const CurveState &p1,
+                                           const G2ThreeArcOptions &options) noexcept {
     return ThreeArc(p0, p1).solve_fixed_length(length0, length1, options);
+  }
+
+  // -- Two arcs and clothoid-line-clothoid ----------------------------------------------------------------------------
+
+  G2Solution<2> solve_G2_2arc(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
+    return TwoArc(p0, p1).solve(options);
+  }
+
+  G2Solution<3> solve_G2_CLC(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
+    return ClothoidLineClothoid(p0, p1).solve(options);
   }
 
 }  // namespace clothoids

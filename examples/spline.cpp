@@ -1,5 +1,4 @@
-// G2 clothoid splines through a set of points with the different end
-// conditions.
+// G2 clothoid splines through a set of points with the different end conditions.
 
 #include <clothoids/clothoids.hpp>
 #include <cstdio>
@@ -7,9 +6,7 @@
 
 namespace {
 
-  void print(const char *name,
-             const clothoids::ClothoidList &L,
-             clothoids::Status st) {
+  void print(const char *name, const clothoids::ClothoidList &L, clothoids::Status st) {
     if (st != clothoids::Status::ok) {
       std::printf("%-24s failed: %s\n", name, clothoids::to_string(st).data());
       return;
@@ -18,13 +15,12 @@ namespace {
     for (const auto &c : L.segments()) {
       jerk += c.integral_jerk2();
     }
-    std::printf(
-        "%-24s segments %2zu  length %8.4f  int jerk^2 %9.4f  kappa(0) %8.4f\n",
-        name,
-        L.num_segments(),
-        L.length(),
-        jerk,
-        L.kappa_begin());
+    std::printf("%-24s segments %2zu  length %8.4f  int jerk^2 %9.4f  kappa(0) %8.4f\n",
+                name,
+                L.num_segments(),
+                L.length(),
+                jerk,
+                L.kappa_begin());
   }
 
 }  // namespace
@@ -51,12 +47,10 @@ int main() {
   const std::vector<double> cx{ 0, 2, 4, 4, 2, 0 };
   const std::vector<double> cy{ 0, 3, 2, 0, -1, 0 };
   print("G2 cyclic", L, L.build_G2_cyclic(cx, cy));
-  std::printf(
-      "closed: s and s + length give the same point: (%.6f, %.6f) (%.6f, "
-      "%.6f)\n",
-      L.X(1.0),
-      L.Y(1.0),
-      L.X(1.0 + L.length()),
-      L.Y(1.0 + L.length()));
+  std::printf("closed: s and s + length give the same point: (%.6f, %.6f) (%.6f, %.6f)\n",
+              L.X(1.0),
+              L.Y(1.0),
+              L.X(1.0 + L.length()),
+              L.Y(1.0 + L.length()));
   return 0;
 }

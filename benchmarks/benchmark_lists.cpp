@@ -1,6 +1,5 @@
-// Dynamic (ClothoidList) against fixed capacity (FixedClothoidList) lists.
-// Build it linked with the static and with the shared library to compare
-// the two as well.
+// Dynamic (ClothoidList) against fixed capacity (FixedClothoidList) lists. Build it linked with the static and with the
+// shared library to compare the two as well.
 
 #include <algorithm>
 #include <array>
@@ -24,19 +23,13 @@ namespace {
       const auto t0 = clock_type::now();
       f();
       const auto t1 = clock_type::now();
-      best          = std::min(
-          best,
-          std::chrono::duration<double, std::nano>(t1 - t0).count());
+      best          = std::min(best, std::chrono::duration<double, std::nano>(t1 - t0).count());
     }
     return best / ops;
   }
 
   void row(const char *name, double dynamic_ns, double fixed_ns) {
-    std::printf("%-44s %12.1f %12.1f %8.2fx\n",
-                name,
-                dynamic_ns,
-                fixed_ns,
-                dynamic_ns / fixed_ns);
+    std::printf("%-44s %12.1f %12.1f %8.2fx\n", name, dynamic_ns, fixed_ns, dynamic_ns / fixed_ns);
   }
 
   constexpr std::size_t max_points = 256;
@@ -57,11 +50,7 @@ namespace {
 }  // namespace
 
 int main() {
-  std::printf("%-44s %12s %12s %9s\n",
-              "nanoseconds per operation",
-              "dynamic",
-              "fixed",
-              "ratio");
+  std::printf("%-44s %12s %12s %9s\n", "nanoseconds per operation", "dynamic", "fixed", "ratio");
   std::vector<double> x, y;
   constexpr std::size_t sizes[] = { 8, 27, 200 };
   for (std::size_t n : sizes) {
@@ -70,8 +59,7 @@ int main() {
     const int reps = n < 100 ? 2000 : 100;
     clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae);
 
-    // ClothoidList::build_G2 without a workspace allocates it at each call;
-    // a new list also allocates its segments.
+    // ClothoidList::build_G2 without a workspace allocates it at each call; a new list also allocates its segments.
     const double t_new_list = ns_per_op(
         [&] {
           for (int r = 0; r < reps; ++r) {
@@ -106,17 +94,11 @@ int main() {
           }
         },
         reps);
-    std::snprintf(name,
-                  sizeof(name),
-                  "build_G2, n = %zu, new list each time",
-                  n);
+    std::snprintf(name, sizeof(name), "build_G2, n = %zu, new list each time", n);
     row(name, t_new_list, t_fixed);
     std::snprintf(name, sizeof(name), "build_G2, n = %zu, reused list", n);
     row(name, t_reused, t_fixed);
-    std::snprintf(name,
-                  sizeof(name),
-                  "build_G2, n = %zu, reused list and workspace",
-                  n);
+    std::snprintf(name, sizeof(name), "build_G2, n = %zu, reused list and workspace", n);
     row(name, t_dyn_ws, t_fixed);
 
     // evaluation
@@ -213,9 +195,7 @@ int main() {
           sink = s;
         },
         N);
-    std::printf("\nClothoidCurve: theta + kappa %.2f ns, eval %.2f ns\n",
-                t_tk,
-                t_eval);
+    std::printf("\nClothoidCurve: theta + kappa %.2f ns, eval %.2f ns\n", t_tk, t_eval);
   }
   return 0;
 }

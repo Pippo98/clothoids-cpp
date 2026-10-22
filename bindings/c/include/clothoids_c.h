@@ -1,12 +1,6 @@
-/*
- * C interface of the clothoids library, for C programs and for the foreign
- * function interfaces of other languages (the Maple interface uses it).
- *
- * Plain arrays only, no handles:
- *   a clothoid is 6 doubles   x0 y0 theta0 kappa0 dkappa length
- *   a list of n clothoids is 6 n doubles, one clothoid after the other
- *   a curve state is 4 doubles  x y theta kappa
- * Every function returns a status code (CLOTHOIDS_OK on success).
+/**
+ * @file
+ * @brief C interface of the clothoids library.
  */
 #ifndef CLOTHOIDS_C_H
 #define CLOTHOIDS_C_H
@@ -23,82 +17,194 @@ extern "C" {
 #define CLOTHOIDS_C_API __attribute__((visibility("default")))
 #endif
 
-/* Status codes, the values of clothoids::Status. */
+/**
+ * @defgroup c_api C interface
+ * @brief The library for C programs and for the foreign function interfaces of other languages (the Maple interface
+ * uses it).
+ *
+ * Plain arrays only, no handles:
+ * - a clothoid is 6 doubles: x0 y0 theta0 kappa0 dkappa length (see clothoids::ClothoidCurve);
+ * - a list of n clothoids is 6 n doubles, one clothoid after the other;
+ * - a curve state is 4 doubles: x y theta kappa (see clothoids::CurveState).
+ *
+ * Every function returns a status code, #CLOTHOIDS_OK on success.
+ * @{
+ */
+
+/**
+ * @def CLOTHOIDS_C_API
+ * @brief Visibility of the functions of the interface: exported from the library, imported from the Windows DLL.
+ */
+
+/** @brief Status codes, the values of clothoids::Status. */
 enum {
-  CLOTHOIDS_OK                = 0,
-  CLOTHOIDS_INVALID_INPUT     = 1,
-  CLOTHOIDS_NOT_CONVERGED     = 2,
-  CLOTHOIDS_SINGULAR          = 3,
-  CLOTHOIDS_OUT_OF_RANGE      = 4,
-  CLOTHOIDS_CAPACITY_EXCEEDED = 5
+  CLOTHOIDS_OK                = 0, /**< Success. */
+  CLOTHOIDS_INVALID_INPUT     = 1, /**< Invalid data, e.g. coincident points, too few points, zero curvature. */
+  CLOTHOIDS_NOT_CONVERGED     = 2, /**< The iterative solver hit the iteration limit. */
+  CLOTHOIDS_SINGULAR          = 3, /**< Singular linear system. */
+  CLOTHOIDS_OUT_OF_RANGE      = 4, /**< The solution exists but is not admissible. */
+  CLOTHOIDS_CAPACITY_EXCEEDED = 5  /**< The output array is too small. */
 };
 
-/* Spline targets, the values of clothoids::SplineTarget. */
+/** @brief Spline targets, the values of clothoids::SplineTarget. */
 enum {
-  CLOTHOIDS_MIN_END_DKAPPA  = 0, /* P4 */
-  CLOTHOIDS_MIN_END_LENGTHS = 1, /* P5 */
-  CLOTHOIDS_MIN_LENGTH      = 2, /* P6 */
-  CLOTHOIDS_MIN_KAPPA2      = 3, /* P7 */
-  CLOTHOIDS_MIN_DKAPPA2     = 4, /* P8 */
-  CLOTHOIDS_MIN_JERK2       = 5  /* P9 */
+  CLOTHOIDS_MIN_END_DKAPPA  = 0, /**< P4: kappa'(0)^2 + kappa'(L)^2. */
+  CLOTHOIDS_MIN_END_LENGTHS = 1, /**< P5: length of the first and of the last segment. */
+  CLOTHOIDS_MIN_LENGTH      = 2, /**< P6: total length. */
+  CLOTHOIDS_MIN_KAPPA2      = 3, /**< P7: int kappa(s)^2 ds. */
+  CLOTHOIDS_MIN_DKAPPA2     = 4, /**< P8: int kappa'(s)^2 ds. */
+  CLOTHOIDS_MIN_JERK2       = 5  /**< P9: int kappa'(s)^2 + kappa(s)^4 ds. */
 };
 
-/* Name of a status code, e.g. "not_converged". */
+/**
+ * @brief Name of a status code.
+ * @param status A status code.
+ * @return The name, e.g. "not_converged"; "unknown" for an invalid code.
+ */
 CLOTHOIDS_C_API const char *clothoids_status_name(int status);
 
-/* cs = { C(x), S(x) } */
+/** @name Fresnel integrals
+ * @{
+ */
+
+/**
+ * @brief Fresnel integrals C(x) and S(x), see clothoids::fresnel_cs().
+ * @param x Upper limit of integration.
+ * @param[out] cs { C(x), S(x) }.
+ * @return #CLOTHOIDS_OK.
+ */
 CLOTHOIDS_C_API int clothoids_fresnel_cs(double x, double cs[2]);
 
-/* C[k], S[k] = int_0^1 t^k cos|sin(a/2 t^2 + b t + c) dt, k = 0..nk-1,
-   1 <= nk <= 5 */
-CLOTHOIDS_C_API int clothoids_generalized_fresnel(int nk,
-                                                  double a,
-                                                  double b,
-                                                  double c,
-                                                  double C[],
-                                                  double S[]);
+/**
+ * @brief Moments of the generalized Fresnel integrals, see clothoids::generalized_fresnel_moments().
+ *
+ * C[k], S[k] = int_0^1 t^k cos|sin(a/2 t^2 + b t + c) dt for k = 0..nk-1.
+ * @param nk Number of moments, 1 <= nk <= 5.
+ * @param a Coefficient of t^2 / 2 in the phase.
+ * @param b Coefficient of t in the phase.
+ * @param c Constant term of the phase.
+ * @param[out] C Cosine moments, nk values.
+ * @param[out] S Sine moments, nk values.
+ * @return #CLOTHOIDS_INVALID_INPUT when nk is out of range.
+ */
+CLOTHOIDS_C_API int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C[], double S[]);
 
-/* G1 Hermite interpolation. */
-CLOTHOIDS_C_API int clothoids_build_G1(double x0,
-                                       double y0,
-                                       double theta0,
-                                       double x1,
-                                       double y1,
-                                       double theta1,
-                                       double clothoid[6]);
+/** @} */
 
-/* G2 Hermite interpolation between the curve states p0 and p1. */
-CLOTHOIDS_C_API int clothoids_G2_3arc(const double p0[4],
-                                      const double p1[4],
-                                      double clothoids[18]);
-CLOTHOIDS_C_API int clothoids_G2_2arc(const double p0[4],
-                                      const double p1[4],
-                                      double clothoids[12]);
-CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4],
-                                     const double p1[4],
-                                     double clothoids[18]);
+/** @name G1 and G2 Hermite interpolation
+ * @{
+ */
 
-/* Angles of a G2 spline through npts points (see spline_g2.hpp). */
+/**
+ * @brief Clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see clothoids::build_G1().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final tangent angle, in radians.
+ * @param[out] clothoid The clothoid.
+ * @return The status of clothoids::build_G1().
+ */
+CLOTHOIDS_C_API int
+clothoids_build_G1(double x0, double y0, double theta0, double x1, double y1, double theta1, double clothoid[6]);
+
+/**
+ * @brief Three clothoids joining two curve states, see clothoids::solve_G2_3arc().
+ * @param p0 Initial state.
+ * @param p1 Final state.
+ * @param[out] clothoids The three clothoids.
+ * @return The status of clothoids::solve_G2_3arc().
+ */
+CLOTHOIDS_C_API int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]);
+
+/**
+ * @brief Two clothoids joining two curve states, see clothoids::solve_G2_2arc().
+ * @param p0 Initial state.
+ * @param p1 Final state.
+ * @param[out] clothoids The two clothoids.
+ * @return The status of clothoids::solve_G2_2arc().
+ */
+CLOTHOIDS_C_API int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]);
+
+/**
+ * @brief Clothoid, segment and clothoid joining two curve states, see clothoids::solve_G2_CLC().
+ * @param p0 Initial state, with nonzero curvature.
+ * @param p1 Final state, with nonzero curvature.
+ * @param[out] clothoids The three clothoids.
+ * @return The status of clothoids::solve_G2_CLC().
+ */
+CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]);
+
+/** @} */
+
+/** @name Spline angles
+ * Angles at the points of a G2 clothoid spline, see @ref spline_g2.
+ * @{
+ */
+
+/**
+ * @brief Target P1: angles with assigned initial and final angle, see clothoids::spline_angles_G2().
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta_init Angle at the first point.
+ * @param theta_end Angle at the last point.
+ * @param[out] theta Angles at the points, npts values.
+ * @return The status of clothoids::spline_angles_G2().
+ */
 CLOTHOIDS_C_API int clothoids_spline_angles(int npts,
                                             const double x[],
                                             const double y[],
                                             double theta_init,
                                             double theta_end,
                                             double theta[]);
-CLOTHOIDS_C_API int clothoids_spline_angles_cyclic(int npts,
-                                                   const double x[],
-                                                   const double y[],
-                                                   double theta[]);
+
+/**
+ * @brief Target P2: angles of the periodic spline, see clothoids::spline_angles_G2_cyclic().
+ * @param npts Number of points, at least 3; the last point must coincide with the first one.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param[out] theta Angles at the points, npts values.
+ * @return The status of clothoids::spline_angles_G2_cyclic().
+ */
+CLOTHOIDS_C_API int clothoids_spline_angles_cyclic(int npts, const double x[], const double y[], double theta[]);
+
+/**
+ * @brief Targets P4 .. P9: angles whose two free end angles minimize a functional, see
+ * clothoids::spline_angles_G2_optimal().
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param target One of the spline targets, e.g. #CLOTHOIDS_MIN_JERK2.
+ * @param[out] theta Angles at the points, npts values.
+ * @return #CLOTHOIDS_INVALID_INPUT for an invalid target, else the status of clothoids::spline_angles_G2_optimal().
+ */
 CLOTHOIDS_C_API int clothoids_spline_angles_optimal(int npts,
                                                     const double x[],
                                                     const double y[],
                                                     int target,
                                                     double theta[]);
 
-/* Lists of clothoids through npts points: at most `capacity` clothoids are
-   written in `clothoids` (6 capacity doubles), their number in nseg[0].
-   A G1 list has npts - 1 segments (as the G2 lists below), a G2 list with
-   end curvatures npts + 3 (3 for two points). */
+/** @} */
+
+/** @name Clothoid lists
+ * Lists of clothoids through npts points, see @ref list. At most `capacity` clothoids are written in `clothoids`
+ * (6 capacity doubles) and their number in nseg[0]; #CLOTHOIDS_CAPACITY_EXCEEDED is returned when they do not fit.
+ * @{
+ */
+
+/**
+ * @brief G1 list through the points with the given angles: npts - 1 clothoids.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta Angles at the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_G1().
+ */
 CLOTHOIDS_C_API int clothoids_list_G1(int npts,
                                       const double x[],
                                       const double y[],
@@ -106,14 +212,36 @@ CLOTHOIDS_C_API int clothoids_list_G1(int npts,
                                       int capacity,
                                       double clothoids[],
                                       int nseg[1]);
-/* As clothoids_list_G1, with the angles of the biarcs through each triple of
-   consecutive points. */
+
+/**
+ * @brief As clothoids_list_G1(), with the angles of the biarcs through each triple of consecutive points.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_G1().
+ */
 CLOTHOIDS_C_API int clothoids_list_G1_guess(int npts,
                                             const double x[],
                                             const double y[],
                                             int capacity,
                                             double clothoids[],
                                             int nseg[1]);
+
+/**
+ * @brief G2 spline with assigned initial and final angle (target P1): npts - 1 clothoids.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta_init Angle at the first point.
+ * @param theta_end Angle at the last point.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_G2().
+ */
 CLOTHOIDS_C_API int clothoids_list_G2(int npts,
                                       const double x[],
                                       const double y[],
@@ -122,6 +250,21 @@ CLOTHOIDS_C_API int clothoids_list_G2(int npts,
                                       int capacity,
                                       double clothoids[],
                                       int nseg[1]);
+
+/**
+ * @brief G2 spline with assigned angle and curvature at both ends: npts + 3 clothoids, 3 for two points.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta_init Angle at the first point.
+ * @param kappa_init Curvature at the first point.
+ * @param theta_end Angle at the last point.
+ * @param kappa_end Curvature at the last point.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_G2().
+ */
 CLOTHOIDS_C_API int clothoids_list_G2_kappa(int npts,
                                             const double x[],
                                             const double y[],
@@ -132,12 +275,36 @@ CLOTHOIDS_C_API int clothoids_list_G2_kappa(int npts,
                                             int capacity,
                                             double clothoids[],
                                             int nseg[1]);
+
+/**
+ * @brief Closed G2 spline (target P2): npts - 1 clothoids.
+ * @param npts Number of points, at least 3; the last point must coincide with the first one.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_G2_cyclic().
+ */
 CLOTHOIDS_C_API int clothoids_list_G2_cyclic(int npts,
                                              const double x[],
                                              const double y[],
                                              int capacity,
                                              double clothoids[],
                                              int nseg[1]);
+
+/**
+ * @brief G2 spline whose free end angles minimize a functional (targets P4 .. P9): npts - 1 clothoids.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param target One of the spline targets, e.g. #CLOTHOIDS_MIN_JERK2.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return #CLOTHOIDS_INVALID_INPUT for an invalid target, else the status of
+ *         clothoids::ClothoidListBase::build_G2_optimal().
+ */
 CLOTHOIDS_C_API int clothoids_list_G2_optimal(int npts,
                                               const double x[],
                                               const double y[],
@@ -146,10 +313,20 @@ CLOTHOIDS_C_API int clothoids_list_G2_optimal(int npts,
                                               double clothoids[],
                                               int nseg[1]);
 
-/* Evaluate the list of nseg clothoids at the ns abscissae s, on the ISO
-   offset curve at distance `offset` (0 for the curve itself); a closed list
-   (closed != 0) wraps the abscissae. theta and kappa are those of the
-   curve. */
+/**
+ * @brief Evaluates a list of clothoids, or its ISO offset curve, at several abscissae.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param closed Nonzero for a closed list: the abscissae are wrapped to [0, length).
+ * @param ns Number of abscissae.
+ * @param s Arc length abscissae.
+ * @param offset Distance of the offset curve, positive on the left; 0 for the list itself.
+ * @param[out] x x coordinates of the points of the offset curve, ns values.
+ * @param[out] y y coordinates of the points of the offset curve, ns values.
+ * @param[out] theta Tangent angles of the list (not of the offset curve), ns values.
+ * @param[out] kappa Curvatures of the list (not of the offset curve), ns values.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1 or ns < 0.
+ */
 CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
                                         const double clothoids[],
                                         int closed,
@@ -160,6 +337,10 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
                                         double y[],
                                         double theta[],
                                         double kappa[]);
+
+/** @} */
+
+/** @} */
 
 #ifdef __cplusplus
 }

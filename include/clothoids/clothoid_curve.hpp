@@ -1,16 +1,5 @@
-// A single clothoid arc.
-//
-//   theta(s) = theta0 + kappa0 s + dkappa s^2 / 2
-//   kappa(s) = kappa0 + dkappa s
-//   x(s)     = x0 + int_0^s cos(theta(t)) dt
-//   y(s)     = y0 + int_0^s sin(theta(t)) dt
-//
-// with 0 <= s <= length. dkappa = 0 gives a circle arc, kappa0 = dkappa = 0 a
-// segment. ClothoidCurve is a trivially copyable value type of six numbers.
-//
-// Offset curves follow the ISO convention: a positive offset is on the left of
-// the curve, along the normal (-sin(theta), cos(theta)). The SAE convention is
-// the same with the sign of the offset flipped.
+/// @file
+/// @brief A single clothoid arc.
 #pragma once
 
 #include "clothoids/config.hpp"
@@ -18,9 +7,41 @@
 
 namespace clothoids {
 
+  /// @defgroup curve Clothoid curve
+  /// @brief A single clothoid arc, parametrized by arc length.
+  ///
+  /// @verbatim
+  ///   theta(s) = theta0 + kappa0 s + dkappa s^2 / 2
+  ///   kappa(s) = kappa0 + dkappa s
+  ///   x(s)     = x0 + int_0^s cos(theta(t)) dt
+  ///   y(s)     = y0 + int_0^s sin(theta(t)) dt
+  /// @endverbatim
+  ///
+  /// with 0 <= s <= length. dkappa = 0 gives a circle arc, kappa0 = dkappa = 0 a segment.
+  ///
+  /// Offset curves follow the ISO convention: a positive offset is on the left of the curve, along the normal
+  /// (-sin(theta), cos(theta)). The SAE convention is the same with the sign of the offset flipped.
+  /// @{
+
+  /// @brief A clothoid arc: a trivially copyable value type of six numbers.
+  ///
+  /// The functions of an abscissa s accept any real s: outside [0, length()] the arc is extended analytically.
   class ClothoidCurve {
    public:
+    /// @name Construction and comparison
+    /// @{
+
+    /// @brief Degenerate arc of zero length at the origin, with zero angle and curvature.
     ClothoidCurve() noexcept = default;
+
+    /// @brief Arc with the given parameters.
+    /// @param x0 x coordinate of the initial point.
+    /// @param y0 y coordinate of the initial point.
+    /// @param theta0 Initial tangent angle, in radians.
+    /// @param kappa0 Initial curvature.
+    /// @param dkappa Derivative of the curvature with respect to the arc length (constant).
+    /// @param length Length of the arc.
+    /// @pre length >= 0.
     ClothoidCurve(real_type x0,
                   real_type y0,
                   real_type theta0,
@@ -28,101 +49,231 @@ namespace clothoids {
                   real_type dkappa,
                   real_type length) noexcept;
 
-    // -- parameters -----------------------------------------------------------
+    /// @brief Exact comparison of the six parameters.
+    friend bool operator==(const ClothoidCurve &, const ClothoidCurve &) = default;
 
+    /// @}
+
+    /// @name Parameters
+    /// @{
+
+    /// @brief x coordinate of the initial point.
     [[nodiscard]] real_type x_begin() const noexcept;
+
+    /// @brief y coordinate of the initial point.
     [[nodiscard]] real_type y_begin() const noexcept;
+
+    /// @brief Initial tangent angle theta(0).
     [[nodiscard]] real_type theta_begin() const noexcept;
+
+    /// @brief Initial curvature kappa(0).
     [[nodiscard]] real_type kappa_begin() const noexcept;
+
+    /// @brief Derivative of the curvature with respect to the arc length, constant along the arc.
     [[nodiscard]] real_type dkappa() const noexcept;
+
+    /// @brief Length of the arc.
     [[nodiscard]] real_type length() const noexcept;
 
+    /// @}
+
+    /// @name Initial and final state
+    /// @{
+
+    /// @brief Initial point.
     [[nodiscard]] Vec2 begin_point() const noexcept;
+
+    /// @brief Final point, eval(length()).
     [[nodiscard]] Vec2 end_point() const noexcept;
-    [[nodiscard]] real_type x_end() const noexcept;
-    [[nodiscard]] real_type y_end() const noexcept;
-    [[nodiscard]] real_type theta_end() const noexcept;
-    [[nodiscard]] real_type kappa_end() const noexcept;
+
+    /// @brief Position, angle and curvature at the initial point.
     [[nodiscard]] CurveState state_begin() const noexcept;
+
+    /// @brief Position, angle and curvature at the final point, state(length()).
     [[nodiscard]] CurveState state_end() const noexcept;
 
-    // -- angle and curvature
-    // ----------------------------------------------------
+    /// @brief x coordinate of the final point.
+    [[nodiscard]] real_type x_end() const noexcept;
 
-    // theta(s) - theta0
-    [[nodiscard]] real_type delta_theta(real_type s) const noexcept;
+    /// @brief y coordinate of the final point.
+    [[nodiscard]] real_type y_end() const noexcept;
+
+    /// @brief Final tangent angle theta(length()).
+    [[nodiscard]] real_type theta_end() const noexcept;
+
+    /// @brief Final curvature kappa(length()).
+    [[nodiscard]] real_type kappa_end() const noexcept;
+
+    /// @}
+
+    /// @name Angle and curvature
+    /// @{
+
+    /// @brief Tangent angle theta(s) = theta0 + kappa0 s + dkappa s^2 / 2.
+    /// @param s Arc length abscissa.
     [[nodiscard]] real_type theta(real_type s) const noexcept;
-    [[nodiscard]] real_type theta_D(real_type s) const noexcept;   // kappa(s)
-    [[nodiscard]] real_type theta_DD(real_type s) const noexcept;  // dkappa
+
+    /// @brief Angle variation from the initial point, theta(s) - theta0.
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type delta_theta(real_type s) const noexcept;
+
+    /// @brief First derivative of the angle, equal to the curvature kappa(s).
+    /// @param s Arc length abscissa.
+    [[nodiscard]] real_type theta_D(real_type s) const noexcept;
+
+    /// @brief Second derivative of the angle, equal to dkappa.
+    /// @param s Arc length abscissa (not used: the value is constant).
+    [[nodiscard]] real_type theta_DD(real_type s) const noexcept;
+
+    /// @brief Curvature kappa(s) = kappa0 + dkappa s.
+    /// @param s Arc length abscissa.
     [[nodiscard]] real_type kappa(real_type s) const noexcept;
-    [[nodiscard]] real_type kappa_D(real_type s) const noexcept;   // dkappa
 
-    // -- position and derivatives
-    // -----------------------------------------------
+    /// @brief Derivative of the curvature, equal to dkappa.
+    /// @param s Arc length abscissa (not used: the value is constant).
+    [[nodiscard]] real_type kappa_D(real_type s) const noexcept;
 
+    /// @}
+
+    /// @name Position and derivatives
+    /// @{
+
+    /// @brief Point at an abscissa.
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 eval(real_type s) const noexcept;
+
+    /// @brief x coordinate of the point at an abscissa.
+    /// @param s Arc length abscissa.
     [[nodiscard]] real_type X(real_type s) const noexcept;
+
+    /// @brief y coordinate of the point at an abscissa.
+    /// @param s Arc length abscissa.
     [[nodiscard]] real_type Y(real_type s) const noexcept;
-    // First derivative of the position: the unit tangent.
+
+    /// @brief First derivative of the position: the unit tangent (cos(theta(s)), sin(theta(s))).
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 eval_D(real_type s) const noexcept;
+
+    /// @brief Second derivative of the position: kappa(s) times the left normal.
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 eval_DD(real_type s) const noexcept;
+
+    /// @brief Third derivative of the position.
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 eval_DDD(real_type s) const noexcept;
 
+    /// @brief Unit tangent, the same as eval_D().
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 tangent(real_type s) const noexcept;
-    // Left (ISO) unit normal.
+
+    /// @brief Left (ISO) unit normal (-sin(theta(s)), cos(theta(s))).
+    /// @param s Arc length abscissa.
     [[nodiscard]] Vec2 normal(real_type s) const noexcept;
 
-    // Position, angle and curvature at once (one Fresnel evaluation).
+    /// @brief Position, angle and curvature at once, with one Fresnel evaluation.
+    /// @param s Arc length abscissa.
     [[nodiscard]] CurveState state(real_type s) const noexcept;
 
-    // -- offset curve (ISO) ---------------------------------------------------
+    /// @}
 
+    /// @name Offset curve (ISO)
+    /// @{
+
+    /// @brief Point of the offset curve, eval(s) + offset normal(s).
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the left.
     [[nodiscard]] Vec2 eval_ISO(real_type s, real_type offset) const noexcept;
+
+    /// @brief First derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the left.
     [[nodiscard]] Vec2 eval_ISO_D(real_type s, real_type offset) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO_DD(real_type s,
-                                   real_type offset) const noexcept;
-    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s,
-                                    real_type offset) const noexcept;
 
-    // -- integral quantities
-    // ------------------------------------------------------
+    /// @brief Second derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO_DD(real_type s, real_type offset) const noexcept;
 
-    // int_0^L kappa(s)^2 ds
+    /// @brief Third derivative of the offset curve with respect to s.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the left.
+    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Integral quantities
+    /// @{
+
+    /// @brief Integral of the squared curvature, int_0^L kappa(s)^2 ds.
     [[nodiscard]] real_type integral_curvature2() const noexcept;
-    // int_0^L |jerk|^2 ds = int_0^L kappa'(s)^2 + kappa(s)^4 ds
+
+    /// @brief Integral of the squared jerk, int_0^L kappa'(s)^2 + kappa(s)^4 ds.
+    ///
+    /// The jerk is the third derivative of the position, see eval_DDD().
     [[nodiscard]] real_type integral_jerk2() const noexcept;
-    // int_0^L |snap|^2 ds = int_0^L kappa(s)^6 + 9 kappa(s)^2 kappa'(s)^2 ds
+
+    /// @brief Integral of the squared snap, int_0^L kappa(s)^6 + 9 kappa(s)^2 kappa'(s)^2 ds.
+    ///
+    /// The snap is the fourth derivative of the position.
     [[nodiscard]] real_type integral_snap2() const noexcept;
 
-    // Range of theta(s) on [0, L] (absolute angles).
+    /// @brief Range of the absolute angle theta(s) on [0, L].
     [[nodiscard]] Interval theta_range() const noexcept;
-    // Range of kappa(s) on [0, L].
+
+    /// @brief Range of the curvature kappa(s) on [0, L].
     [[nodiscard]] Interval kappa_range() const noexcept;
-    // int_0^L |kappa(s)| ds
+
+    /// @brief Total variation of the angle, int_0^L |kappa(s)| ds.
     [[nodiscard]] real_type theta_total_variation() const noexcept;
-    // int_0^L |kappa'(s)| ds
+
+    /// @brief Total variation of the curvature, int_0^L |kappa'(s)| ds.
     [[nodiscard]] real_type kappa_total_variation() const noexcept;
 
-    // -- transformations ------------------------------------------------------
+    /// @}
 
+    /// @name Transformations
+    /// @{
+
+    /// @brief Translates the arc by (dx, dy).
+    /// @param dx Translation along x.
+    /// @param dy Translation along y.
     void translate(real_type dx, real_type dy) noexcept;
-    // Rotate by `angle` around (cx, cy).
+
+    /// @brief Rotates the arc around a point.
+    /// @param angle Rotation angle, in radians, counterclockwise.
+    /// @param cx x coordinate of the center of rotation.
+    /// @param cy y coordinate of the center of rotation.
     void rotate(real_type angle, real_type cx, real_type cy) noexcept;
-    // Scale by `factor` > 0 around the initial point.
+
+    /// @brief Scales the arc around its initial point.
+    /// @param factor Scale factor.
+    /// @pre factor > 0.
     void scale(real_type factor) noexcept;
-    // Move the initial point to (x0, y0) keeping the shape.
+
+    /// @brief Moves the initial point keeping the shape of the arc.
+    /// @param x0 New x coordinate of the initial point.
+    /// @param y0 New y coordinate of the initial point.
     void change_origin(real_type x0, real_type y0) noexcept;
-    // Traverse the curve in the opposite direction; theta0 of the reversed
-    // curve is in [-pi, pi].
+
+    /// @brief Traverses the arc in the opposite direction.
+    ///
+    /// The reversed arc starts at the old final point, with angle theta_end() + pi mapped to [-pi, pi] and curvature
+    /// -kappa_end().
     void reverse() noexcept;
-    // Keep the part between the abscissas s_begin < s_end.
+
+    /// @brief Keeps the part of the arc between two abscissae.
+    /// @param s_begin Abscissa of the new initial point.
+    /// @param s_end Abscissa of the new final point.
+    /// @pre s_begin <= s_end.
     void trim(real_type s_begin, real_type s_end) noexcept;
-    // Move the abscissa origin to s0 (any real value, the curve is extended
-    // analytically) and set the length to `length`.
+
+    /// @brief Moves the origin of the abscissa and sets a new length.
+    /// @param s0 Abscissa of the new initial point; any real value, the arc is extended analytically.
+    /// @param length New length.
+    /// @pre length >= 0.
     void change_curvilinear_origin(real_type s0, real_type length) noexcept;
 
-    friend bool operator==(const ClothoidCurve &,
-                           const ClothoidCurve &) = default;
+    /// @}
 
    private:
     real_type m_x0{ 0 };
@@ -132,5 +283,7 @@ namespace clothoids {
     real_type m_dkappa{ 0 };
     real_type m_length{ 0 };
   };
+
+  /// @}
 
 }  // namespace clothoids

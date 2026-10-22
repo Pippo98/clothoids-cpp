@@ -12,13 +12,9 @@ using clothoids::Status;
 
 namespace {
 
-  // Position, angle (mod 2 pi) and curvature continuity of the solution and
-  // interpolation of the end data.
+  // Position, angle (mod 2 pi) and curvature continuity of the solution and interpolation of the end data.
   template <std::size_t N>
-  void check_g2(const clothoids::G2Solution<N> &sol,
-                const CurveState &p0,
-                const CurveState &p1,
-                double tol) {
+  void check_g2(const clothoids::G2Solution<N> &sol, const CurveState &p0, const CurveState &p1, double tol) {
     const CurveState b = sol.segments.front().state_begin();
     CHECK_THAT(b.x, WithinAbs(p0.x, tol));
     CHECK_THAT(b.y, WithinAbs(p0.y, tol));
@@ -43,16 +39,13 @@ namespace {
   }
 
   template <std::size_t N, class Solver>
-  void compare_with_reference(std::span<const reference::G2HermiteRow> rows,
-                              Solver solver,
-                              int expected_solved) {
+  void compare_with_reference(std::span<const reference::G2HermiteRow> rows, Solver solver, int expected_solved) {
     int solved = 0;
     for (const auto &row : rows) {
       const CurveState p0{ row.x0, row.y0, row.theta0, row.kappa0 };
       const CurveState p1{ row.x1, row.y1, row.theta1, row.kappa1 };
-      INFO("p0 = (" << p0.x << ", " << p0.y << ", " << p0.theta << ", "
-                    << p0.kappa << ") p1 = (" << p1.x << ", " << p1.y << ", "
-                    << p1.theta << ", " << p1.kappa << ")");
+      INFO("p0 = (" << p0.x << ", " << p0.y << ", " << p0.theta << ", " << p0.kappa << ") p1 = (" << p1.x << ", "
+                    << p1.y << ", " << p1.theta << ", " << p1.kappa << ")");
       const clothoids::G2Solution<N> sol = solver(p0, p1);
       REQUIRE(sol.ok() == (row.iterations >= 0));
       if (!sol.ok()) {
@@ -105,10 +98,8 @@ TEST_CASE("G2 three arcs on a grid of problems", "[g2]") {
     for (double k1 : kur) {
       for (int i = 0; i < 9; ++i) {
         for (int j = 0; j < 9; ++j) {
-          const double th0 = -0.999 * clothoids::pi +
-                             1.998 * clothoids::pi * i / 8;
-          const double th1 = -0.999 * clothoids::pi +
-                             1.998 * clothoids::pi * j / 8;
+          const double th0 = -0.999 * clothoids::pi + 1.998 * clothoids::pi * i / 8;
+          const double th1 = -0.999 * clothoids::pi + 1.998 * clothoids::pi * j / 8;
           const CurveState p0{ 0, 0, th0, k0 };
           const CurveState p1{ 1, 0, th1, k1 };
           const auto sol = clothoids::solve_G2_3arc(p0, p1);
@@ -156,8 +147,7 @@ TEST_CASE("G2 solvers special configurations", "[g2]") {
     const CurveState p1{ 3, 0, -1.2, 0.2 };
     clothoids::G2ThreeArcOptions opt;
     opt.max_iterations = 1;
-    CHECK(clothoids::solve_G2_3arc(p0, p1, opt).status ==
-          Status::not_converged);
+    CHECK(clothoids::solve_G2_3arc(p0, p1, opt).status == Status::not_converged);
     opt.max_iterations       = 100;
     opt.max_angle_variation  = 1.0;
     opt.max_angle_divergence = 0.2;
@@ -169,7 +159,6 @@ TEST_CASE("G2 solvers special configurations", "[g2]") {
     const CurveState p{ 1, 1, 0, 0 };
     CHECK(clothoids::solve_G2_3arc(p, p).status == Status::invalid_input);
     CHECK(clothoids::solve_G2_2arc(p, p).status == Status::invalid_input);
-    CHECK(clothoids::solve_G2_CLC({ 0, 0, 0, 0 }, { 1, 0, 0, 1 }).status ==
-          Status::invalid_input);  // zero curvature
+    CHECK(clothoids::solve_G2_CLC({ 0, 0, 0, 0 }, { 1, 0, 0, 1 }).status == Status::invalid_input);  // zero curvature
   }
 }

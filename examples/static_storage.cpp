@@ -1,6 +1,5 @@
-// Use without heap: fixed capacity list and workspace in static storage, as
-// on a microcontroller. The library is also built and run with
-// -fno-exceptions -fno-rtti by the test suite with this file.
+// Use without heap: fixed capacity list and workspace in static storage, as on a microcontroller. The library is also
+// built and run with -fno-exceptions -fno-rtti by the test suite with this file.
 
 #include <array>
 #include <clothoids/clothoids.hpp>
@@ -20,8 +19,7 @@ int main() {
   const std::array<double, 7> x{ 0, 1.5, 3, 4.5, 6, 7.5, 9 };
   const std::array<double, 7> y{ 0, 0.8, 0.2, -0.6, 0.1, 0.9, 0 };
 
-  const clothoids::Status
-      st = path.build_G2(x, y, 0.0, 0.0, 0.0, 0.0, workspace);
+  const clothoids::Status st = path.build_G2(x, y, 0.0, 0.0, 0.0, 0.0, workspace);
   if (st != clothoids::Status::ok) {
     std::printf("build failed: %s\n", clothoids::to_string(st).data());
     return 1;
@@ -29,13 +27,9 @@ int main() {
   // continuity check of the curvature at the joints
   double max_jump = 0;
   for (std::size_t i = 0; i + 1 < path.num_segments(); ++i) {
-    const double jump = path.segment(i).kappa_end() -
-                        path.segment(i + 1).kappa_begin();
-    max_jump = jump > max_jump ? jump : (-jump > max_jump ? -jump : max_jump);
+    const double jump = path.segment(i).kappa_end() - path.segment(i + 1).kappa_begin();
+    max_jump          = jump > max_jump ? jump : (-jump > max_jump ? -jump : max_jump);
   }
-  std::printf("%zu segments, length %.6f, max curvature jump %.3e\n",
-              path.num_segments(),
-              path.length(),
-              max_jump);
+  std::printf("%zu segments, length %.6f, max curvature jump %.3e\n", path.num_segments(), path.length(), max_jump);
   return max_jump < 1e-8 ? 0 : 1;
 }

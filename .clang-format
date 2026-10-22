@@ -34,6 +34,7 @@ BraceWrapping:
   SplitEmptyNamespace: true
 BracedInitializerIndentWidth: 2
 BreakBeforeBraces: Custom
+ColumnLimit: 120
 Cpp11BracedListStyle: false
 IncludeBlocks: Regroup
 NamespaceIndentation: All

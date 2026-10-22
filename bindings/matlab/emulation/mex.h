@@ -1,6 +1,5 @@
-// Minimal emulation of the C MEX API used by clothoids_mex.cpp, so that the
-// gateway can be tested without MATLAB (see mex_emulation_test.cpp). Arrays
-// are real double matrices (column major) or char row vectors.
+// Minimal emulation of the C MEX API used by clothoids_mex.cpp, so that the gateway can be tested without MATLAB (see
+// mex_emulation_test.cpp). Arrays are real double matrices (column major) or char row vectors.
 #pragma once
 
 #include <cstddef>

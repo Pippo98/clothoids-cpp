@@ -13,6 +13,7 @@ option(CLOTHOIDS_BUILD_BENCHMARKS "Build the benchmarks"                    OFF)
 option(CLOTHOIDS_BUILD_PYTHON     "Build the Python module (pybind11)"      OFF)
 option(CLOTHOIDS_BUILD_MATLAB     "Build the MATLAB MEX interface"          OFF)
 option(CLOTHOIDS_BUILD_C_API      "Build the C API (used by Maple)"         OFF)
+option(CLOTHOIDS_BUILD_DOCS       "Build the API documentation (Doxygen)"   OFF)
 option(CLOTHOIDS_INSTALL          "Generate the install and package rules"  ${PROJECT_IS_TOP_LEVEL})
 option(CLOTHOIDS_ENABLE_IPO       "Link time optimization of the library"   OFF)
 
@@ -79,6 +80,10 @@ endif()
 
 if(CLOTHOIDS_BUILD_C_API OR CLOTHOIDS_BUILD_TESTS)
   add_subdirectory(bindings/c)
+endif()
+
+if(CLOTHOIDS_BUILD_DOCS)
+  add_subdirectory(docs)
 endif()
 
 if(CLOTHOIDS_INSTALL)

@@ -1,8 +1,7 @@
 // Fresnel integrals.
 //
-// The algorithms are the ones of the original library (E. Bertolazzi,
-// M. Frego, "G1 fitting with clothoids", Math. Methods Appl. Sci., 2015);
-// see docs/TOFIX.md for the differences.
+// The algorithms are the ones of the original library (E. Bertolazzi, M. Frego, "G1 fitting with clothoids",
+// Math. Methods Appl. Sci., 2015); see docs/TOFIX.md for the differences.
 
 #include "clothoids/fresnel.hpp"
 
@@ -12,33 +11,26 @@ namespace clothoids {
 
   namespace {
 
-    constexpr real_type one_over_pi = std::numbers::inv_pi_v<real_type>;
-    constexpr real_type
-        one_over_sqrt_pi = std::numbers::inv_sqrtpi_v<real_type>;
+    constexpr real_type one_over_pi      = std::numbers::inv_pi_v<real_type>;
+    constexpr real_type one_over_sqrt_pi = std::numbers::inv_sqrtpi_v<real_type>;
 
     // |a| below this threshold: expand in powers of a around a = 0.
     constexpr real_type small_a_threshold = 0.01;
     // Largest number of terms of the expansion in a.
     constexpr int max_a_series_terms = 10;
     // Moments of the a = 0 case needed by the expansion.
-    constexpr int max_zero_moments = static_cast<int>(max_fresnel_moments) +
-                                     4 * max_a_series_terms + 2;
+    constexpr int max_zero_moments = static_cast<int>(max_fresnel_moments) + 4 * max_a_series_terms + 2;
     // Terms of the expansion in a smaller than this are dropped.
     constexpr real_type a_series_cutoff = 1e-20;
     // Relative accuracy of the Lommel series.
     constexpr real_type lommel_tolerance = 0.01 * machine_epsilon;
 
-    // Rational approximation of the auxiliary functions f and g for
-    // 1 <= x < 6. From W. J. Thompson, "Atlas for computing mathematical
-    // functions", Wiley 1997 (code by V. S. Telasula).
-    constexpr real_type fn[] = {
-      0.49999988085884732562,  1.3511177791210715095,
-      1.3175407836168659241,   1.1861149300293854992,
-      0.7709627298888346769,   0.4173874338787963957,
-      0.19044202705272903923,  0.06655998896627697537,
-      0.022789258616785717418, 0.0040116689358507943804,
-      0.0012192036851249883877
-    };
+    // Rational approximation of the auxiliary functions f and g for 1 <= x < 6. From W. J. Thompson, "Atlas for
+    // computing mathematical functions", Wiley 1997 (code by V. S. Telasula).
+    constexpr real_type fn[] = { 0.49999988085884732562,   1.3511177791210715095,   1.3175407836168659241,
+                                 1.1861149300293854992,    0.7709627298888346769,   0.4173874338787963957,
+                                 0.19044202705272903923,   0.06655998896627697537,  0.022789258616785717418,
+                                 0.0040116689358507943804, 0.0012192036851249883877 };
 
     constexpr real_type fd[] = { 1.0,
                                  2.7022305772400260215,
@@ -53,14 +45,10 @@ namespace clothoids {
                                  0.012602969513793714191,
                                  0.0038302423512931250065 };
 
-    constexpr real_type gn[] = {
-      0.50000014392706344801,   0.032346434925349128728,
-      0.17619325157863254363,   0.038606273170706486252,
-      0.023693692309257725361,  0.007092018516845033662,
-      0.0012492123212412087428, 0.00044023040894778468486,
-      -8.80266827476172521e-6,  -1.4033554916580018648e-8,
-      2.3509221782155474353e-10
-    };
+    constexpr real_type gn[] = { 0.50000014392706344801,    0.032346434925349128728,   0.17619325157863254363,
+                                 0.038606273170706486252,   0.023693692309257725361,   0.007092018516845033662,
+                                 0.0012492123212412087428,  0.00044023040894778468486, -8.80266827476172521e-6,
+                                 -1.4033554916580018648e-8, 2.3509221782155474353e-10 };
 
     constexpr real_type gd[] = { 1.0,
                                  2.0646987497019598937,
@@ -75,21 +63,16 @@ namespace clothoids {
                                  0.0044099273693067311209,
                                  -0.00009070958410429993314 };
 
-    // X_k(a,b,0), Y_k(a,b,0) for |a| >= small_a_threshold, via the Fresnel
-    // integrals: the quadratic phase is completed to a square.
+    // X_k(a,b,0), Y_k(a,b,0) for |a| >= small_a_threshold, via the Fresnel integrals: the quadratic phase is completed
+    // to a square.
     //
-    // TOFIX: inherited from the original, moment k is a combination of the
-    // differences of C, S at ell and ell + z divided by z^(k+1), with
-    // z = sqrt(|a|/pi): just above the threshold (z ~ 0.06) the cancellation
-    // gives absolute errors up to 1e-12 (k = 0, 1), 2e-8 (k = 2), 1e-4
-    // (k = 3) and 0.3 (k = 4) for |b| = 40 (see docs/TOFIX.md). Positions
-    // use k = 0 only and k = 2 enters only Jacobians and derivatives; a larger
-    // threshold for N > 1 would fix it at the cost of a slower series.
+    // TOFIX: inherited from the original, moment k is a combination of the differences of C, S at ell and ell + z
+    // divided by z^(k+1), with z = sqrt(|a|/pi): just above the threshold (z ~ 0.06) the cancellation gives absolute
+    // errors up to 1e-12 (k = 0, 1), 2e-8 (k = 2), 1e-4 (k = 3) and 0.3 (k = 4) for |b| = 40 (see docs/TOFIX.md).
+    // Positions use k = 0 only and k = 2 enters only Jacobians and derivatives; a larger threshold for N > 1 would fix
+    // it at the cost of a slower series.
     template <std::size_t NK>
-    void eval_xy_a_large(real_type a,
-                         real_type b,
-                         real_type X[],
-                         real_type Y[]) noexcept {
+    void eval_xy_a_large(real_type a, real_type b, real_type X[], real_type Y[]) noexcept {
       static_assert(NK >= 1 && NK <= max_fresnel_moments);
 
       const real_type s    = a > 0 ? 1 : -1;
@@ -131,8 +114,8 @@ namespace clothoids {
           if constexpr (NK > 3) {
             const real_type dC3 = Fz.C[3] - Fl.C[3];
             const real_type dS3 = Fz.S[3] - Fl.S[3];
-            DC = dC3 + ell * (-3 * dC2 + ell * (3 * dC1 - ell * dC0));
-            DS = dS3 + ell * (-3 * dS2 + ell * (3 * dS1 - ell * dS0));
+            DC                  = dC3 + ell * (-3 * dC2 + ell * (3 * dC1 - ell * dC0));
+            DS                  = dS3 + ell * (-3 * dS2 + ell * (3 * dS1 - ell * dS0));
             cg /= z;
             sg /= z;
             X[3] = cg * DC - s * sg * DS;
@@ -141,10 +124,8 @@ namespace clothoids {
             if constexpr (NK > 4) {
               const real_type dC4 = Fz.C[4] - Fl.C[4];
               const real_type dS4 = Fz.S[4] - Fl.S[4];
-              DC = dC4 + ell * (-4 * dC3 +
-                                ell * (6 * dC2 + ell * (-4 * dC1 + ell * dC0)));
-              DS = dS4 + ell * (-4 * dS3 +
-                                ell * (6 * dS2 + ell * (-4 * dS1 + ell * dS0)));
+              DC                  = dC4 + ell * (-4 * dC3 + ell * (6 * dC2 + ell * (-4 * dC1 + ell * dC0)));
+              DS                  = dS4 + ell * (-4 * dS3 + ell * (6 * dS2 + ell * (-4 * dS1 + ell * dS0)));
               cg /= z;
               sg /= z;
               X[4] = cg * DC - s * sg * DS;
@@ -155,8 +136,7 @@ namespace clothoids {
       }
     }
 
-    // Reduced Lommel function, used for the moments of the a = 0 case where
-    // the recurrence is unstable.
+    // Reduced Lommel function, used for the moments of the a = 0 case where the recurrence is unstable.
     real_type lommel_reduced(real_type mu, real_type nu, real_type b) noexcept {
       real_type tmp = 1 / ((mu + nu + 1) * (mu - nu + 1));
       real_type res = tmp;
@@ -171,10 +151,7 @@ namespace clothoids {
     }
 
     // X_k(0,b,0), Y_k(0,b,0) for k = 0..nk-1.
-    void eval_xy_a_zero(int nk,
-                        real_type b,
-                        real_type X[],
-                        real_type Y[]) noexcept {
+    void eval_xy_a_zero(int nk, real_type b, real_type X[], real_type Y[]) noexcept {
       const real_type sb = std::sin(b);
       const real_type cb = std::cos(b);
       const real_type b2 = b * b;
@@ -218,10 +195,7 @@ namespace clothoids {
 
     // X_k(a,b,0), Y_k(a,b,0) for |a| < small_a_threshold: series in a.
     template <std::size_t NK>
-    void eval_xy_a_small(real_type a,
-                         real_type b,
-                         real_type X[],
-                         real_type Y[]) noexcept {
+    void eval_xy_a_small(real_type a, real_type b, real_type X[], real_type Y[]) noexcept {
       static_assert(NK >= 1 && NK <= max_fresnel_moments);
 
       const real_type aa = -(a * a) / 4;
@@ -258,8 +232,7 @@ namespace clothoids {
       }
     }
 
-    // C(y), S(y); SinU and CosU are sin and cos of pi/2 y^2, used when
-    // |y| >= 1 (the callers often need them too).
+    // C(y), S(y); SinU and CosU are sin and cos of pi/2 y^2, used when |y| >= 1 (the callers often need them too).
     FresnelCS fresnel_cs(real_type y, real_type SinU, real_type CosU) noexcept {
       constexpr real_type eps = 1e-15;
       const real_type x       = std::abs(y);
@@ -320,9 +293,8 @@ namespace clothoids {
         r.C               = 0.5 + f * SinU - g * CosU;
         r.S               = 0.5 - f * CosU - g * SinU;
       } else {
-        // Asymptotic expansions of f and g. For x >= 6 the ratio of two
-        // consecutive terms stays below 0.05 for the first 20 terms, so the
-        // loops always converge well before the bound.
+        // Asymptotic expansions of f and g. For x >= 6 the ratio of two consecutive terms stays below 0.05 for the
+        // first 20 terms, so the loops always converge well before the bound.
         constexpr real_type eps10 = 0.1 * eps;
         constexpr int max_terms   = 20;
         const real_type s         = pi * (x * x);
@@ -405,17 +377,12 @@ namespace clothoids {
   }
 
   template <std::size_t N>
-  FresnelMoments<N> generalized_fresnel_moments(real_type a,
-                                                real_type b,
-                                                real_type c) noexcept {
+  FresnelMoments<N> generalized_fresnel_moments(real_type a, real_type b, real_type c) noexcept {
     return generalized_fresnel_moments<N>(a, b, std::cos(c), std::sin(c));
   }
 
   template <std::size_t N>
-  FresnelMoments<N> generalized_fresnel_moments(real_type a,
-                                                real_type b,
-                                                real_type cosc,
-                                                real_type sinc) noexcept {
+  FresnelMoments<N> generalized_fresnel_moments(real_type a, real_type b, real_type cosc, real_type sinc) noexcept {
     static_assert(N >= 1 && N <= max_fresnel_moments);
     FresnelMoments<N> m;
     if (std::abs(a) < small_a_threshold) {
@@ -432,9 +399,7 @@ namespace clothoids {
     return m;
   }
 
-  FresnelCS generalized_fresnel_cs(real_type a,
-                                   real_type b,
-                                   real_type c) noexcept {
+  FresnelCS generalized_fresnel_cs(real_type a, real_type b, real_type c) noexcept {
     const FresnelMoments<1> m = generalized_fresnel_moments<1>(a, b, c);
     return { m.C[0], m.S[0] };
   }
@@ -444,41 +409,16 @@ namespace clothoids {
   template FresnelMoments<3> fresnel_moments<3>(real_type) noexcept;
   template FresnelMoments<4> fresnel_moments<4>(real_type) noexcept;
   template FresnelMoments<5> fresnel_moments<5>(real_type) noexcept;
-  template FresnelMoments<1> generalized_fresnel_moments<1>(real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<2> generalized_fresnel_moments<2>(real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<3> generalized_fresnel_moments<3>(real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<4> generalized_fresnel_moments<4>(real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<5> generalized_fresnel_moments<5>(real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
+  template FresnelMoments<1> generalized_fresnel_moments<1>(real_type, real_type, real_type) noexcept;
+  template FresnelMoments<2> generalized_fresnel_moments<2>(real_type, real_type, real_type) noexcept;
+  template FresnelMoments<3> generalized_fresnel_moments<3>(real_type, real_type, real_type) noexcept;
+  template FresnelMoments<4> generalized_fresnel_moments<4>(real_type, real_type, real_type) noexcept;
+  template FresnelMoments<5> generalized_fresnel_moments<5>(real_type, real_type, real_type) noexcept;
 
-  template FresnelMoments<1> generalized_fresnel_moments<1>(real_type,
-                                                            real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<2> generalized_fresnel_moments<2>(real_type,
-                                                            real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<3> generalized_fresnel_moments<3>(real_type,
-                                                            real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<4> generalized_fresnel_moments<4>(real_type,
-                                                            real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
-  template FresnelMoments<5> generalized_fresnel_moments<5>(real_type,
-                                                            real_type,
-                                                            real_type,
-                                                            real_type) noexcept;
+  template FresnelMoments<1> generalized_fresnel_moments<1>(real_type, real_type, real_type, real_type) noexcept;
+  template FresnelMoments<2> generalized_fresnel_moments<2>(real_type, real_type, real_type, real_type) noexcept;
+  template FresnelMoments<3> generalized_fresnel_moments<3>(real_type, real_type, real_type, real_type) noexcept;
+  template FresnelMoments<4> generalized_fresnel_moments<4>(real_type, real_type, real_type, real_type) noexcept;
+  template FresnelMoments<5> generalized_fresnel_moments<5>(real_type, real_type, real_type, real_type) noexcept;
 
 }  // namespace clothoids

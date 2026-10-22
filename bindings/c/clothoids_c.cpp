@@ -47,11 +47,7 @@ namespace {
     return code(sol.status);
   }
 
-  int write(const ClothoidList &L,
-            Status st,
-            int capacity,
-            double *out,
-            int *nseg) noexcept {
+  int write(const ClothoidList &L, Status st, int capacity, double *out, int *nseg) noexcept {
     nseg[0] = 0;
     if (st != Status::ok) {
       return code(st);
@@ -101,12 +97,7 @@ int clothoids_fresnel_cs(double x, double cs[2]) {
   return CLOTHOIDS_OK;
 }
 
-int clothoids_generalized_fresnel(int nk,
-                                  double a,
-                                  double b,
-                                  double c,
-                                  double C[],
-                                  double S[]) {
+int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C[], double S[]) {
   auto out = [&](const auto &m) {
     for (std::size_t k = 0; k < m.C.size(); ++k) {
       C[k] = m.C[k];
@@ -130,13 +121,7 @@ int clothoids_generalized_fresnel(int nk,
   }
 }
 
-int clothoids_build_G1(double x0,
-                       double y0,
-                       double theta0,
-                       double x1,
-                       double y1,
-                       double theta1,
-                       double clothoid[6]) {
+int clothoids_build_G1(double x0, double y0, double theta0, double x1, double y1, double theta1, double clothoid[6]) {
   const G1Result r = build_G1(x0, y0, theta0, x1, y1, theta1);
   if (r.ok()) {
     write(r.curve, clothoid);
@@ -144,21 +129,15 @@ int clothoids_build_G1(double x0,
   return code(r.status);
 }
 
-int clothoids_G2_3arc(const double p0[4],
-                      const double p1[4],
-                      double clothoids[18]) {
+int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) {
   return write(solve_G2_3arc(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_2arc(const double p0[4],
-                      const double p1[4],
-                      double clothoids[12]) {
+int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]) {
   return write(solve_G2_2arc(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_CLC(const double p0[4],
-                     const double p1[4],
-                     double clothoids[18]) {
+int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) {
   return write(solve_G2_CLC(state(p0), state(p1)), clothoids);
 }
 
@@ -169,41 +148,22 @@ int clothoids_spline_angles(int npts,
                             double theta_end,
                             double theta[]) {
   return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
-    return spline_angles_G2({ x, size(npts) },
-                            { y, size(npts) },
-                            theta_init,
-                            theta_end,
-                            th,
-                            ws);
+    return spline_angles_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end, th, ws);
   });
 }
 
-int clothoids_spline_angles_cyclic(int npts,
-                                   const double x[],
-                                   const double y[],
-                                   double theta[]) {
+int clothoids_spline_angles_cyclic(int npts, const double x[], const double y[], double theta[]) {
   return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
-    return spline_angles_G2_cyclic({ x, size(npts) },
-                                   { y, size(npts) },
-                                   th,
-                                   ws);
+    return spline_angles_G2_cyclic({ x, size(npts) }, { y, size(npts) }, th, ws);
   });
 }
 
-int clothoids_spline_angles_optimal(int npts,
-                                    const double x[],
-                                    const double y[],
-                                    int t,
-                                    double theta[]) {
+int clothoids_spline_angles_optimal(int npts, const double x[], const double y[], int t, double theta[]) {
   if (!valid_target(t)) {
     return CLOTHOIDS_INVALID_INPUT;
   }
   return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) {
-    return spline_angles_G2_optimal({ x, size(npts) },
-                                    { y, size(npts) },
-                                    target(t),
-                                    th,
-                                    ws);
+    return spline_angles_G2_optimal({ x, size(npts) }, { y, size(npts) }, target(t), th, ws);
   });
 }
 
@@ -215,9 +175,7 @@ int clothoids_list_G1(int npts,
                       double clothoids[],
                       int nseg[1]) {
   ClothoidList L;
-  const Status st = L.build_G1({ x, size(npts) },
-                               { y, size(npts) },
-                               { theta, size(npts) });
+  const Status st = L.build_G1({ x, size(npts) }, { y, size(npts) }, { theta, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
@@ -241,10 +199,7 @@ int clothoids_list_G2(int npts,
                       double clothoids[],
                       int nseg[1]) {
   ClothoidList L;
-  const Status st = L.build_G2({ x, size(npts) },
-                               { y, size(npts) },
-                               theta_init,
-                               theta_end);
+  const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end);
   return write(L, st, capacity, clothoids, nseg);
 }
 
@@ -259,12 +214,7 @@ int clothoids_list_G2_kappa(int npts,
                             double clothoids[],
                             int nseg[1]) {
   ClothoidList L;
-  const Status st = L.build_G2({ x, size(npts) },
-                               { y, size(npts) },
-                               theta_init,
-                               kappa_init,
-                               theta_end,
-                               kappa_end);
+  const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, kappa_init, theta_end, kappa_end);
   return write(L, st, capacity, clothoids, nseg);
 }
 
@@ -291,9 +241,7 @@ int clothoids_list_G2_optimal(int npts,
     return CLOTHOIDS_INVALID_INPUT;
   }
   ClothoidList L;
-  const Status st = L.build_G2_optimal({ x, size(npts) },
-                                       { y, size(npts) },
-                                       target(t));
+  const Status st = L.build_G2_optimal({ x, size(npts) }, { y, size(npts) }, target(t));
   return write(L, st, capacity, clothoids, nseg);
 }
 

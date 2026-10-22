@@ -36,8 +36,7 @@ namespace {
 TEST_CASE("evaluation matches the original library", "[curve]") {
   for (const auto &row : reference::curve_eval) {
     const ClothoidCurve c = test::make_curve(row.curve);
-    INFO("curve kappa0 = " << row.curve.kappa0 << " dkappa = "
-                           << row.curve.dkappa << " s = " << row.s);
+    INFO("curve kappa0 = " << row.curve.kappa0 << " dkappa = " << row.curve.dkappa << " s = " << row.s);
     const double tol = 1e-13 * std::max(1.0, row.curve.length);
     check_vec(c.eval(row.s), { row.x, row.y }, tol);
     CHECK_THAT(c.theta(row.s), WithinAbs(row.theta, 1e-14));
@@ -47,8 +46,7 @@ TEST_CASE("evaluation matches the original library", "[curve]") {
     check_vec(c.eval_DDD(row.s), { row.x_DDD, row.y_DDD }, 1e-13);
     check_vec(c.eval_ISO(row.s, 0.37), { row.x_offset, row.y_offset }, tol);
     CHECK_THAT(c.integral_curvature2(),
-               WithinAbs(row.integral_curvature2,
-                         1e-14 * std::max(1.0, row.integral_curvature2)));
+               WithinAbs(row.integral_curvature2, 1e-14 * std::max(1.0, row.integral_curvature2)));
     const clothoids::CurveState st = c.state(row.s);
     CHECK(st.x == c.eval(row.s).x);
     CHECK(st.theta == c.theta(row.s));
@@ -155,14 +153,10 @@ TEST_CASE("integral quantities agree with quadrature", "[curve]") {
     auto abs_k = [&](double s) {
       return std::abs(k(s));
     };
-    const double tv = q.integrate(abs_k, 0, s_flex) +
-                      q.integrate(abs_k, s_flex, L);
-    CHECK_THAT(c.integral_curvature2(),
-               WithinAbs(k2, 1e-12 * std::max(1.0, k2)));
-    CHECK_THAT(c.integral_jerk2(),
-               WithinAbs(jerk2, 1e-12 * std::max(1.0, jerk2)));
-    CHECK_THAT(c.integral_snap2(),
-               WithinAbs(snap2, 1e-12 * std::max(1.0, snap2)));
+    const double tv = q.integrate(abs_k, 0, s_flex) + q.integrate(abs_k, s_flex, L);
+    CHECK_THAT(c.integral_curvature2(), WithinAbs(k2, 1e-12 * std::max(1.0, k2)));
+    CHECK_THAT(c.integral_jerk2(), WithinAbs(jerk2, 1e-12 * std::max(1.0, jerk2)));
+    CHECK_THAT(c.integral_snap2(), WithinAbs(snap2, 1e-12 * std::max(1.0, snap2)));
     CHECK_THAT(c.theta_total_variation(), WithinAbs(tv, 1e-13));
     CHECK_THAT(c.kappa_total_variation(), WithinAbs(std::abs(dk) * L, 1e-15));
   }
@@ -200,8 +194,7 @@ TEST_CASE("transformations", "[curve]") {
       CHECK(r.length() == L);
       check_vec(r.begin_point(), c.end_point(), 1e-14);
       check_vec(r.end_point(), c.begin_point(), 1e-12);
-      CHECK(test::angle_distance(r.theta_begin(),
-                                 c.theta_end() + clothoids::pi) < 1e-14);
+      CHECK(test::angle_distance(r.theta_begin(), c.theta_end() + clothoids::pi) < 1e-14);
       CHECK_THAT(r.kappa_begin(), WithinAbs(-c.kappa_end(), 1e-14));
       for (double s : { 0.2, 0.7 }) {
         check_vec(r.eval(s * L), c.eval((1 - s) * L), 1e-12);
@@ -223,26 +216,20 @@ TEST_CASE("transformations", "[curve]") {
     SECTION("translate, rotate and scale") {
       ClothoidCurve m = c;
       m.translate(1.5, -2);
-      check_vec(m.eval(0.3 * L),
-                { c.eval(0.3 * L).x + 1.5, c.eval(0.3 * L).y - 2 },
-                1e-13);
+      check_vec(m.eval(0.3 * L), { c.eval(0.3 * L).x + 1.5, c.eval(0.3 * L).y - 2 }, 1e-13);
 
       ClothoidCurve r = c;
       r.rotate(0.7, 1, 2);
       const Vec2 p   = c.eval(0.6 * L);
       const double C = std::cos(0.7);
       const double S = std::sin(0.7);
-      check_vec(r.eval(0.6 * L),
-                { 1 + C * (p.x - 1) - S * (p.y - 2),
-                  2 + S * (p.x - 1) + C * (p.y - 2) },
-                1e-12);
+      check_vec(r.eval(0.6 * L), { 1 + C * (p.x - 1) - S * (p.y - 2), 2 + S * (p.x - 1) + C * (p.y - 2) }, 1e-12);
 
       ClothoidCurve z = c;
       z.scale(2.5);
       const Vec2 q = c.eval(0.4 * L);
       check_vec(z.eval(0.4 * 2.5 * L),
-                { c.x_begin() + 2.5 * (q.x - c.x_begin()),
-                  c.y_begin() + 2.5 * (q.y - c.y_begin()) },
+                { c.x_begin() + 2.5 * (q.x - c.x_begin()), c.y_begin() + 2.5 * (q.y - c.y_begin()) },
                 1e-12);
     }
   }
@@ -251,19 +238,12 @@ TEST_CASE("transformations", "[curve]") {
 TEST_CASE("special cases", "[curve]") {
   SECTION("segment") {
     const ClothoidCurve c(1, 2, 0.5, 0, 0, 3);
-    check_vec(c.end_point(),
-              { 1 + 3 * std::cos(0.5), 2 + 3 * std::sin(0.5) },
-              1e-15);
+    check_vec(c.end_point(), { 1 + 3 * std::cos(0.5), 2 + 3 * std::sin(0.5) }, 1e-15);
     CHECK(c.kappa_end() == 0);
   }
   SECTION("circle") {
     const double R = 2;
-    const ClothoidCurve c(R,
-                          0,
-                          clothoids::half_pi,
-                          1 / R,
-                          0,
-                          clothoids::pi * R);
+    const ClothoidCurve c(R, 0, clothoids::half_pi, 1 / R, 0, clothoids::pi * R);
     check_vec(c.end_point(), { -R, 0 }, 1e-14);
     check_vec(c.eval(clothoids::half_pi * R), { 0, R }, 1e-14);
     CHECK_THAT(c.theta_end(), WithinAbs(3 * clothoids::half_pi, 1e-15));
