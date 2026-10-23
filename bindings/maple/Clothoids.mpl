@@ -3,6 +3,11 @@
 # and define_external. Nothing is computed here: every procedure calls the
 # library.
 #
+# The build saves the package as a toolbox, with the C library next to it:
+#   <build>/bindings/maple/toolbox/Clothoids/lib/Clothoids.mla
+# Copied (or installed) to ~/maple/toolbox, it is loaded by
+#   with(Clothoids):
+# This file can also be read as it is, with the path of the library:
 #   read "Clothoids.mpl":
 #   Clothoids:-SetLibrary("/path/to/libclothoids_c.so"):  # .dylib, .dll
 #   with(Clothoids):
@@ -21,11 +26,31 @@ Clothoids := module()
          SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
          ListClosestPointInRange, ListClosestPointInSRange;
-  local lib, ext, statusNames, targetNames, Init, Check, Floats, Unflatten,
-        Flatten, TargetCode, ListOutput, ClosestOutput;
+  local lib, ext, statusNames, targetNames, ModuleLoad, Init, Check, Floats,
+        Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput;
 
   lib := "libclothoids_c";
   ext := table();
+
+  # Called when the package is loaded from its archive: the C library is in
+  # the same folder (the lib folder of the toolbox).
+  ModuleLoad := proc()
+    local entry, dir, name;
+    for entry in [libname] do
+      dir := `if`(FileTools:-IsDirectory(entry), entry,
+                  FileTools:-ParentDirectory(entry));
+      if FileTools:-Exists(cat(dir, "/Clothoids.mla")) then
+        for name in ["libclothoids_c.dylib", "libclothoids_c.so",
+                     "clothoids_c.dll", "libclothoids_c.dll"] do
+          if FileTools:-Exists(cat(dir, "/", name)) then
+            SetLibrary(cat(dir, "/", name));
+            return NULL
+          end if
+        end do
+      end if
+    end do;
+    NULL
+  end proc;
 
   statusNames := ["ok", "invalid_input", "not_converged", "singular",
                   "out_of_range", "capacity_exceeded", "out_of_memory"];

@@ -58,6 +58,7 @@ object files make both libraries:
 | `CLOTHOIDS_BUILD_PYTHON`     | OFF              | Python module (needs the Python headers)        |
 | `CLOTHOIDS_BUILD_MATLAB`     | OFF              | MEX file (needs MATLAB, found by `FindMatlab`)  |
 | `CLOTHOIDS_BUILD_C_API`      | OFF              | C interface `libclothoids_c`, used by Maple     |
+| `CLOTHOIDS_MAPLE_TOOLBOX_DIR` | `share/clothoids/maple/toolbox` | where `cmake --install` puts the Maple toolbox: relative to the prefix, or absolute (`$HOME/maple/toolbox`) |
 | `CLOTHOIDS_BUILD_DOCS`       | OFF              | target `clothoids_docs`, API documentation (needs Doxygen) |
 | `CLOTHOIDS_ENABLE_IPO`       | OFF              | link time optimization, see [Performance](#performance) |
 | `CLOTHOIDS_INSTALL`          | ON at top level  | install rules and CMake package                 |
@@ -364,24 +365,40 @@ library is linked in) and exports only its `clothoids_*` functions, so it can
 be loaded by any foreign function interface.
 
 `bindings/maple/Clothoids.mpl` is a Maple package on top of it, through
-`define_external`:
+`define_external`. The build makes it a Maple toolbox,
+`build/bindings/maple/toolbox/Clothoids`: the package saved to an archive
+(`lib/Clothoids.mla`, when command-line Maple is found, see
+`CLOTHOIDS_MAPLE_EXECUTABLE`), next to a copy of the C library, which the
+package finds by itself. Maple loads the toolboxes in `~/maple/toolbox` at
+startup: copy the folder there, or let the install do it:
+
+```sh
+cmake -B build -DCLOTHOIDS_BUILD_C_API=ON -DCLOTHOIDS_MAPLE_TOOLBOX_DIR=$HOME/maple/toolbox
+cmake --build build
+cmake --install build --component maple
+```
+
+Then, in any worksheet:
 
 ```maple
-read "bindings/maple/Clothoids.mpl":
-Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):
 with(Clothoids):
 P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, theta0, kappa0, dkappa, L]
 S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ```
 
-See `bindings/maple/example.mpl`. The C interface is tested by loading the
-library with `dlopen` and calling it through function pointers as
-`define_external` does (`c_api_dlopen` test). When command-line Maple is
-found (`CLOTHOIDS_MAPLE_EXECUTABLE`), the `maple_bindings` test runs
-`bindings/maple/tests/test_clothoids.mpl`, which checks every procedure of the
-package against Maple's own quadrature and Fresnel integrals and against the
-geometry of the results (tested with Maple 2025.2).
+Without the toolbox the source can be read as it is, with the path of the
+library: `read "bindings/maple/Clothoids.mpl":` and
+`Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):` (`.dylib` on
+macOS, `.dll` on Windows). See `bindings/maple/example.mpl`.
+
+The C interface is tested by loading the library with `dlopen` and calling it
+through function pointers as `define_external` does (`c_api_dlopen` test).
+When command-line Maple is found, `bindings/maple/tests/test_clothoids.mpl`
+checks every procedure of the package against Maple's own quadrature and
+Fresnel integrals and against the geometry of the results, on the toolbox of
+the build (`maple_toolbox` test) and on the source (`maple_source`); tested
+with Maple 2025.2.
 
 ## Performance
 

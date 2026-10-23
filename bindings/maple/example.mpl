@@ -1,8 +1,8 @@
-# Example of the Maple interface (see Clothoids.mpl). Set the path of the C
-# interface library built with -DCLOTHOIDS_BUILD_C_API=ON.
-
-read "Clothoids.mpl":
-Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):  # .dylib on macOS
+# Example of the Maple package, installed as a toolbox (see Clothoids.mpl and
+# the README). Without the toolbox, read the source and set the path of the C
+# library built with -DCLOTHOIDS_BUILD_C_API=ON instead:
+#   read "Clothoids.mpl":
+#   Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):  # .dylib on macOS
 with(Clothoids):
 
 # Fresnel integrals: [C(1), S(1)] = [0.7798934004, 0.4382591474]

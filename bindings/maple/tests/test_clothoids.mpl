@@ -1,31 +1,39 @@
-# Unit tests of the Maple package. CTest (maple_bindings) runs them in
-# command-line Maple, with the paths in the environment:
+# Unit tests of the Maple package. CTest runs them in command-line Maple:
+# maple_toolbox on the toolbox of the build (with(Clothoids) finds the archive
+# in libname, the archive finds the C library), maple_source on Clothoids.mpl
+# with the paths in the environment:
 #   CLOTHOIDS_MAPLE_PACKAGE=<path of Clothoids.mpl> \
 #   CLOTHOIDS_C_LIBRARY=<path of libclothoids_c> maple -q test_clothoids.mpl
-# the exit status is 1 when a check fails. In a worksheet, assign the paths
-# before reading this file:
+# the exit status is 1 when a check fails. In a worksheet, with the toolbox
+# installed:
 #   restart;
+#   read "<path of test_clothoids.mpl>";
+# or, for the source of the package, assign the paths before reading this file:
 #   clothoids_package := "<path of Clothoids.mpl>":
 #   clothoids_library := "<path of libclothoids_c>":
-#   read "<path of test_clothoids.mpl>";
 # The results are checked against Maple's own quadrature and Fresnel integrals
 # and against the geometry they must have (end points, angles, curvature
 # continuity), so that a wrong marshalling of the arrays shows up.
 
 if not assigned(clothoids_package) then
-  clothoids_package := getenv("CLOTHOIDS_MAPLE_PACKAGE")
+  clothoids_package := cat("", getenv("CLOTHOIDS_MAPLE_PACKAGE"))
 end if:
 if not assigned(clothoids_library) then
-  clothoids_library := getenv("CLOTHOIDS_C_LIBRARY")
+  clothoids_library := cat("", getenv("CLOTHOIDS_C_LIBRARY"))
 end if:
-read clothoids_package:
+if clothoids_package <> "" then
+  read clothoids_package
+end if:
 if not type(Clothoids, `module`) then
-  printf("FAILED: cannot read the package %a\n", clothoids_package);
+  printf("FAILED: cannot load the package (%a)\n",
+         `if`(clothoids_package = "", "Clothoids.mla in libname", clothoids_package));
   if not IsWorksheetInterface() then
     `quit`(1)
   end if
 end if:
-Clothoids:-SetLibrary(clothoids_library):
+if clothoids_library <> "" then
+  Clothoids:-SetLibrary(clothoids_library)
+end if:
 with(Clothoids):
 
 Digits   := 16:  # the checks below compare hardware floats

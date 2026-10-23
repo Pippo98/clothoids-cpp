@@ -80,6 +80,7 @@ endif()
 
 if(CLOTHOIDS_BUILD_C_API OR CLOTHOIDS_BUILD_TESTS)
   add_subdirectory(bindings/c)
+  add_subdirectory(bindings/maple)
 endif()
 
 if(CLOTHOIDS_BUILD_DOCS)

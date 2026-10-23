@@ -8,7 +8,7 @@ foreach(_t clothoids_static clothoids_shared)
 endforeach()
 
 # Everything below is the "development" install component; the bindings
-# install their files in the components "python", "c_api" and "matlab"
+# install their files in the components "python", "c_api", "maple" and "matlab"
 # (cmake --install build --component python).
 install(TARGETS ${_clothoids_targets}
   EXPORT clothoidsTargets
