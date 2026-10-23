@@ -190,6 +190,39 @@ TEST_CASE("closest point on spirals with many turns", "[closest]") {
   }
 }
 
+TEST_CASE("offset closest point on arcs with thousands of turns", "[closest]") {
+  std::mt19937 rng(17);
+  std::uniform_real_distribution<double> u(-1, 1);
+  SECTION("spiral, the inner offsets with a cusp") {
+    const ClothoidCurve c(0, 0, 0.5, 0, 2, 80);  // 1019 turns
+    for (const double offset : { 0.3, -0.3, 0.02 }) {
+      for (int k = 0; k < 4; ++k) {
+        const Vec2 near      = c.eval(c.length() * std::abs(u(rng)) / (k + 1));
+        const double qx      = near.x + 0.05 * u(rng);
+        const double qy      = near.y + 0.05 * u(rng);
+        const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+        INFO("offset " << offset << " q " << qx << " " << qy);
+        check_consistency(c, r, qx, qy, offset);
+        CHECK(r.distance <= brute_force(c, qx, qy, offset) + 1e-12);
+      }
+    }
+  }
+  SECTION("circle: the point is on the first turn") {
+    const ClothoidCurve c(0, 0, 0, 2, 0, 1e4);  // center (0, 0.5), 3183 turns
+    for (const double offset : { 0.2, -0.3, 0.8 }) {
+      for (int k = 0; k < 4; ++k) {
+        const double qx      = 2 * u(rng);
+        const double qy      = 2 * u(rng);
+        const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+        INFO("offset " << offset << " q " << qx << " " << qy);
+        CHECK(r.ok());
+        CHECK(r.s <= clothoids::pi);
+        CHECK_THAT(r.distance, WithinAbs(std::abs(std::hypot(qx, qy - 0.5) - std::abs(0.5 - offset)), 1e-12));
+      }
+    }
+  }
+}
+
 TEST_CASE("closest point conventions", "[closest]") {
   const ClothoidCurve c(0, 0, 0, 0.1, 0.02, 10);
 

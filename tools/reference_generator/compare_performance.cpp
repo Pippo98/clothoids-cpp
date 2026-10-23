@@ -326,6 +326,37 @@ int main() {
     }
   }
 
+  // A spiral of 256 turns: the original builds an AABB tree of the offset curve on the first query and keeps it.
+  {
+    G2lib::ClothoidCurve c0{ "c" };
+    c0.build(0, 0, 0, 0, 1, std::sqrt(1024 * clothoids::pi));
+    const clothoids::ClothoidCurve c1(0, 0, 0, 0, 1, std::sqrt(1024 * clothoids::pi));
+    const clothoids::BoundingBox box = c1.bounding_box();
+    constexpr int G                  = 40;
+    auto qx                          = [&](int i) {
+      return box.x_min - 1 + (box.x_max - box.x_min + 2) * (i % G) / (G - 1);
+    };
+    auto qy = [&](int i) {
+      return box.y_min - 1 + (box.y_max - box.y_min + 2) * (i / G) / (G - 1);
+    };
+    for (const double offset : { 0.0, -0.3 }) {
+      double x, y, s, t, d;
+      c0.closest_point_ISO(qx(0), qy(0), offset, x, y, s, t, d);
+      const double t0 = best_time_us([&] {
+        for (int i = 0; i < G * G; ++i) {
+          c0.closest_point_ISO(qx(i), qy(i), offset, x, y, s, t, d);
+          sink = sink + d;
+        }
+      });
+      const double t1 = best_time_us([&] {
+        for (int i = 0; i < G * G; ++i) {
+          sink = sink + c1.closest_point_ISO(qx(i), qy(i), offset).distance;
+        }
+      });
+      report(offset == 0 ? "Curve closest point, 256 turns" : "Curve closest point, 256 turns, offset", t0, t1, G * G);
+    }
+  }
+
   // Lists: the original builds its AABB tree on the first query and keeps it; the index of the new one is built with
   // the list. The query points are on a grid over the bounding box of the list.
   auto list_closest = [](const char *name, const Dataset &d, bool g2, int G) {

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <utility>
 
 #include "clothoids/fresnel.hpp"
 #include "clothoids/types.hpp"
@@ -360,6 +361,34 @@ namespace clothoids::detail {
       return { false, s };
     }
 
+    // A point of the offset curve eval_ISO(s, offset) seen from q.
+    struct OffsetPoint {
+      real_type s{ 0 };
+      real_type distance{ 0 };  // from q
+      real_type circle{ 0 };    // signed distance of q from the osculating circle at s, positive outside
+    };
+
+    // sigma: sign of the curvature w = kappa / (1 - offset kappa) of the offset curve on the part of the arc that holds
+    // s, which rounding can flip at a cusp (1 = offset kappa) or at the inflection point.
+    OffsetPoint offset_point(const ClothoidCurve &c,
+                             real_type offset,
+                             real_type sigma,
+                             real_type s,
+                             real_type qx,
+                             real_type qy) noexcept {
+      const CurveState p = c.state(s);
+      const real_type nx = -std::sin(p.theta);
+      const real_type ny = std::cos(p.theta);
+      const real_type dx = qx - (p.x + offset * nx);
+      const real_type dy = qy - (p.y + offset * ny);
+      const real_type d  = std::hypot(dx, dy);
+      // |q - center| - radius, with the center at the offset point + n / w, without cancellation on large circles
+      const real_type w      = sigma * std::abs(p.kappa / (1 - offset * p.kappa));
+      const real_type circle = sigma * (w * d * d - 2 * (dx * nx + dy * ny)) /
+                               (std::hypot(w * dx - nx, w * dy - ny) + 1);
+      return { s, d, std::isfinite(circle) ? circle : d };  // at a cusp the circle shrinks to the point
+    }
+
   }  // namespace
 
   real_type length_to_angle(real_type kappa0, real_type dkappa, real_type dtheta) noexcept {
@@ -405,16 +434,22 @@ namespace clothoids::detail {
   }
 
   ArcProjection project_on_offset_arc(const ClothoidCurve &c, real_type qx, real_type qy, real_type offset) noexcept {
-    constexpr real_type max_turn = pi / 12;  // largest angle variation of a piece
-    const real_type L            = c.length();
+    constexpr real_type max_turn = pi / 12;  // largest angle variation of a piece solved by the iteration
+    real_type L                  = c.length();
     if (L <= 0) {
       return {};
+    }
+    const real_type dk = c.dkappa();
+    if (dk == 0 && c.kappa_begin() != 0) {
+      // a circle repeats itself after one turn: the further turns coincide with the first up to the rounding, which
+      // grows with the angle, so that no bound can skip them
+      L = std::min(L, two_pi / std::abs(c.kappa_begin()));
     }
     // The angle is monotone between the inflection point and the ends; the offset curve has a cusp where
     // 1 = offset kappa(s).
     std::array<real_type, 4> breaks{ 0, L, L, L };
     std::size_t nbreaks = 1;
-    if (const real_type dk = c.dkappa(); dk != 0) {
+    if (dk != 0) {
       for (const real_type s : { -c.kappa_begin() / dk, (1 / offset - c.kappa_begin()) / dk }) {
         if (s > 0 && s < L) {
           breaks[nbreaks++] = s;
@@ -426,19 +461,24 @@ namespace clothoids::detail {
 
     ArcProjection best;
     real_type best_distance = infinity;
-    auto distance           = [&](real_type s) noexcept {
-      const Vec2 p = c.eval_ISO(s, offset);
-      return std::hypot(p.x - qx, p.y - qy);
-    };
-    auto consider = [&](real_type s, real_type d, bool converged) noexcept {
+    auto consider           = [&](real_type s, real_type d, bool converged) noexcept {
       if (d < best_distance) {
         best_distance = d;
         best          = { s, converged };
       }
     };
-    auto stretch = [&](real_type s) noexcept {
-      return std::abs(1 - offset * c.kappa(s));
+
+    // Each part is searched by halving its angle variation, the nearer half first, down to pieces that turn by at most
+    // max_turn. On a part the curvature w of the offset curve has one sign and |w| is monotone, so its osculating
+    // circles are nested (Tait-Kneser theorem): a piece lies inside the circle at its end of smaller |w| and outside
+    // the circle at its end of larger |w|. It also lies in the ellipse with foci at its ends and major axis its length.
+    struct Piece {
+      OffsetPoint a, b;
+      real_type bound;  // lower bound of the distance of the piece from q
     };
+    // Each halving adds at most one piece to the stack; the pieces of a deeper halving would turn by less than the
+    // rounding of the angle, and are solved as they are.
+    std::array<Piece, std::numeric_limits<real_type>::digits + 1> stack;
 
     for (std::size_t i = 0; i + 1 < nbreaks; ++i) {
       const real_type u = breaks[i];
@@ -446,29 +486,51 @@ namespace clothoids::detail {
       if (!(v > u)) {
         continue;
       }
-      const real_type turn  = c.theta(v) - c.theta(u);
-      const auto npieces    = std::max<std::size_t>(1, static_cast<std::size_t>(std::ceil(std::abs(turn) / max_turn)));
-      const real_type kappa = c.kappa(u);
-      real_type a           = u;
-      real_type da          = distance(a);
-      consider(a, da, true);
-      for (std::size_t j = 1; j <= npieces; ++j) {
-        const real_type b  = j == npieces ? v
-                                          : std::min(v,
-                                                     u + length_to_angle(kappa,
-                                                                         c.dkappa(),
-                                                                         turn * static_cast<real_type>(j) /
-                                                                             static_cast<real_type>(npieces)));
-        const real_type db = distance(b);
-        consider(b, db, true);
-        // the piece of the offset curve lies in the ellipse with foci at its ends and major axis its length
-        const real_type length = (b - a) * std::max(stretch(a), stretch(b));
-        if ((da + db - length) / 2 < best_distance) {
-          const Root r = newton_on_offset(c, offset, a, b, qx, qy);
-          consider(r.s, distance(r.s), r.ok);
+      const real_type km    = c.kappa((u + v) / 2);
+      const real_type wm    = km / (1 - offset * km);
+      const real_type sigma = wm < 0 ? -1 : 1;
+      const bool growing    = dk * wm > 0;  // |w| increases with s
+      auto point            = [&](real_type s) noexcept {
+        const OffsetPoint p = offset_point(c, offset, sigma, s, qx, qy);
+        consider(p.s, p.distance, true);
+        return p;
+      };
+      auto piece = [&](const OffsetPoint &a, const OffsetPoint &b) noexcept {
+        const real_type length  = std::abs((b.s - a.s) - offset * (c.theta(b.s) - c.theta(a.s)));
+        const real_type ellipse = (a.distance + b.distance - length) / 2;
+        const real_type outside = growing ? a.circle : b.circle;
+        const real_type inside  = growing ? -b.circle : -a.circle;
+        return Piece{ a, b, std::max({ real_type{ 0 }, ellipse, outside, inside }) };
+      };
+
+      std::size_t top = 0;
+      stack[top++]    = piece(point(u), point(v));
+      while (top > 0) {
+        const Piece p = stack[--top];
+        if (p.bound >= best_distance) {
+          continue;
         }
-        a  = b;
-        da = db;
+        const real_type turn = c.theta(p.b.s) - c.theta(p.a.s);
+        real_type s          = p.b.s;  // where the piece is halved
+        if (std::abs(turn) > max_turn && top + 2 <= stack.size()) {
+          s = p.a.s + length_to_angle(c.kappa(p.a.s), dk, turn / 2);
+        }
+        if (!(s > p.a.s && s < p.b.s)) {
+          const Root r = newton_on_offset(c, offset, p.a.s, p.b.s, qx, qy);
+          if (r.s > p.a.s && r.s < p.b.s) {  // the ends are already candidates
+            const Vec2 x = c.eval_ISO(r.s, offset);
+            consider(r.s, std::hypot(x.x - qx, x.y - qy), r.ok);
+          }
+          continue;
+        }
+        const OffsetPoint m = point(s);
+        Piece first         = piece(p.a, m);
+        Piece second        = piece(m, p.b);
+        if (second.bound < first.bound) {
+          std::swap(first, second);
+        }
+        stack[top++] = second;
+        stack[top++] = first;
       }
     }
     return best;

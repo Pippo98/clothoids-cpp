@@ -203,7 +203,10 @@ const auto near = path.closest_point_in_s_range_ISO(qx, qy, s_prev - 1, s_prev +
 On a single arc the projection is the algorithm of Bertolazzi and Frego
 (see the references), which handles spirals of any number of turns; on an
 offset curve an osculating circle iteration on pieces of the arc that turn by
-at most 15 degrees. `t` is the signed distance of the query point from the
+at most 15 degrees, found by halving the arc and skipping the halves that
+cannot hold a closer point (bounded by nested osculating circles), so that the
+cost does not grow with the number of turns either. `t` is the signed distance
+of the query point from the
 (offset) curve along the normal at `s`: when `orthogonal` is true the query
 point is `eval_ISO(s, offset + t)`. Where an offset curve has cusps
 (`offset κ = 1`) the closest point can be a cusp, which is not an orthogonal
@@ -399,7 +402,9 @@ Produced by `tools/reference_generator/compare_performance`.
 | optimal spline P7, 12 points | 577 | 298 | 1.9x |
 | `ClothoidList::eval`, 199 segments | 1.08 | 0.18 | 6.2x |
 | `ClothoidCurve` closest point (6 curves, 1600 points each) | 7.52 | 0.71 | 10.6x |
-| same, offset 0.3 | 9.54 | 3.74 | 2.6x |
+| same, offset 0.3 | 9.50 | 1.11 | 8.5x |
+| `ClothoidCurve` closest point, spiral of 256 turns (1600 points) | 6.78 | 1.74 | 3.9x |
+| same, offset -0.3 | 23.6 | 2.02 | 11.7x |
 | `ClothoidList` closest point, 199 segments (2500 points) | 48.0 | 3.65 | 13.2x |
 | same, in a range of 5 segments | 9.04 | 1.37 | 6.6x |
 | `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.84 | 3.3x |
@@ -407,8 +412,9 @@ Produced by `tools/reference_generator/compare_performance`.
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
 `/dev/null` during the measure), with the reduced BFGS of this library. The
-closest points of the original lists are measured after the first query, which
-builds and caches its AABB tree.
+closest points of the original lists, and of the original spiral with an
+offset, are measured after the first query, which builds and caches its AABB
+tree.
 
 Where the time went: sparse LU with symbolic analysis at every Newton
 iteration of the spline solvers (here an O(n) tridiagonal LU), a mutex and a
