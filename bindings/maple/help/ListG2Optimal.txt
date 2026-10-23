@@ -1,0 +1,21 @@
+Clothoids[ListG2Optimal] - G2 clothoid spline through points that minimizes a functional
+
+Calling Sequence
+    ListG2Optimal(x, y, target)
+
+Parameters
+    x, y   - lists of real constants; coordinates of the points, at least 2
+    target - string; the functional to minimize, see SplineAnglesOptimal
+
+Description
+  - ListG2Optimal returns the G2 clothoid spline through the points, nops(x) - 1 clothoids, whose two end angles, free, minimize the functional target: "min_end_dkappa", "min_end_lengths", "min_length", "min_kappa2", "min_dkappa2" or "min_jerk2" (targets P4 .. P9).
+  - An unknown target raises an error that lists the targets.
+
+Examples
+    > with(Clothoids):
+    > J := ListG2Optimal([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], "min_jerk2"):
+    > L := ListG2Optimal([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], "min_length"):
+    > ListLength(J), ListLength(L);
+
+See Also
+    Clothoids, SplineAnglesOptimal, ListG2

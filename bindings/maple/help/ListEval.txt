@@ -1,0 +1,26 @@
+Clothoids[ListEval] - Points, angles and curvatures of a list of clothoids, or of its offset curve
+
+Calling Sequence
+    ListEval(P, s)
+    ListEval(P, s, offset = d, closed = c)
+
+Parameters
+    P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L], at least one
+    s - list of real constants; arc length abscissae
+    d - (optional) real constant; distance of the offset curve, positive on the left; 0 (the default) for the list itself
+    c - (optional) true or false; true for a closed list (default false)
+
+Description
+  - ListEval returns [xs, ys, thetas, kappas]: the coordinates of the points at the abscissae s, of the offset curve at the distance d, and the angles and the curvatures of the list (not of the offset curve) there.
+  - With closed = true the abscissae are wrapped to [0, ListLength(P)); on an open list the abscissae outside it extend the first or the last clothoid.
+  - An empty list raises the error "ListEval failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > ListEval(S, [0, 1.5, ListLength(S)]);
+    The same abscissae on the offset curve 0.1 to the left:
+    > ListEval(S, [0, 1.5, ListLength(S)], offset = 0.1);
+
+See Also
+    Clothoids, ListLength, ListClosestPoint

@@ -1,0 +1,20 @@
+Clothoids[G2_2arc] - G2 Hermite interpolation with two clothoids
+
+Calling Sequence
+    G2_2arc(p0, p1)
+
+Parameters
+    p0 - list [x, y, theta, kappa]; initial curve state
+    p1 - list [x, y, theta, kappa]; final curve state
+
+Description
+  - G2_2arc returns a list of two clothoids that goes from the state p0 to the state p1 with continuous angle and curvature.
+  - Two clothoids join only some pairs of states: otherwise an error is raised, e.g. "G2_2arc failed: not_converged". G2_3arc solves more cases.
+
+Examples
+    > with(Clothoids):
+    > P := G2_2arc([0, 0, 0, 0.1], [4, 1, 0.3, -0.1]):
+    > ListEval(P, [ListLength(P)]);
+
+See Also
+    Clothoids, G2_3arc, G2_CLC

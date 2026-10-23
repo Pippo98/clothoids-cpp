@@ -1,0 +1,17 @@
+Clothoids[ListLength] - Length of a list of clothoids
+
+Calling Sequence
+    ListLength(P)
+
+Parameters
+    P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+
+Description
+  - ListLength returns the sum of the lengths L of the clothoids of P.
+
+Examples
+    > with(Clothoids):
+    > ListLength(G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]));
+
+See Also
+    Clothoids, ListEval

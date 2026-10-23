@@ -367,9 +367,9 @@ be loaded by any foreign function interface.
 `bindings/maple/Clothoids.mpl` is a Maple package on top of it, through
 `define_external`. The build makes it a Maple toolbox,
 `build/bindings/maple/toolbox/Clothoids`: the package saved to an archive
-(`lib/Clothoids.mla`, when command-line Maple is found, see
-`CLOTHOIDS_MAPLE_EXECUTABLE`), next to a copy of the C library, which the
-package finds by itself. Maple loads the toolboxes in `~/maple/toolbox` at
+(`lib/Clothoids.mla`) with its help pages (`lib/Clothoids.help`), when
+command-line Maple is found (see `CLOTHOIDS_MAPLE_EXECUTABLE`), next to a copy
+of the C library, which the package finds by itself. Maple loads the toolboxes in `~/maple/toolbox` at
 startup: copy the folder there, or let the install do it:
 
 ```sh
@@ -378,7 +378,9 @@ cmake --build build
 cmake --install build --component maple
 ```
 
-Then, in any worksheet:
+Then, in any worksheet (`?Clothoids` opens the help of the package and
+`?Clothoids[ListG2]` that of a command, made from `bindings/maple/help`;
+`Describe(Clothoids)` lists the commands with their arguments):
 
 ```maple
 with(Clothoids):
@@ -396,9 +398,10 @@ The C interface is tested by loading the library with `dlopen` and calling it
 through function pointers as `define_external` does (`c_api_dlopen` test).
 When command-line Maple is found, `bindings/maple/tests/test_clothoids.mpl`
 checks every procedure of the package against Maple's own quadrature and
-Fresnel integrals and against the geometry of the results, on the toolbox of
-the build (`maple_toolbox` test) and on the source (`maple_source`); tested
-with Maple 2025.2.
+Fresnel integrals and against the geometry of the results, that every command
+has a help page and that the examples of the pages run, on the toolbox of the
+build (`maple_toolbox` test) and on the source (`maple_source`); tested with
+Maple 2025.2.
 
 ## Performance
 
@@ -558,7 +561,7 @@ benchmarks/          fixed against dynamic lists, static against shared library
 bindings/python/     pybind11 module and its tests
 bindings/matlab/     MEX files, MATLAB classes, example, MEX API emulation for the tests
 bindings/c/          C interface (libclothoids_c) and its dlopen test
-bindings/maple/      Maple package on the C interface, example, tests
+bindings/maple/      Maple package on the C interface, help pages, example, tests
 tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration

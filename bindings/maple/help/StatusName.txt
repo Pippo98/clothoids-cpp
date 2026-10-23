@@ -1,0 +1,26 @@
+Clothoids[StatusName] - Name of a status code of the library
+
+Calling Sequence
+    StatusName(status)
+
+Parameters
+    status - integer; a status code of the C library
+
+Description
+  - StatusName returns the name of a status code, "unknown" for an invalid one:
+        0  "ok"                 success
+        1  "invalid_input"      invalid data, e.g. coincident points, too few points, zero curvature
+        2  "not_converged"      an iterative solver hit its iteration limit
+        3  "singular"           singular linear system
+        4  "out_of_range"       the solution exists but is not admissible
+        5  "capacity_exceeded"  an output array is too small
+        6  "out_of_memory"      an allocation failed
+  - The errors raised by the commands of the package end with these names, e.g. "G2_2arc failed: not_converged".
+
+Examples
+    > with(Clothoids):
+    > StatusName(2);
+    > seq(StatusName(k), k = 0 .. 6);
+
+See Also
+    Clothoids

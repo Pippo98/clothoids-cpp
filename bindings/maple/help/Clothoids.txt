@@ -1,0 +1,37 @@
+Clothoids - G2 clothoids: Hermite interpolation, splines, evaluation and closest points
+
+Calling Sequence
+    with(Clothoids)
+    Clothoids:-command(arguments)
+
+Description
+  - The Clothoids package computes with clothoids (Euler spirals), the curves whose curvature varies linearly with the arc length. Every command calls the C interface of the clothoids library (libclothoids_c): nothing is computed in Maple, and the results are hardware floats.
+  - A clothoid is the list [x0, y0, theta0, kappa0, dkappa, L]: the start point, the angle of the tangent and the curvature at the start, the derivative of the curvature and the length. A list of clothoids is a Maple list of them, each one starting where the previous one ends. A curve state is the list [x, y, theta, kappa]. Angles are in radians; the abscissa s is the arc length from the start of the list.
+  - An offset curve is at a constant distance from a clothoid or from a list: positive on the left with the convention "ISO" (the default), on the right with "SAE".
+  - A failure of the library raises an error with its status, e.g. "G2_2arc failed: not_converged" (see StatusName); a wrong argument raises an error that names it.
+  - Installed as a toolbox (the folder Clothoids in ~/maple/toolbox, made by the build of the library), the package finds its C library by itself; SetLibrary selects another one.
+  - ?Clothoids[command] (or ?Clothoids,command) opens the help page of a command, e.g. ?Clothoids[ListG2]; Describe(Clothoids) lists the commands with their arguments.
+
+List of Clothoids Commands
+    Fresnel integrals        Fresnel, GeneralizedFresnel
+    Hermite interpolation    G1, G2_3arc, G2_2arc, G2_CLC
+    Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal
+    Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListEval, ListLength
+    Closest points           ClosestPoint, ListClosestPoint, ListClosestPointInRange, ListClosestPointInSRange
+    Library                  SetLibrary, StatusName
+
+Examples
+    > with(Clothoids):
+    G2 clothoid spline through four points, horizontal at both ends:
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > nops(S), ListLength(S);
+    Point, angle and curvature halfway:
+    > ListEval(S, [ListLength(S) / 2]);
+    Abscissa and lateral distance of a point near the spline:
+    > ListClosestPoint(S, [1.5], [0.8]);
+
+References
+    E. Bertolazzi, M. Frego, "G1 fitting with clothoids", Mathematical Methods in the Applied Sciences, 2015. https://doi.org/10.1002/mma.3114
+    E. Bertolazzi, M. Frego, "Interpolating clothoid splines with curvature continuity", Mathematical Methods in the Applied Sciences, 2018. https://doi.org/10.1002/mma.4700
+    E. Bertolazzi, M. Frego, "On the G2 Hermite interpolation problem with clothoids", Journal of Computational and Applied Mathematics, 2018. https://doi.org/10.1016/j.cam.2018.03.029
+    E. Bertolazzi, M. Frego, "Point-clothoid distance and projection computation", SIAM Journal on Scientific Computing, 2019. https://doi.org/10.1137/18M1200439

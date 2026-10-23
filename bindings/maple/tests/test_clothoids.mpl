@@ -291,6 +291,51 @@ r := ListClosestPointInSRange(C, [2], [3], L - 0.5, 0.5, closed = true)[1]:
 Expect(r[3] >= L - 0.5 or r[3] <= 0.5,
        "a closed list wraps the range of abscissae"):
 
+# -- Documentation -------------------------------------------------------------
+
+# every command has a description, shown by Describe(Clothoids)
+for e in [exports(Clothoids)] do
+  Expect([op(5, eval(Clothoids[e]))] <> [], sprintf("description of %a", e))
+end do:
+
+# the help database next to the archive has a page for every command
+help_database := "":
+for entry in [libname] do
+  dir := `if`(FileTools:-IsDirectory(entry), entry,
+              FileTools:-ParentDirectory(entry));
+  if FileTools:-Exists(cat(dir, "/Clothoids.mla")) and
+     FileTools:-Exists(cat(dir, "/Clothoids.help")) then
+    help_database := cat(dir, "/Clothoids.help");
+    break
+  end if
+end do:
+if help_database <> "" then
+  topics := HelpTools:-Database:-GetTopics(help_database);
+  Expect(member("Clothoids", topics), "help page of the package");
+  for e in [exports(Clothoids)] do
+    Expect(member(cat("Clothoids,", e), topics), sprintf("help page of %a", e))
+  end do
+elif clothoids_package = "" then
+  Expect(false, "the toolbox has its help pages")
+end if:
+
+# the examples of the help pages (the lines "    > ...") run
+help_source := cat("", getenv("CLOTHOIDS_MAPLE_HELP_SOURCE")):
+if help_source <> "" then
+  for help_page in FileTools:-ListDirectory(help_source,
+                                            'returnonly' = "*.txt") do
+    for help_line in StringTools:-Split(
+                       FileTools:-Text:-ReadFile(cat(help_source, "/",
+                                                     help_page)), "\n") do
+      if StringTools:-IsPrefix("    > ", help_line) then
+        example_error := ErrorOf(() -> parse(help_line[7 .. -1], 'statement'));
+        Expect(example_error = "", sprintf("example of %s: %s %s", help_page,
+                                           help_line[7 .. -1], example_error))
+      end if
+    end do
+  end do
+end if:
+
 if failures = 0 then
   printf("all Maple checks passed\n")
 else

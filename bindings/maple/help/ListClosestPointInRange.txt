@@ -1,0 +1,24 @@
+Clothoids[ListClosestPointInRange] - Closest points of a list of clothoids on a range of its segments
+
+Calling Sequence
+    ListClosestPointInRange(P, qx, qy, first, last)
+    ListClosestPointInRange(P, qx, qy, first, last, offset = d, convention = c, closed = b)
+
+Parameters
+    P           - list of clothoids, at least one
+    qx, qy      - lists of real constants; coordinates of the query points
+    first, last - positive integers; indices of the first and of the last clothoid of the range, from 1
+    d, c, b     - (optional) as in ListClosestPoint
+
+Description
+  - ListClosestPointInRange is ListClosestPoint on the clothoids first, ..., last of P only; s and segment still refer to the whole list.
+  - On a closed list first > last wraps around the end: the range is first, ..., nops(P), 1, ..., last. On an open list first > last raises the error "ListClosestPointInRange failed: invalid_input", as an index out of range.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):
+    The point (0, 0) is the start of the list; on the clothoids 2 and 3:
+    > ListClosestPointInRange(S, [0], [0], 2, 3);
+
+See Also
+    Clothoids, ListClosestPoint, ListClosestPointInSRange

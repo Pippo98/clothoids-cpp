@@ -1,0 +1,20 @@
+Clothoids[ListG2Cyclic] - Closed G2 clothoid spline through points
+
+Calling Sequence
+    ListG2Cyclic(x, y)
+
+Parameters
+    x, y - lists of real constants; coordinates of the points, at least 3, the last point equal to the first one
+
+Description
+  - ListG2Cyclic returns the closed G2 clothoid spline through the points: nops(x) - 1 clothoids, with continuous angle and curvature also where the curve closes (target P2).
+  - Pass closed = true to ListEval and to the closest point commands to wrap the abscissae and the ranges around the end of the curve.
+
+Examples
+    > with(Clothoids):
+    > C := ListG2Cyclic([0, 2, 4, 4, 2, 0], [0, 3, 2, 0, -1, 0]):
+    > L := ListLength(C):
+    > ListEval(C, [L + 0.5], closed = true) = ListEval(C, [0.5]);
+
+See Also
+    Clothoids, SplineAnglesCyclic, ListG2, ListEval

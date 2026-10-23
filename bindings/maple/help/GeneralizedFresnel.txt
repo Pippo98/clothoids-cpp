@@ -1,0 +1,24 @@
+Clothoids[GeneralizedFresnel] - Moments of the generalized Fresnel integrals
+
+Calling Sequence
+    GeneralizedFresnel(nk, a, b, c)
+
+Parameters
+    nk      - positive integer, at most 5; number of moments
+    a, b, c - real constants; coefficients of the phase a/2 t^2 + b t + c
+
+Description
+  - GeneralizedFresnel returns [[X[0], ..., X[nk-1]], [Y[0], ..., Y[nk-1]]], with
+        X[k] = int(t^k cos(a/2 t^2 + b t + c), t = 0 .. 1)
+        Y[k] = int(t^k sin(a/2 t^2 + b t + c), t = 0 .. 1)
+  - The point of the clothoid [x0, y0, theta0, kappa0, dkappa, L] at the abscissa s is [x0 + s X[0], y0 + s Y[0]], with a = dkappa s^2, b = kappa0 s and c = theta0.
+  - nk > 5 raises the error "GeneralizedFresnel failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > GeneralizedFresnel(3, 0.7, -1.3, 0.4);
+    The second moment X[1] by quadrature:
+    > evalf(Int(t * cos(0.35 * t^2 - 1.3 * t + 0.4), t = 0 .. 1));
+
+See Also
+    Clothoids, Fresnel

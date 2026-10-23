@@ -2,6 +2,7 @@
 #   <build>/bindings/maple/toolbox/Clothoids/
 #     Clothoids.mpl, example.mpl            the source of the package, an example
 #     lib/Clothoids.mla                     the package saved to an archive (when command-line Maple is found)
+#     lib/Clothoids.help                    its help pages, from help/*.txt (idem)
 #     lib/libclothoids_c.<ext>              the C library, found by the archive
 # Copied to ~/maple/toolbox (or installed there, see CLOTHOIDS_MAPLE_TOOLBOX_DIR), it is loaded by with(Clothoids).
 # -DCLOTHOIDS_MAPLE_EXECUTABLE=OFF skips the archive.
@@ -37,7 +38,18 @@ if(CLOTHOIDS_MAPLE_EXECUTABLE AND EXISTS "${CLOTHOIDS_MAPLE_EXECUTABLE}")
     DEPENDS Clothoids.mpl save_archive.mpl
     COMMENT "Saving the Maple package Clothoids to its archive"
     VERBATIM)
-  list(APPEND _toolbox_lib_files ${_archive})
+  file(GLOB _help_pages CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/help/*.txt)
+  set(_help ${CLOTHOIDS_MAPLE_TOOLBOX}/lib/Clothoids.help)
+  add_custom_command(OUTPUT ${_help}
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CLOTHOIDS_MAPLE_TOOLBOX}/lib
+    COMMAND ${CMAKE_COMMAND} -E env
+      CLOTHOIDS_MAPLE_HELP_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/help
+      CLOTHOIDS_MAPLE_HELP_DATABASE=${_help}
+      ${CLOTHOIDS_MAPLE_EXECUTABLE} -q ${CMAKE_CURRENT_SOURCE_DIR}/make_help.mpl
+    DEPENDS make_help.mpl ${_help_pages}
+    COMMENT "Building the help pages of the Maple package Clothoids"
+    VERBATIM)
+  list(APPEND _toolbox_lib_files ${_archive} ${_help})
 else()
   message(STATUS "Command-line Maple not found: the Maple package is not saved to an archive")
 endif()
@@ -53,9 +65,11 @@ if(CLOTHOIDS_BUILD_TESTS AND _archive)
   add_test(NAME maple_toolbox
     COMMAND ${CLOTHOIDS_MAPLE_EXECUTABLE} -q -b ${CLOTHOIDS_MAPLE_TOOLBOX}/lib -B
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clothoids.mpl)
+  set_tests_properties(maple_toolbox PROPERTIES ENVIRONMENT
+    "CLOTHOIDS_MAPLE_HELP_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/help")
   # the source of the package, with the path of the library
   add_test(NAME maple_source
     COMMAND ${CLOTHOIDS_MAPLE_EXECUTABLE} -q ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_clothoids.mpl)
   set_tests_properties(maple_source PROPERTIES ENVIRONMENT
-    "CLOTHOIDS_MAPLE_PACKAGE=${CMAKE_CURRENT_SOURCE_DIR}/Clothoids.mpl;CLOTHOIDS_C_LIBRARY=$<TARGET_FILE:clothoids_c>")
+    "CLOTHOIDS_MAPLE_PACKAGE=${CMAKE_CURRENT_SOURCE_DIR}/Clothoids.mpl;CLOTHOIDS_C_LIBRARY=$<TARGET_FILE:clothoids_c>;CLOTHOIDS_MAPLE_HELP_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}/help")
 endif()

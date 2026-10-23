@@ -1,0 +1,18 @@
+Clothoids[SplineAnglesCyclic] - Angles of the closed G2 clothoid spline through points
+
+Calling Sequence
+    SplineAnglesCyclic(x, y)
+
+Parameters
+    x, y - lists of real constants; coordinates of the points, at least 3, the last point equal to the first one
+
+Description
+  - SplineAnglesCyclic returns the angles of the tangent at the points of the closed G2 clothoid spline through them (target P2): the angle and the curvature are continuous also where the curve closes. The last angle is the first one up to a multiple of 2 Pi.
+  - ListG2Cyclic returns the spline itself.
+
+Examples
+    > with(Clothoids):
+    > SplineAnglesCyclic([0, 2, 4, 4, 2, 0], [0, 3, 2, 0, -1, 0]);
+
+See Also
+    Clothoids, ListG2Cyclic, SplineAngles

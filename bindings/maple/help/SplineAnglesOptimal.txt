@@ -1,0 +1,26 @@
+Clothoids[SplineAnglesOptimal] - Angles of the G2 clothoid spline through points that minimizes a functional
+
+Calling Sequence
+    SplineAnglesOptimal(x, y, target)
+
+Parameters
+    x, y   - lists of real constants; coordinates of the points, at least 2
+    target - string; the functional to minimize
+
+Description
+  - SplineAnglesOptimal returns the angles of the tangent at the points of the G2 clothoid spline through them whose two end angles, free, minimize the functional target:
+        "min_end_dkappa"   kappa'(0)^2 + kappa'(L)^2 (P4)
+        "min_end_lengths"  lengths of the first and of the last clothoid (P5)
+        "min_length"       total length (P6)
+        "min_kappa2"       int(kappa(s)^2, s = 0 .. L) (P7)
+        "min_dkappa2"      int(kappa'(s)^2, s = 0 .. L) (P8)
+        "min_jerk2"        int(kappa'(s)^2 + kappa(s)^4, s = 0 .. L) (P9)
+  - ListG2Optimal returns the spline itself.
+  - An unknown target raises an error that lists the targets.
+
+Examples
+    > with(Clothoids):
+    > SplineAnglesOptimal([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], "min_jerk2");
+
+See Also
+    Clothoids, ListG2Optimal, SplineAngles

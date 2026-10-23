@@ -1,0 +1,21 @@
+Clothoids[Fresnel] - Fresnel integrals [C(x), S(x)]
+
+Calling Sequence
+    Fresnel(x)
+
+Parameters
+    x - real constant; upper limit of the integrals
+
+Description
+  - Fresnel returns [C(x), S(x)] in hardware floats, with
+        C(x) = int(cos(Pi/2 t^2), t = 0 .. x)
+        S(x) = int(sin(Pi/2 t^2), t = 0 .. x)
+    the values of FresnelC(x) and FresnelS(x).
+
+Examples
+    > with(Clothoids):
+    > Fresnel(1.0);
+    > evalf([FresnelC(1), FresnelS(1)]);
+
+See Also
+    Clothoids, GeneralizedFresnel, FresnelC, FresnelS

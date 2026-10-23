@@ -1,0 +1,21 @@
+Clothoids[SetLibrary] - Use the C library libclothoids_c at a path
+
+Calling Sequence
+    SetLibrary(path)
+
+Parameters
+    path - string; path of the shared library libclothoids_c (.dylib on macOS, .so on Linux, .dll on Windows)
+
+Description
+  - SetLibrary makes the commands of the package call the C library at path, built with the clothoids library (CMake option -DCLOTHOIDS_BUILD_C_API=ON).
+  - Loaded from its toolbox, the package uses the library in the lib folder of the toolbox, next to its archive Clothoids.mla: SetLibrary is needed only to use another library, or when the package is read from its source Clothoids.mpl.
+  - The functions of the library are linked again on the first call of a command after SetLibrary.
+
+Examples
+    > with(Clothoids):
+    Read from its source, the package needs the path of the library:
+        read "Clothoids.mpl":
+        Clothoids:-SetLibrary("/path/to/libclothoids_c.dylib"):
+
+See Also
+    Clothoids

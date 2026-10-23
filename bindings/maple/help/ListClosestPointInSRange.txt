@@ -1,0 +1,25 @@
+Clothoids[ListClosestPointInSRange] - Closest points of a list of clothoids on a range of abscissae
+
+Calling Sequence
+    ListClosestPointInSRange(P, qx, qy, s_begin, s_end)
+    ListClosestPointInSRange(P, qx, qy, s_begin, s_end, offset = d, convention = c, closed = b)
+
+Parameters
+    P              - list of clothoids, at least one
+    qx, qy         - lists of real constants; coordinates of the query points
+    s_begin, s_end - real constants; abscissae of the start and of the end of the range
+    d, c, b        - (optional) as in ListClosestPoint
+
+Description
+  - ListClosestPointInSRange is ListClosestPoint on the part of the list with the abscissa in [s_begin, s_end], e.g. to follow a point moving along the curve.
+  - On an open list the range is clipped to [0, ListLength(P)], and s_begin > s_end raises the error "ListClosestPointInSRange failed: invalid_input".
+  - On a closed list the range goes forward from s_begin to s_end, wrapping around the end of the curve; it is the whole curve when s_end - s_begin >= ListLength(P).
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):
+    The end of the list, (4, 1), seen from the range [0.5, 1]:
+    > ListClosestPointInSRange(S, [4], [1], 0.5, 1.0);
+
+See Also
+    Clothoids, ListClosestPoint, ListClosestPointInRange

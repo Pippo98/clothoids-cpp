@@ -1,0 +1,24 @@
+Clothoids[ListClosestPoint] - Closest points of a list of clothoids, or of its offset curve
+
+Calling Sequence
+    ListClosestPoint(P, qx, qy)
+    ListClosestPoint(P, qx, qy, offset = d, convention = c, closed = b)
+
+Parameters
+    P      - list of clothoids [x0, y0, theta0, kappa0, dkappa, L], at least one
+    qx, qy - lists of real constants; coordinates of the query points
+    d      - (optional) real constant; distance of the offset curve, 0 (the default) for the list itself
+    c      - (optional) "ISO" (the default), offsets and t positive on the left, or "SAE", positive on the right
+    b      - (optional) true or false; true for a closed list (default false)
+
+Description
+  - ListClosestPoint returns, for each query point, the closest point of the list or of its offset curve as the list [x, y, s, t, distance, segment, orthogonal] (see ClosestPoint): s is the abscissa along the whole list and segment the index of the clothoid, from 1. orthogonal is false also when the closest point is the end of the list.
+  - The search uses a tree of the bounding boxes of the clothoids, built once per call: pass all the query points of a list in one call.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > ListClosestPoint(S, [1.5, 3.5], [0.8, 1]);
+
+See Also
+    Clothoids, ClosestPoint, ListClosestPointInRange, ListClosestPointInSRange

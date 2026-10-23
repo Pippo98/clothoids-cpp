@@ -1,0 +1,22 @@
+Clothoids[ListG1] - G1 list of clothoids through points
+
+Calling Sequence
+    ListG1(x, y)
+    ListG1(x, y, theta)
+
+Parameters
+    x, y  - lists of real constants; coordinates of the points, at least 2
+    theta - (optional) list of real constants; angles of the tangent at the points
+
+Description
+  - ListG1 returns the list of nops(x) - 1 clothoids from each point to the next one with the angles theta: the angle is continuous, the curvature jumps at the points.
+  - Without theta the angles are those of the biarcs through each triple of consecutive points.
+  - With the angles of SplineAngles, SplineAnglesCyclic or SplineAnglesOptimal the list is a G2 spline.
+
+Examples
+    > with(Clothoids):
+    > G := ListG1([0, 1, 2, 3], [0, 1, 0, 1]):
+    > map(c -> c[3], G);
+
+See Also
+    Clothoids, G1, ListG2, SplineAngles

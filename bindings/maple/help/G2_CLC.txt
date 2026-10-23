@@ -1,0 +1,21 @@
+Clothoids[G2_CLC] - G2 Hermite interpolation with a clothoid, a segment and a clothoid
+
+Calling Sequence
+    G2_CLC(p0, p1)
+
+Parameters
+    p0 - list [x, y, theta, kappa]; initial curve state, kappa <> 0
+    p1 - list [x, y, theta, kappa]; final curve state, kappa <> 0
+
+Description
+  - G2_CLC returns a list of three clothoids, the middle one a segment (zero curvature), that goes from the state p0 to the state p1 with continuous angle and curvature.
+  - A zero curvature at an end raises the error "G2_CLC failed: invalid_input"; the other failures raise an error with their status.
+
+Examples
+    > with(Clothoids):
+    > P := G2_CLC([-1, 0, -1, 2], [1, 0, 0.3, 0.4]):
+    The curvature and its derivative on the segment:
+    > P[2][4 .. 5];
+
+See Also
+    Clothoids, G2_3arc, G2_2arc

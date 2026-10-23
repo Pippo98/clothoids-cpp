@@ -1,0 +1,22 @@
+Clothoids[SplineAngles] - Angles of the G2 clothoid spline through points, with assigned end angles
+
+Calling Sequence
+    SplineAngles(x, y, theta_init, theta_end)
+
+Parameters
+    x, y       - lists of real constants; coordinates of the points, at least 2
+    theta_init - real constant; angle of the tangent at the first point
+    theta_end  - real constant; angle of the tangent at the last point
+
+Description
+  - SplineAngles returns the angles of the tangent at the points (x[i], y[i]) for which the clothoids between consecutive points join with continuous curvature, with the given end angles (target P1 of Bertolazzi and Frego, "Interpolating clothoid splines with curvature continuity").
+  - ListG2 returns the spline itself.
+
+Examples
+    > with(Clothoids):
+    > theta := SplineAngles([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2);
+    The spline, one clothoid between each pair of points:
+    > S := ListG1([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], theta):
+
+See Also
+    Clothoids, ListG2, SplineAnglesCyclic, SplineAnglesOptimal, ListG1

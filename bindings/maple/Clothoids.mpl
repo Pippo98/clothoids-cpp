@@ -7,6 +7,7 @@
 #   <build>/bindings/maple/toolbox/Clothoids/lib/Clothoids.mla
 # Copied (or installed) to ~/maple/toolbox, it is loaded by
 #   with(Clothoids):
+# and ?Clothoids shows its help pages (bindings/maple/help).
 # This file can also be read as it is, with the path of the library:
 #   read "Clothoids.mpl":
 #   Clothoids:-SetLibrary("/path/to/libclothoids_c.so"):  # .dylib, .dll
@@ -19,7 +20,7 @@
 # A failure raises an error with the status of the library.
 
 Clothoids := module()
-  description "G2 clothoids, G2 Hermite interpolation and G2 clothoid splines";
+  description "G2 clothoids: Hermite interpolation, splines, evaluation and closest points";
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G2_3arc,
          G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
@@ -59,12 +60,14 @@ Clothoids := module()
 
   # Path of the shared library with the C interface.
   SetLibrary := proc(path::string)
+    description "use the C library libclothoids_c at path";
     lib := path;
     ext := table();
     NULL
   end proc;
 
   StatusName := proc(status::integer)
+    description "name of a status code of the library";
     if 0 <= status and status < nops(statusNames) then
       statusNames[status + 1]
     else
@@ -256,6 +259,7 @@ Clothoids := module()
 
   # [C(x), S(x)]
   Fresnel := proc(x::realcons)
+    description "Fresnel integrals [C(x), S(x)]";
     local cs;
     Init();
     cs := Array(1 .. 2, datatype = float[8]);
@@ -267,6 +271,7 @@ Clothoids := module()
   # X_k = int_0^1 t^k cos(a/2 t^2 + b t + c) dt
   GeneralizedFresnel := proc(nk::posint, a::realcons, b::realcons,
                              c::realcons)
+    description "moments of the generalized Fresnel integrals";
     local C, S;
     Init();
     C := Array(1 .. nk, datatype = float[8]);
@@ -279,6 +284,7 @@ Clothoids := module()
   # G1 Hermite interpolation: one clothoid.
   G1 := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
              y1::realcons, theta1::realcons)
+    description "G1 Hermite interpolation: one clothoid between two points with their angles";
     local c;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
@@ -289,6 +295,7 @@ Clothoids := module()
 
   # G2 Hermite interpolation between the curve states p0 and p1.
   G2_3arc := proc(p0::list(realcons), p1::list(realcons))
+    description "G2 Hermite interpolation with three clothoids";
     local out;
     Init();
     out := Array(1 .. 18, datatype = float[8]);
@@ -297,6 +304,7 @@ Clothoids := module()
   end proc;
 
   G2_2arc := proc(p0::list(realcons), p1::list(realcons))
+    description "G2 Hermite interpolation with two clothoids";
     local out;
     Init();
     out := Array(1 .. 12, datatype = float[8]);
@@ -305,6 +313,7 @@ Clothoids := module()
   end proc;
 
   G2_CLC := proc(p0::list(realcons), p1::list(realcons))
+    description "G2 Hermite interpolation with a clothoid, a segment and a clothoid";
     local out;
     Init();
     out := Array(1 .. 18, datatype = float[8]);
@@ -315,6 +324,7 @@ Clothoids := module()
   # Angles of the G2 spline through the points (x[i], y[i]).
   SplineAngles := proc(x::list(realcons), y::list(realcons),
                        theta_init::realcons, theta_end::realcons)
+    description "angles of the G2 clothoid spline through points, with assigned end angles";
     local n, theta;
     Init();
     n     := nops(x);
@@ -325,6 +335,7 @@ Clothoids := module()
   end proc;
 
   SplineAnglesCyclic := proc(x::list(realcons), y::list(realcons))
+    description "angles of the closed G2 clothoid spline through points";
     local n, theta;
     Init();
     n     := nops(x);
@@ -338,6 +349,7 @@ Clothoids := module()
   # "min_dkappa2" or "min_jerk2".
   SplineAnglesOptimal := proc(x::list(realcons), y::list(realcons),
                               target::string)
+    description "angles of the G2 clothoid spline through points that minimizes a functional";
     local n, theta;
     Init();
     n     := nops(x);
@@ -351,6 +363,7 @@ Clothoids := module()
   # G1 list; without theta the angles are guessed.
   ListG1 := proc(x::list(realcons), y::list(realcons),
                  theta::list(realcons) := [])
+    description "G1 list of clothoids through points";
     local n, X, Y, T;
     Init();
     n := nops(x);
@@ -368,6 +381,7 @@ Clothoids := module()
 
   ListG2 := proc(x::list(realcons), y::list(realcons), theta_init::realcons,
                  theta_end::realcons)
+    description "G2 clothoid spline through points, with assigned end angles";
     local n, X, Y, a, b;
     Init();
     n := nops(x);
@@ -382,6 +396,7 @@ Clothoids := module()
   ListG2Kappa := proc(x::list(realcons), y::list(realcons),
                       theta_init::realcons, kappa_init::realcons,
                       theta_end::realcons, kappa_end::realcons)
+    description "G2 clothoid spline through points, with assigned end angles and curvatures";
     local n, X, Y, a, ka, b, kb;
     Init();
     n  := nops(x);
@@ -397,6 +412,7 @@ Clothoids := module()
   end proc;
 
   ListG2Cyclic := proc(x::list(realcons), y::list(realcons))
+    description "closed G2 clothoid spline through points";
     local n, X, Y;
     Init();
     n := nops(x);
@@ -407,6 +423,7 @@ Clothoids := module()
   end proc;
 
   ListG2Optimal := proc(x::list(realcons), y::list(realcons), target::string)
+    description "G2 clothoid spline through points that minimizes a functional";
     local n, X, Y, t;
     Init();
     n := nops(x);
@@ -422,6 +439,7 @@ Clothoids := module()
   # points are on the ISO offset curve, closed = true wraps the abscissae.
   ListEval := proc(P::list(list(realcons)), s::list(realcons),
                    {offset::realcons := 0, closed::truefalse := false})
+    description "points, angles and curvatures of a list of clothoids, or of its offset curve";
     local ns, xs, ys, th, k;
     Init();
     ns := nops(s);
@@ -437,6 +455,7 @@ Clothoids := module()
   end proc;
 
   ListLength := proc(P::list(list(realcons)))
+    description "length of a list of clothoids";
     local c;
     add(c[6], c in P)
   end proc;
@@ -451,6 +470,7 @@ Clothoids := module()
   ClosestPoint := proc(C::list(realcons), qx::list(realcons),
                        qy::list(realcons), {offset::realcons := 0,
                        convention::string := "ISO"})
+    description "closest points of a clothoid, or of its offset curve";
     Init();
     ClosestOutput("ClosestPoint", qx, qy, offset, convention,
                   (nq, X, Y, o, c, out) -> ext["closest_point"](Floats(C), nq, X,
@@ -462,6 +482,7 @@ Clothoids := module()
                            qy::list(realcons), {offset::realcons := 0,
                            convention::string := "ISO",
                            closed::truefalse := false})
+    description "closest points of a list of clothoids, or of its offset curve";
     Init();
     ClosestOutput("ListClosestPoint", qx, qy, offset, convention,
                   (nq, X, Y, o, c, out) -> ext["list_closest_point"](nops(P),
@@ -475,6 +496,7 @@ Clothoids := module()
                                   last::posint, {offset::realcons := 0,
                                   convention::string := "ISO",
                                   closed::truefalse := false})
+    description "closest points of a list of clothoids on a range of its segments";
     Init();
     ClosestOutput("ListClosestPointInRange", qx, qy, offset, convention,
                   (nq, X, Y, o, c, out) -> ext["list_closest_point_in_range"](
@@ -490,6 +512,7 @@ Clothoids := module()
                                    s_end::realcons, {offset::realcons := 0,
                                    convention::string := "ISO",
                                    closed::truefalse := false})
+    description "closest points of a list of clothoids on a range of abscissae";
     Init();
     ClosestOutput("ListClosestPointInSRange", qx, qy, offset, convention,
                   (nq, X, Y, o, c, out) -> ext["list_closest_point_in_s_range"](

@@ -1,0 +1,22 @@
+Clothoids[ListG2] - G2 clothoid spline through points, with assigned end angles
+
+Calling Sequence
+    ListG2(x, y, theta_init, theta_end)
+
+Parameters
+    x, y       - lists of real constants; coordinates of the points, at least 2
+    theta_init - real constant; angle of the tangent at the first point
+    theta_end  - real constant; angle of the tangent at the last point
+
+Description
+  - ListG2 returns the G2 clothoid spline through the points (x[i], y[i]): nops(x) - 1 clothoids, with continuous angle and curvature at the points and the given end angles (target P1 of Bertolazzi and Frego, "Interpolating clothoid splines with curvature continuity").
+  - The angles at the points are those of SplineAngles.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):
+    The curvature at the end of the first clothoid and at the start of the second one:
+    > S[1][4] + S[1][5] * S[1][6], S[2][4];
+
+See Also
+    Clothoids, SplineAngles, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListEval
