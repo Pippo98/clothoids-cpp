@@ -1,18 +1,31 @@
-# Unit tests of the Maple package, run by CTest (maple_bindings) or with
+# Unit tests of the Maple package. CTest (maple_bindings) runs them in
+# command-line Maple, with the paths in the environment:
 #   CLOTHOIDS_MAPLE_PACKAGE=<path of Clothoids.mpl> \
 #   CLOTHOIDS_C_LIBRARY=<path of libclothoids_c> maple -q test_clothoids.mpl
+# the exit status is 1 when a check fails. In a worksheet, assign the paths
+# before reading this file:
+#   restart;
+#   clothoids_package := "<path of Clothoids.mpl>":
+#   clothoids_library := "<path of libclothoids_c>":
+#   read "<path of test_clothoids.mpl>";
 # The results are checked against Maple's own quadrature and Fresnel integrals
 # and against the geometry they must have (end points, angles, curvature
-# continuity), so that a wrong marshalling of the arrays shows up. The exit
-# status is 1 when a check fails.
+# continuity), so that a wrong marshalling of the arrays shows up.
 
-package_file := getenv("CLOTHOIDS_MAPLE_PACKAGE"):
-read package_file:
-if not type(Clothoids, `module`) then
-  printf("FAILED: cannot read the package %a\n", package_file);
-  `quit`(1)
+if not assigned(clothoids_package) then
+  clothoids_package := getenv("CLOTHOIDS_MAPLE_PACKAGE")
 end if:
-Clothoids:-SetLibrary(getenv("CLOTHOIDS_C_LIBRARY")):
+if not assigned(clothoids_library) then
+  clothoids_library := getenv("CLOTHOIDS_C_LIBRARY")
+end if:
+read clothoids_package:
+if not type(Clothoids, `module`) then
+  printf("FAILED: cannot read the package %a\n", clothoids_package);
+  if not IsWorksheetInterface() then
+    `quit`(1)
+  end if
+end if:
+Clothoids:-SetLibrary(clothoids_library):
 with(Clothoids):
 
 Digits   := 16:  # the checks below compare hardware floats
@@ -275,4 +288,7 @@ if failures = 0 then
 else
   printf("%d Maple checks failed\n", failures)
 end if:
-`quit`(`if`(failures = 0, 0, 1)):
+# the exit status for CTest; in a worksheet quit would not end the session
+if not IsWorksheetInterface() then
+  `quit`(`if`(failures = 0, 0, 1))
+end if:
