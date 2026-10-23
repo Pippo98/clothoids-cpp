@@ -97,8 +97,8 @@ namespace clothoids {
     real_type t{ 0 };             ///< Signed distance of q from the (offset) curve, along the normal at s.
     real_type distance{ 0 };      ///< Distance |q - point|.
     std::size_t segment{ 0 };     ///< Index of the segment of a list containing the point; 0 for a single curve.
-    bool orthogonal{ false };     ///< False when the closest point is an end of the curve or of the range of the search
-                                  ///< and q is not on the normal there.
+    bool orthogonal{ false };     ///< False when the closest point is an end of the curve or of the range of the search,
+                                  ///< or a cusp of the offset curve, and q is not on the normal there.
 
     /// @brief True when status is Status::ok.
     [[nodiscard]] bool ok() const noexcept;

@@ -231,8 +231,9 @@ namespace clothoids {
     /// The point of the arc, or of an offset curve, at minimum distance from a query point q. With offset 0 the
     /// algorithm is that of E. Bertolazzi, M. Frego, "Point-clothoid distance and projection computation", SIAM J.
     /// Sci. Comput. 41(5), 2019; with an offset, an osculating circle iteration on pieces of the arc that turn by a
-    /// small angle, found by halving the arc. Neither cost grows with the number of turns. Where the offset curve has
-    /// cusps (offset kappa(s) = 1 with ISO) the orthogonality of the projection is not defined.
+    /// small angle, found by halving the arc. Neither cost grows with the number of turns. The offset curve has a cusp
+    /// where offset kappa(s) = 1 (ISO): it stops there and turns back, and the cusp can be the closest point with q off
+    /// its normal (orthogonal false).
     /// @{
 
     /// @brief Closest point of the offset curve eval_ISO(s, offset), s in [0, length()].

@@ -148,8 +148,8 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
       % [x, y, s, t, iflag, dst] = obj.closest_point(qx, qy) is the point (x, y) of the curve closest to each query
       % point (qx, qy): s is its abscissa, t the signed distance of the query point along the left normal (when the
       % projection is orthogonal the query point is obj.eval(s, t)), dst the distance and iflag 1 when the
-      % projection is orthogonal, -1 when the closest point is an end of the curve and the query point is not on the
-      % normal there. A ClothoidList also returns the index of the segment as 7th output.
+      % projection is orthogonal, -1 when the closest point is an end of the curve or a cusp of the offset curve and
+      % the query point is not on the normal there. A ClothoidList also returns the index of the segment as 7th output.
       % obj.closest_point(qx, qy, offset) is the closest point of the offset curve, positive on the left, and t the
       % signed distance from it.
       % obj.closest_point(qx, qy, offset, 'SAE') uses the SAE convention: positive offsets and t on the right;

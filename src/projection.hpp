@@ -15,6 +15,7 @@ namespace clothoids::detail {
   struct ArcProjection {
     real_type s{ 0 };
     bool converged{ true };  // false when an iteration hit its limit: s is the best estimate
+    bool cusp{ false };      // the offset curve stops at s (1 = offset kappa): q need not be on the normal there
   };
 
   // Projection on the arc (offset 0): E. Bertolazzi, M. Frego, "Point-clothoid distance and projection computation",

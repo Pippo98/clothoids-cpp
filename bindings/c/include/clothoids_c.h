@@ -378,7 +378,7 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
  * s its abscissa; t is the signed distance of the query point from the offset curve along the normal, the left one with
  * #CLOTHOIDS_ISO and the right one with #CLOTHOIDS_SAE; segment is the index of the segment of a list (0 for a
  * clothoid); orthogonal is 1 when the query point is on the normal at the closest point, 0 when the closest point is
- * an end of the curve or of the range and the query point is not on the normal there.
+ * an end of the curve or of the range, or a cusp of the offset curve, and the query point is not on the normal there.
  *
  * The functions return #CLOTHOIDS_NOT_CONVERGED when an iteration hit its limit for some query point (all the points
  * are written, with the best estimates). The list functions build the spatial index of the list once per call: pass

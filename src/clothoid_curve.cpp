@@ -230,8 +230,8 @@ namespace clothoids {
     r.t                           = dx * n.x + dy * n.y;
     r.distance                    = std::hypot(dx, dy);
     // Inside the arc the projection is orthogonal by construction, but not at a cusp of the offset curve (where it
-    // stops, 1 = offset kappa); at an end only if q - point is along the normal.
-    const bool inside          = r.s > 0 && r.s < m_length && std::abs(1 - offset * kappa(r.s)) > 1e-10;
+    // stops and turns back, 1 = offset kappa); there and at an end only if q - point is along the normal.
+    const bool inside          = r.s > 0 && r.s < m_length && !p.cusp;
     const real_type tangential = std::abs(dx * n.y - dy * n.x);
     r.orthogonal               = inside || tangential <= 1e-8 * r.distance;
     return r;

@@ -421,7 +421,8 @@ Clothoids := module()
   # (x, y) is the closest point and s its abscissa, t the signed distance of
   # the query point from the offset curve along the left (convention = "ISO")
   # or right ("SAE") normal; orthogonal is false when the closest point is an
-  # end and the query point is not on the normal there.
+  # end or a cusp of the offset curve and the query point is not on the normal
+  # there.
   ClosestPoint := proc(C::list(realcons), qx::list(realcons),
                        qy::list(realcons), {offset::realcons := 0,
                        convention::string := "ISO"})

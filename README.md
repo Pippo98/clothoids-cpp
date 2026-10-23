@@ -196,7 +196,7 @@ Conventions:
 ```cpp
 const clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);  // or (qx, qy, offset)
 // p.point, p.s: the closest point and its abscissa; p.t: signed distance of q, positive on the left;
-// p.distance; p.segment: index of the segment; p.orthogonal: false when p is an end and q is off its normal
+// p.distance; p.segment: index of the segment; p.orthogonal: false when p is an end or a cusp and q is off its normal
 const auto near = path.closest_point_in_s_range_ISO(qx, qy, s_prev - 1, s_prev + 5);  // tracking along the path
 ```
 
@@ -206,11 +206,12 @@ offset curve an osculating circle iteration on pieces of the arc that turn by
 at most 15 degrees, found by halving the arc and skipping the halves that
 cannot hold a closer point (bounded by nested osculating circles), so that the
 cost does not grow with the number of turns either. `t` is the signed distance
-of the query point from the
-(offset) curve along the normal at `s`: when `orthogonal` is true the query
-point is `eval_ISO(s, offset + t)`. Where an offset curve has cusps
-(`offset κ = 1`) the closest point can be a cusp, which is not an orthogonal
-projection.
+of the query point from the (offset) curve along the normal at `s`: when
+`orthogonal` is true the query point is `eval_ISO(s, offset + t)`. Inside a
+curve the closest point is orthogonal, except at a cusp of an offset curve
+(`offset κ = 1`, where it stops and turns back): there, and at an end of the
+curve or of the range of the search, `orthogonal` is true only if the query
+point is on the normal.
 
 A list keeps a spatial index: a complete binary tree of the bounding boxes of
 its segments, whose nodes cover runs of consecutive segments

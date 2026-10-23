@@ -264,6 +264,40 @@ TEST_CASE("closest point conventions", "[closest]") {
     CHECK(on_curve.distance < 1e-12);
     CHECK(on_curve.orthogonal);
   }
+  SECTION("closest point at a cusp of the offset curve") {
+    // the offset curve at 0.5 stops where kappa = 2 (s = 1.5) and turns back: beyond its tip the tip is the closest
+    // point, with q off its normal
+    const ClothoidCurve arc(0, 0, 0.3, 0.5, 1, 2);
+    const Vec2 tip       = arc.eval_ISO(1.5, 0.5);
+    const Vec2 T         = arc.tangent(1.5);
+    const Vec2 N         = arc.normal(1.5);
+    const ClosestPoint r = arc.closest_point_ISO(tip.x + 0.3 * T.x + 0.1 * N.x, tip.y + 0.3 * T.y + 0.1 * N.y, 0.5);
+    CHECK(r.ok());
+    CHECK_THAT(r.s, WithinAbs(1.5, 1e-14));
+    CHECK_THAT(r.distance, WithinAbs(std::hypot(0.3, 0.1), 1e-14));
+    CHECK_FALSE(r.orthogonal);
+    CHECK_THAT(r.t, WithinAbs(0.1, 1e-14));  // only the normal part of q - point
+
+    // an offset much larger than the radius of curvature at the start: the curvature at the cusp has a large rounding
+    // error, which a fixed threshold on 1 - offset kappa did not cover
+    const ClothoidCurve wide(0, 0, 0, 1, -1, 1);
+    const double offset = 1e7;
+    const double s_cusp = (1 / offset - 1) / -1.0;  // where kappa = 1 / offset
+    const Vec2 wide_tip = wide.eval_ISO(s_cusp, offset);
+    const Vec2 wide_T   = wide.tangent(s_cusp);
+    const Vec2 wide_N   = wide.normal(s_cusp);
+    int at_cusp         = 0;
+    for (int i = 0; i < 32; ++i) {
+      const double a       = 2 * clothoids::pi * i / 32;
+      const double qx      = wide_tip.x + 1e5 * (std::cos(a) * wide_T.x + std::sin(a) * wide_N.x);
+      const double qy      = wide_tip.y + 1e5 * (std::cos(a) * wide_T.y + std::sin(a) * wide_N.y);
+      const ClosestPoint p = wide.closest_point_ISO(qx, qy, offset);
+      INFO("angle " << a);
+      check_consistency(wide, p, qx, qy, offset);
+      at_cusp += p.s == s_cusp ? 1 : 0;
+    }
+    CHECK(at_cusp > 8);
+  }
   SECTION("degenerate arcs") {
     const ClosestPoint point = ClothoidCurve(1, 2, 0.5, 0, 0, 0).closest_point_ISO(4, 6);
     CHECK(point.s == 0);

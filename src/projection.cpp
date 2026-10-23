@@ -449,8 +449,10 @@ namespace clothoids::detail {
     // 1 = offset kappa(s).
     std::array<real_type, 4> breaks{ 0, L, L, L };
     std::size_t nbreaks = 1;
+    real_type s_cusp    = -1;
     if (dk != 0) {
-      for (const real_type s : { -c.kappa_begin() / dk, (1 / offset - c.kappa_begin()) / dk }) {
+      s_cusp = (1 / offset - c.kappa_begin()) / dk;
+      for (const real_type s : { -c.kappa_begin() / dk, s_cusp }) {
         if (s > 0 && s < L) {
           breaks[nbreaks++] = s;
         }
@@ -533,6 +535,9 @@ namespace clothoids::detail {
         stack[top++] = first;
       }
     }
+    // The cusp is a candidate at its exact abscissa (a break). A circle offset by its radius, up to the rounding of
+    // offset kappa, is its center: every point is a cusp.
+    best.cusp = best.s == s_cusp || (dk == 0 && std::abs(1 - offset * c.kappa_begin()) <= 4 * machine_epsilon);
     return best;
   }
 
