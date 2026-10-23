@@ -375,10 +375,13 @@ S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ```
 
-See `bindings/maple/example.mpl`. Maple was not available while writing the
-package: the C interface is tested by loading the library with `dlopen` and
-calling it through function pointers as `define_external` does
-(`c_api_dlopen` test), the Maple code itself is untested.
+See `bindings/maple/example.mpl`. The C interface is tested by loading the
+library with `dlopen` and calling it through function pointers as
+`define_external` does (`c_api_dlopen` test). When command-line Maple is
+found (`CLOTHOIDS_MAPLE_EXECUTABLE`), the `maple_bindings` test runs
+`bindings/maple/tests/test_clothoids.mpl`, which checks every procedure of the
+package against Maple's own quadrature and Fresnel integrals and against the
+geometry of the results (tested with Maple 2025.2).
 
 ## Performance
 
@@ -538,7 +541,7 @@ benchmarks/          fixed against dynamic lists, static against shared library
 bindings/python/     pybind11 module and its tests
 bindings/matlab/     MEX files, MATLAB classes, example, MEX API emulation for the tests
 bindings/c/          C interface (libclothoids_c) and its dlopen test
-bindings/maple/      Maple package on the C interface, example
+bindings/maple/      Maple package on the C interface, example, tests
 tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration

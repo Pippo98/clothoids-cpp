@@ -1,0 +1,278 @@
+# Unit tests of the Maple package, run by CTest (maple_bindings) or with
+#   CLOTHOIDS_MAPLE_PACKAGE=<path of Clothoids.mpl> \
+#   CLOTHOIDS_C_LIBRARY=<path of libclothoids_c> maple -q test_clothoids.mpl
+# The results are checked against Maple's own quadrature and Fresnel integrals
+# and against the geometry they must have (end points, angles, curvature
+# continuity), so that a wrong marshalling of the arrays shows up. The exit
+# status is 1 when a check fails.
+
+package_file := getenv("CLOTHOIDS_MAPLE_PACKAGE"):
+read package_file:
+if not type(Clothoids, `module`) then
+  printf("FAILED: cannot read the package %a\n", package_file);
+  `quit`(1)
+end if:
+Clothoids:-SetLibrary(getenv("CLOTHOIDS_C_LIBRARY")):
+with(Clothoids):
+
+Digits   := 16:  # the checks below compare hardware floats
+failures := 0:
+
+Expect := proc(ok, what::string)
+  global failures;
+  if evalb(ok) <> true then
+    printf("FAILED: %s\n", what);
+    failures := failures + 1
+  end if;
+  NULL
+end proc:
+
+Near := (a, b, tol) -> evalb(abs(a - b) <= tol):
+
+NearList := proc(a, b, tol)
+  local i;
+  evalb(nops(a) = nops(b) and max(0, seq(abs(a[i] - b[i]), i = 1 .. nops(a))) <= tol)
+end proc:
+
+# Message of the error raised by f(), "" if none.
+ErrorOf := proc(f)
+  try
+    f();
+    ""
+  catch:
+    StringTools:-FormatMessage(lastexception[2 .. -1])
+  end try
+end proc:
+
+# State [x, y, theta, kappa] at s of the clothoid c, by Maple's quadrature.
+Quadrature := proc(c::list, s)
+  local t, theta;
+  theta := c[3] + c[4] * t + c[5] * t^2 / 2;
+  [c[1] + evalf(Int(cos(theta), t = 0 .. s)),
+   c[2] + evalf(Int(sin(theta), t = 0 .. s)),
+   eval(theta, t = s), c[4] + c[5] * s]
+end proc:
+
+# State [x, y, theta, kappa] at s of the list P.
+State := proc(P, s, {closed::truefalse := false})
+  local e;
+  e := ListEval(P, [s], ':-closed' = closed);
+  [e[1][1], e[2][1], e[3][1], e[4][1]]
+end proc:
+
+# Largest jump of position, angle and curvature between consecutive clothoids;
+# with closed = true also between the last and the first.
+Joints := proc(P, {closed::truefalse := false})
+  local i, j, a, b, n, jump;
+  n    := nops(P);
+  jump := 0;
+  for i to `if`(closed, n, n - 1) do
+    j    := `if`(i = n, 1, i + 1);
+    a    := Quadrature(P[i], P[i][6]);
+    b    := P[j];
+    jump := max(jump, abs(a[1] - b[1]), abs(a[2] - b[2]),
+                abs(sin(a[3] - b[3])), abs(a[4] - b[4]))
+  end do;
+  jump
+end proc:
+
+# -- Status names and Fresnel integrals -------------------------------------
+
+Expect(StatusName(0) = "ok" and StatusName(2) = "not_converged" and
+       StatusName(6) = "out_of_memory" and StatusName(7) = "unknown",
+       "status names"):
+
+for x in [1.0, -2.5, 0.01, 7.3] do
+  f := Fresnel(x);
+  Expect(Near(f[1], evalf[20](FresnelC(x)), 1e-14) and
+         Near(f[2], evalf[20](FresnelS(x)), 1e-14),
+         sprintf("Fresnel(%g)", x))
+end do:
+
+for abc in [[0.7, -1.3, 0.4], [10, 2, 0], [0.005, 0.3, -1], [0, 0, 0]] do
+  g := GeneralizedFresnel(3, op(abc));
+  q := [seq(evalf(Int(t^k * cos(abc[1] / 2 * t^2 + abc[2] * t + abc[3]),
+                      t = 0 .. 1)), k = 0 .. 2)],
+       [seq(evalf(Int(t^k * sin(abc[1] / 2 * t^2 + abc[2] * t + abc[3]),
+                      t = 0 .. 1)), k = 0 .. 2)];
+  Expect(NearList(g[1], q[1], 1e-12) and NearList(g[2], q[2], 1e-12),
+         sprintf("GeneralizedFresnel%a", abc))
+end do:
+
+# -- Evaluation ---------------------------------------------------------------
+
+c := [0.5, 0.25, -1.2, 1.5, -2.0, 1.3]:
+for s in [0, 0.4, 1.3] do
+  Expect(NearList(State([c], s), Quadrature(c, s), 1e-12),
+         sprintf("ListEval of a clothoid at %g", s))
+end do:
+e := ListEval([c], [0.7], offset = 0.3):
+p := Quadrature(c, 0.7):
+Expect(Near(e[1][1], p[1] - 0.3 * sin(p[3]), 1e-12) and
+       Near(e[2][1], p[2] + 0.3 * cos(p[3]), 1e-12),
+       "ListEval with an offset, on the left"):
+Expect(ErrorOf(() -> ListEval([], [0])) = "ListEval failed: invalid_input",
+       "ListEval of an empty list"):
+
+# -- G1 and G2 Hermite interpolation ------------------------------------------
+
+c := G1(0, 0, 0.3, 2, 1, -0.4):
+Expect(NearList(c[1 .. 3], [0, 0, 0.3], 1e-15) and
+       NearList(Quadrature(c, c[6])[1 .. 3], [2, 1, -0.4], 1e-9),
+       "G1 joins the two points with their angles"):
+Expect(ErrorOf(() -> G1(1, 1, 0, 1, 1, 0)) = "G1 failed: invalid_input",
+       "G1 between coincident points"):
+
+for problem in [[G2_3arc, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
+                [G2_2arc, [0, 0, 0, 0.1], [4, 1, 0.3, -0.1], 2],
+                [G2_CLC, [-1, 0, -1, 2], [1, 0, 0.3, 0.4], 3]] do
+  P := problem[1](problem[2], problem[3]);
+  Expect(nops(P) = problem[4] and NearList(P[1][1 .. 4], problem[2], 1e-12) and
+         NearList(Quadrature(P[-1], P[-1][6]), problem[3], 1e-9) and
+         Joints(P) < 1e-9,
+         sprintf("%a is G2 from %a to %a", problem[1], problem[2], problem[3]))
+end do:
+Expect(ErrorOf(() -> G2_2arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3])) =
+       "G2_2arc failed: not_converged", "G2_2arc without a solution"):
+
+# -- Splines ------------------------------------------------------------------
+
+x := [0, 1, 2, 3, 4]:
+y := [0, 1, 0.5, 2, 1]:
+
+# the list passes through the points with the angles theta
+Through := proc(P, x, y, theta)
+  local n;
+  n := nops(x);
+  evalb(nops(P) = n - 1 and
+        NearList(map(c -> c[1], P), x[1 .. n - 1], 1e-12) and
+        NearList(map(c -> c[2], P), y[1 .. n - 1], 1e-12) and
+        NearList(map(c -> c[3], P), theta[1 .. n - 1], 1e-12) and
+        NearList(Quadrature(P[-1], P[-1][6])[1 .. 3], [x[n], y[n], theta[n]],
+                 1e-9))
+end proc:
+
+theta := SplineAngles(x, y, 0.3, -0.2):
+Expect(nops(theta) = 5 and theta[1] = 0.3 and theta[5] = -0.2,
+       "SplineAngles keeps the end angles"):
+S := ListG2(x, y, 0.3, -0.2):
+Expect(Through(S, x, y, theta) and Joints(S) < 1e-9,
+       "ListG2 is G2 through the points, with the angles of SplineAngles"):
+
+K := ListG2Kappa(x, y, 0.3, 0.1, -0.2, -0.1):
+e := Quadrature(K[-1], K[-1][6]):
+Expect(nops(K) = 8 and NearList(K[1][1 .. 4], [0, 0, 0.3, 0.1], 1e-12) and
+       NearList(e, [4, 1, -0.2, -0.1], 1e-9) and Joints(K) < 1e-9,
+       "ListG2Kappa is G2 with the end curvatures"):
+
+for target in ["min_end_dkappa", "min_end_lengths", "min_length",
+               "min_kappa2", "min_dkappa2", "min_jerk2"] do
+  theta := SplineAnglesOptimal(x, y, target);
+  P     := ListG2Optimal(x, y, target);
+  Expect(Through(P, x, y, theta) and Joints(P) < 1e-9,
+         sprintf("ListG2Optimal %s", target))
+end do:
+Expect(ErrorOf(() -> ListG2Optimal(x, y, "min_fuel")) =
+       sprintf("unknown target min_fuel, one of %a",
+               ["min_end_dkappa", "min_end_lengths", "min_length",
+                "min_kappa2", "min_dkappa2", "min_jerk2"]),
+       "unknown target"):
+
+cx := [0, 2, 4, 4, 2, 0]:
+cy := [0, 3, 2, 0, -1, 0]:
+theta := SplineAnglesCyclic(cx, cy):
+C := ListG2Cyclic(cx, cy):
+Expect(nops(C) = 5 and NearList(map(c -> c[3], C), theta[1 .. 5], 1e-12) and
+       Joints(C, closed = true) < 1e-9,
+       "ListG2Cyclic is a closed G2 curve"):
+Expect(NearList(State(C, ListLength(C) + 0.5, closed = true), State(C, 0.5),
+                1e-12),
+       "ListEval wraps the abscissae of a closed list"):
+
+theta := SplineAngles(x, y, 0.3, -0.2):
+Expect(Through(ListG1(x, y, theta), x, y, theta),
+       "ListG1 with angles"):
+G := ListG1(x, y):
+Expect(nops(G) = 4 and Near(Quadrature(G[-1], G[-1][6])[1], 4, 1e-9),
+       "ListG1 with guessed angles"):
+
+# -- Closest points ------------------------------------------------------------
+
+line := [0, 0, 0, 0, 0, 4]:
+r := ClosestPoint(line, [2, -1], [1, 0]):
+Expect(NearList(r[1][1 .. 6], [2, 0, 2, 1, 1, 1], 1e-15) and r[1][7] = true,
+       "closest point of a segment"):
+Expect(r[2][3] = 0 and r[2][7] = false,
+       "closest point behind the start: not orthogonal"):
+r := ClosestPoint(line, [2], [1], offset = 0.5):
+Expect(NearList(r[1][1 .. 4], [2, 0.5, 2, 0.5], 1e-15),
+       "closest point of an offset curve, ISO"):
+r := ClosestPoint(line, [2], [1], offset = 0.5, convention = "SAE"):
+Expect(NearList(r[1][1 .. 4], [2, -0.5, 2, -1.5], 1e-15),
+       "closest point of an offset curve, SAE"):
+Expect(ErrorOf(() -> ClosestPoint(line, [1], [1], convention = "XYZ")) =
+       "unknown convention XYZ, one of ISO, SAE", "unknown convention"):
+Expect(ErrorOf(() -> ClosestPoint(line, [1, 2], [1])) =
+       "qx and qy must have the same length", "query points"):
+
+# on a clothoid: q - point along the normal (or the point at an end), t its
+# normal component, and no sample of the curve closer
+c := [0.5, 0.25, -1.2, 1.5, -2.0, 1.3]:
+for q in [[1, 1], [0, -1], [2, 0.3]] do
+  r := ClosestPoint(c, [q[1]], [q[2]])[1];
+  p := Quadrature(c, r[3]);
+  samples := ListEval([c], [seq(c[6] * i / 400, i = 0 .. 400)]);
+  Expect(NearList(r[1 .. 2], p[1 .. 2], 1e-12) and
+         `if`(r[7],
+              Near((q[1] - p[1]) * cos(p[3]) + (q[2] - p[2]) * sin(p[3]), 0,
+                   1e-9),
+              r[3] = 0 or r[3] = c[6]) and
+         Near(r[4], -(q[1] - p[1]) * sin(p[3]) + (q[2] - p[2]) * cos(p[3]),
+              1e-12) and
+         r[5] <= min(seq(sqrt((samples[1][i] - q[1])^2 +
+                              (samples[2][i] - q[2])^2), i = 1 .. 401)) + 1e-12,
+         sprintf("closest point of a clothoid to %a", q))
+end do:
+
+# beyond the tip of a cusp of the offset curve: the cusp, q off its normal
+arc := [0, 0, 0.3, 0.5, 1, 2]:
+p := Quadrature(arc, 1.5):
+tip := [p[1] - 0.5 * sin(p[3]), p[2] + 0.5 * cos(p[3])]:
+q := [tip[1] + 0.3 * cos(p[3]) - 0.1 * sin(p[3]),
+      tip[2] + 0.3 * sin(p[3]) + 0.1 * cos(p[3])]:
+r := ClosestPoint(arc, [q[1]], [q[2]], offset = 0.5)[1]:
+Expect(Near(r[3], 1.5, 1e-12) and Near(r[5], sqrt(0.1), 1e-12) and
+       r[7] = false, "closest point at a cusp of the offset curve"):
+
+# the points of a list are on it, at the joints between segments
+r := ListClosestPoint(S, x[2 .. 3], y[2 .. 3]):
+Expect(Near(r[1][5], 0, 1e-9) and member(r[1][6], [1, 2]) and
+       Near(r[2][5], 0, 1e-9) and member(r[2][6], [2, 3]),
+       "the points of a list are on it"):
+iso := ListClosestPoint(S, [2.5], [0.5], offset = -0.2)[1]:
+sae := ListClosestPoint(S, [2.5], [0.5], offset = 0.2, convention = "SAE")[1]:
+Expect(NearList(iso[1 .. 3], sae[1 .. 3], 1e-14) and Near(iso[4], -sae[4], 1e-14),
+       "SAE is ISO with the offset and t negated"):
+
+r := ListClosestPointInRange(S, [x[1]], [y[1]], 2, 3)[1]:
+Expect(member(r[6], [2, 3]) and r[3] >= S[1][6] - 1e-12 and r[5] > 0.5,
+       "closest point in a range of segments"):
+Expect(ErrorOf(() -> ListClosestPointInRange(S, [0], [0], 3, 2)) =
+       "ListClosestPointInRange failed: invalid_input",
+       "no wrap on an open list"):
+r := ListClosestPointInRange(C, [0.5], [-0.2], 5, 1, closed = true)[1]:
+Expect(member(r[6], [5, 1]), "a closed list wraps the range of segments"):
+
+r := ListClosestPointInSRange(S, [x[5]], [y[5]], 0.5, 1.0)[1]:
+Expect(r[3] = 1.0, "closest point in a range of abscissae"):
+L := ListLength(C):
+r := ListClosestPointInSRange(C, [2], [3], L - 0.5, 0.5, closed = true)[1]:
+Expect(r[3] >= L - 0.5 or r[3] <= 0.5,
+       "a closed list wraps the range of abscissae"):
+
+if failures = 0 then
+  printf("all Maple checks passed\n")
+else
+  printf("%d Maple checks failed\n", failures)
+end if:
+`quit`(`if`(failures = 0, 0, 1)):

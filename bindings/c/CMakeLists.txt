@@ -50,3 +50,18 @@ if(CLOTHOIDS_BUILD_TESTS AND NOT WIN32)
   add_dependencies(clothoids_c_dlopen clothoids_c)
   add_test(NAME c_api_dlopen COMMAND clothoids_c_dlopen $<TARGET_FILE:clothoids_c>)
 endif()
+
+# The Maple package, in command-line Maple when it is installed. The paths go through the environment: the maple
+# launcher script drops the quotes of the -c arguments.
+if(CLOTHOIDS_BUILD_TESTS)
+  file(GLOB _clothoids_maple_dirs LIST_DIRECTORIES true
+    "/Applications/Maple *" "/opt/maple*/bin" "C:/Program Files/Maple */bin.*")
+  find_program(CLOTHOIDS_MAPLE_EXECUTABLE NAMES maple cmaple PATHS ${_clothoids_maple_dirs}
+    DOC "Command-line Maple, to test the Maple package")
+  if(CLOTHOIDS_MAPLE_EXECUTABLE)
+    add_test(NAME maple_bindings
+      COMMAND ${CLOTHOIDS_MAPLE_EXECUTABLE} -q ${clothoids_SOURCE_DIR}/bindings/maple/tests/test_clothoids.mpl)
+    set_tests_properties(maple_bindings PROPERTIES ENVIRONMENT
+      "CLOTHOIDS_MAPLE_PACKAGE=${clothoids_SOURCE_DIR}/bindings/maple/Clothoids.mpl;CLOTHOIDS_C_LIBRARY=$<TARGET_FILE:clothoids_c>")
+  endif()
+endif()
