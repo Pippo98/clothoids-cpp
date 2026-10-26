@@ -152,13 +152,18 @@ More in [`examples/`](examples).
 | `clothoids/clothoids.hpp` | all of the above |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
 
-The headers contain declarations and documentation only: every function is
-defined in `src/` (the templates `fresnel_moments<N>`,
-`generalized_fresnel_moments<N>` and `G2Solution<N>` are instantiated there
-for the supported `N`). The only expressions left in the headers are the
-constants of `config.hpp` and the compile time sizes
-`spline_workspace_size_v<N>`, `list_workspace_size_v<N>` and
-`list_index_size_v<N>`, needed to size static arrays.
+The classes in the headers contain declarations and documentation only. The
+functions that cost about as much as a call (the parameters of a curve, its
+angle and curvature, the derivatives of its position, the bounding box
+distance, the size and the segments of a list, `locate(s, hint)`) are defined
+`inline` at the end of their header, below an `Inline definitions` line, so
+that the compiler inlines them into the calling code (see
+[Inline functions](#inline-functions)). Every other function is defined in
+`src/` (the templates `fresnel_moments<N>`, `generalized_fresnel_moments<N>`
+and `G2Solution<N>` are instantiated there for the supported `N`). The only
+other expressions in the headers are the constants of `config.hpp` and the
+compile time sizes `spline_workspace_size_v<N>`, `list_workspace_size_v<N>`
+and `list_index_size_v<N>`, needed to size static arrays.
 
 Conventions:
 
@@ -411,28 +416,28 @@ Produced by `tools/reference_generator/compare_performance`.
 
 | Operation | original | this | speedup |
 |-----------|---------:|-----:|--------:|
-| `fresnel_cs` | 0.039 | 0.023 | 1.7x |
-| generalized Fresnel, 3 moments, `|a| < 0.01` | 2.46 | 0.27 | 9.0x |
+| `fresnel_cs` | 0.025 | 0.017 | 1.5x |
+| generalized Fresnel, 3 moments, `|a| < 0.01` | 2.54 | 0.281 | 9.1x |
 | generalized Fresnel, 3 moments, `|a| < 10` | 0.076 | 0.059 | 1.3x |
-| `ClothoidCurve::eval` | 0.107 | 0.051 | 2.1x |
-| `build_G1` | 0.42 | 0.34 | 1.2x |
-| `build_G1_D` | 0.70 | 0.35 | 2.0x |
-| G2 three-arc Hermite | 3.39 | 2.11 | 1.6x |
-| G2 spline P1, 27 points | 153 | 65 | 2.4x |
-| G2 spline P1, 200 points | 10237 | 1448 | 7.1x |
-| G2 cyclic spline, 27 points | 145 | 74 | 2.0x |
-| G2 cyclic spline, 200 points | 6567 | 970 | 6.8x |
-| optimal spline P6, 12 points | 417 | 266 | 1.6x |
-| optimal spline P7, 12 points | 577 | 298 | 1.9x |
-| `ClothoidList::eval`, 199 segments | 1.08 | 0.18 | 6.2x |
-| `ClothoidCurve` closest point (6 curves, 1600 points each) | 7.52 | 0.71 | 10.6x |
-| same, offset 0.3 | 9.50 | 1.11 | 8.5x |
-| `ClothoidCurve` closest point, spiral of 256 turns (1600 points) | 6.78 | 1.74 | 3.9x |
-| same, offset -0.3 | 23.6 | 2.02 | 11.7x |
-| `ClothoidList` closest point, 199 segments (2500 points) | 48.0 | 3.65 | 13.2x |
-| same, in a range of 5 segments | 9.04 | 1.37 | 6.6x |
-| `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.84 | 3.3x |
-| same, in a range of 5 segments | 7.18 | 1.41 | 5.1x |
+| `ClothoidCurve::eval` | 0.108 | 0.051 | 2.1x |
+| `build_G1` | 0.434 | 0.348 | 1.2x |
+| `build_G1_D` | 0.707 | 0.358 | 2.0x |
+| G2 three-arc Hermite | 3.43 | 2.13 | 1.6x |
+| G2 spline P1, 27 points | 153 | 67.0 | 2.3x |
+| G2 spline P1, 200 points | 10322 | 1541 | 6.7x |
+| G2 cyclic spline, 27 points | 145 | 76.4 | 1.9x |
+| G2 cyclic spline, 200 points | 6797 | 1013 | 6.7x |
+| optimal spline P6, 12 points | 437 | 263 | 1.7x |
+| optimal spline P7, 12 points | 575 | 295 | 1.9x |
+| `ClothoidList::eval`, 199 segments | 1.09 | 0.174 | 6.3x |
+| `ClothoidCurve` closest point (6 curves, 1600 points each) | 7.55 | 0.699 | 10.8x |
+| same, offset 0.3 | 9.54 | 1.04 | 9.1x |
+| `ClothoidCurve` closest point, spiral of 256 turns (1600 points) | 6.89 | 1.73 | 4.0x |
+| same, offset -0.3 | 24.1 | 1.81 | 13.3x |
+| `ClothoidList` closest point, 199 segments (2500 points) | 48.8 | 3.75 | 13.0x |
+| same, in a range of 5 segments | 9.31 | 1.33 | 7.0x |
+| `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.88 | 3.2x |
+| same, in a range of 5 segments | 7.27 | 1.41 | 5.2x |
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
 `/dev/null` during the measure), with the reduced BFGS of this library. The
@@ -468,28 +473,34 @@ the evaluation runs the same code on the same arrays. Only filling a new
 growing storage (`reserve` removes them). The reason to use
 `FixedClothoidList` is a bounded, heap-free memory use, not speed.
 
-The static and the shared library give the same times (within 1%) on all
-the rows above. The difference shows only on calls that do almost nothing:
-`ClothoidCurve::theta(s) + kappa(s)` takes 1.43 ns with the static library and
-2.00 ns with the shared one (the call goes through the dynamic linker
-indirection).
+The static and the shared library give the same times (within 3%) on all
+the rows above. The calls that do almost nothing are inline (next section), so
+they do not go through the dynamic linker indirection of the shared library:
+`ClothoidCurve::theta(s) + kappa(s)` takes 0.86 ns with both.
 
-### Function bodies out of the headers
+### Inline functions
 
-Since the headers contain no function bodies, a call to a trivial accessor is
-a real function call, unless link time optimization inlines it. Measured on
-the same program:
+A function defined in `src/` is a real call, unless link time optimization
+inlines it, and for a function that does almost nothing the call costs as much
+as the work. Those functions are defined `inline` at the end of their header
+(see [API overview](#api-overview)); nanoseconds per call, with each function
+defined in `src/`, inline in the header, and inline with ThinLTO:
 
-| Operation | bodies in the headers | in `src/` | in `src/`, ThinLTO |
-|-----------|----------------------:|----------:|-------------------:|
-| `theta(s) + kappa(s)` of a `ClothoidCurve` | 0.86 | 1.43 | 0.86 |
-| `eval_D(s)` of a `ClothoidCurve` | 2.58 | 4.84 | 2.60 |
-| `theta(s)` of a list of 9 segments | 2.58 | 4.50 | 2.66 |
-| `eval(s)` of a `ClothoidCurve` | 52.0 | 52.0 | 49.4 |
+| Operation | in `src/` | inline | inline, ThinLTO |
+|-----------|----------:|-------:|----------------:|
+| `theta(s) + kappa(s)` of a `ClothoidCurve` | 1.43 | 0.86 | 0.86 |
+| `eval_D(s)` of a `ClothoidCurve` | 4.83 | 2.63 | 2.59 |
+| `locate(s, hint)`, then `theta` and `kappa` of the segment, 199 segments | 5.66 | 1.63 | 1.72 |
+| `theta(s)` of a list of 9 segments, no hint | 3.58 | 3.65 | 2.69 |
+| `eval(s)` of a `ClothoidCurve` | 51.0 | 50.8 | 48.7 |
+| `ClothoidCurve` closest point, offset 0.3 (6 curves, 1600 points each) | 1097 | 1040 | 1032 |
+| `ClothoidCurve` closest point, spiral of 256 turns, offset -0.3 | 2005 | 1820 | 1758 |
 
-Everything that evaluates a Fresnel integral (positions, the solvers, all the
-rows of the first table) is unaffected. To get the inlining back configure
-with `-DCLOTHOIDS_ENABLE_IPO=ON` and build the program with link time
+The library gains too: the projection on an offset curve calls the accessors
+of the curve in its inner loop. The functions that search a list or evaluate a
+Fresnel integral stay in `src/`, where the call is a small part of their cost;
+link time optimization inlines them too, for a few percent more. To get it
+configure with `-DCLOTHOIDS_ENABLE_IPO=ON` and build the program with link time
 optimization too (`CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`, same compiler): the
 static library then contains compiler intermediate code instead of machine
 code, which is why it is off by default.
@@ -552,7 +563,7 @@ polylines, Dubins paths, triangle covers, intersections and collisions,
 ## Layout
 
 ```
-include/clothoids/   public headers (declarations only)
+include/clothoids/   public headers (documented classes, inline definitions at the end)
 src/                 implementation (linear_algebra.hpp and projection.hpp are private)
 tests/               Catch2 tests and reference data
 tests/package/       program using the installed or fetched library (CI)

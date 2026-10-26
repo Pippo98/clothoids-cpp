@@ -173,7 +173,7 @@ int main() {
     row("push_back, 256 segments into a new list", t_dyn, t_fix);
   }
 
-  // single curve accessors (calls into the library)
+  // single curve: theta and kappa are inline, eval calls into the library
   {
     constexpr int N = 1000000;
     const clothoids::ClothoidCurve c(0.5, 0.25, -1.2, 1.5, -2.0, 1.3);

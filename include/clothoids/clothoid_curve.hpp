@@ -2,6 +2,8 @@
 /// @brief A single clothoid arc.
 #pragma once
 
+#include <cmath>
+
 #include "clothoids/config.hpp"
 #include "clothoids/types.hpp"
 
@@ -345,5 +347,153 @@ namespace clothoids {
   };
 
   /// @}
+
+  // -- Inline definitions ---------------------------------------------------------------------------------------------
+
+  inline ClothoidCurve::ClothoidCurve(real_type x0,
+                                      real_type y0,
+                                      real_type theta0,
+                                      real_type kappa0,
+                                      real_type dkappa,
+                                      real_type length) noexcept
+      : m_x0(x0),
+        m_y0(y0),
+        m_theta0(theta0),
+        m_kappa0(kappa0),
+        m_dkappa(dkappa),
+        m_length(length) {
+    CLOTHOIDS_ASSERT(length >= 0);
+  }
+
+  inline real_type ClothoidCurve::x_begin() const noexcept {
+    return m_x0;
+  }
+
+  inline real_type ClothoidCurve::y_begin() const noexcept {
+    return m_y0;
+  }
+
+  inline real_type ClothoidCurve::theta_begin() const noexcept {
+    return m_theta0;
+  }
+
+  inline real_type ClothoidCurve::kappa_begin() const noexcept {
+    return m_kappa0;
+  }
+
+  inline real_type ClothoidCurve::dkappa() const noexcept {
+    return m_dkappa;
+  }
+
+  inline real_type ClothoidCurve::length() const noexcept {
+    return m_length;
+  }
+
+  inline Vec2 ClothoidCurve::begin_point() const noexcept {
+    return { m_x0, m_y0 };
+  }
+
+  inline CurveState ClothoidCurve::state_begin() const noexcept {
+    return { m_x0, m_y0, m_theta0, m_kappa0 };
+  }
+
+  inline real_type ClothoidCurve::theta_end() const noexcept {
+    return theta(m_length);
+  }
+
+  inline real_type ClothoidCurve::kappa_end() const noexcept {
+    return kappa(m_length);
+  }
+
+  inline real_type ClothoidCurve::theta(real_type s) const noexcept {
+    return m_theta0 + delta_theta(s);
+  }
+
+  inline real_type ClothoidCurve::delta_theta(real_type s) const noexcept {
+    return s * (m_kappa0 + 0.5 * s * m_dkappa);
+  }
+
+  inline real_type ClothoidCurve::theta_D(real_type s) const noexcept {
+    return kappa(s);
+  }
+
+  inline real_type ClothoidCurve::theta_DD(real_type) const noexcept {
+    return m_dkappa;
+  }
+
+  inline real_type ClothoidCurve::kappa(real_type s) const noexcept {
+    return m_kappa0 + s * m_dkappa;
+  }
+
+  inline real_type ClothoidCurve::kappa_D(real_type) const noexcept {
+    return m_dkappa;
+  }
+
+  inline Vec2 ClothoidCurve::eval_D(real_type s) const noexcept {
+    const real_type th = theta(s);
+    return { std::cos(th), std::sin(th) };
+  }
+
+  inline Vec2 ClothoidCurve::eval_DD(real_type s) const noexcept {
+    const real_type th = theta(s);
+    const real_type k  = kappa(s);
+    return { -std::sin(th) * k, std::cos(th) * k };
+  }
+
+  inline Vec2 ClothoidCurve::eval_DDD(real_type s) const noexcept {
+    const real_type th = theta(s);
+    const real_type k  = kappa(s);
+    const real_type c  = std::cos(th);
+    const real_type sn = std::sin(th);
+    const real_type k2 = k * k;
+    return { -c * k2 - sn * m_dkappa, -sn * k2 + c * m_dkappa };
+  }
+
+  inline Vec2 ClothoidCurve::tangent(real_type s) const noexcept {
+    return eval_D(s);
+  }
+
+  inline Vec2 ClothoidCurve::normal(real_type s) const noexcept {
+    const real_type th = theta(s);
+    return { -std::sin(th), std::cos(th) };
+  }
+
+  inline Vec2 ClothoidCurve::eval_ISO_D(real_type s, real_type offset) const noexcept {
+    const real_type th    = theta(s);
+    const real_type scale = 1 - offset * kappa(s);
+    return { std::cos(th) * scale, std::sin(th) * scale };
+  }
+
+  inline Vec2 ClothoidCurve::eval_ISO_DD(real_type s, real_type offset) const noexcept {
+    const real_type th = theta(s);
+    const real_type k  = kappa(s);
+    const real_type c  = std::cos(th);
+    const real_type sn = std::sin(th);
+    const real_type tn = k * (1 - k * offset);  // normal component
+    const real_type tt = -offset * m_dkappa;    // tangent component
+    return { -tn * sn + c * tt, tn * c + sn * tt };
+  }
+
+  inline Vec2 ClothoidCurve::eval_ISO_DDD(real_type s, real_type offset) const noexcept {
+    const real_type th = theta(s);
+    const real_type k  = kappa(s);
+    const real_type c  = std::cos(th);
+    const real_type sn = std::sin(th);
+    const real_type tt = -k * k * (1 - k * offset);        // tangent component
+    const real_type tn = m_dkappa * (1 - 3 * k * offset);  // normal component
+    return { tt * c - tn * sn, tt * sn + tn * c };
+  }
+
+  inline Vec2 ClothoidCurve::eval_SAE_D(real_type s, real_type offset) const noexcept {
+    return eval_ISO_D(s, -offset);
+  }
+
+  inline Vec2 ClothoidCurve::eval_SAE_DD(real_type s, real_type offset) const noexcept {
+    return eval_ISO_DD(s, -offset);
+  }
+
+  inline Vec2 ClothoidCurve::eval_SAE_DDD(real_type s, real_type offset) const noexcept {
+    return eval_ISO_DDD(s, -offset);
+  }
 
 }  // namespace clothoids

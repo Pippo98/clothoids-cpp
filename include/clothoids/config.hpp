@@ -16,7 +16,9 @@
 /// @brief Checks a precondition whose violation is a programming error, e.g. an out of range segment index.
 ///
 /// The default is `assert(cond)`, which compiles to nothing with NDEBUG. Define the macro before including any header
-/// of the library to plug in a custom handler (e.g. a breakpoint or a fault handler on a microcontroller).
+/// of the library to plug in a custom handler (e.g. a breakpoint or a fault handler on a microcontroller). The checks
+/// of the inline functions of the headers are compiled with the program, those of the functions in `src/` with the
+/// library: each follows the NDEBUG and the definition of the macro of its own build.
 #ifndef CLOTHOIDS_ASSERT
 #include <cassert>
 #define CLOTHOIDS_ASSERT(cond) assert(cond)

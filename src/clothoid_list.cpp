@@ -392,54 +392,6 @@ namespace clothoids {
     return build_G1(x, y, theta);
   }
 
-  // -- ClothoidListBase: size and segments ----------------------------------------------------------------------------
-
-  std::size_t ClothoidListBase::num_segments() const noexcept {
-    return m_size;
-  }
-
-  bool ClothoidListBase::empty() const noexcept {
-    return m_size == 0;
-  }
-
-  std::size_t ClothoidListBase::capacity() const noexcept {
-    return m_capacity;
-  }
-
-  real_type ClothoidListBase::length() const noexcept {
-    return m_size == 0 ? 0 : m_s[m_size];
-  }
-
-  const ClothoidCurve &ClothoidListBase::segment(std::size_t i) const noexcept {
-    CLOTHOIDS_ASSERT(i < m_size);
-    return m_segments[i];
-  }
-
-  std::span<const ClothoidCurve> ClothoidListBase::segments() const noexcept {
-    return { m_segments, m_size };
-  }
-
-  std::span<const real_type> ClothoidListBase::abscissae() const noexcept {
-    if (m_size == 0) {
-      return {};
-    }
-    return { m_s, m_size + 1 };
-  }
-
-  // -- ClothoidListBase: closure --------------------------------------------------------------------------------------
-
-  bool ClothoidListBase::is_closed() const noexcept {
-    return m_closed;
-  }
-
-  void ClothoidListBase::make_closed() noexcept {
-    m_closed = true;
-  }
-
-  void ClothoidListBase::make_open() noexcept {
-    m_closed = false;
-  }
-
   // -- ClothoidListBase: segment lookup -------------------------------------------------------------------------------
 
   std::size_t ClothoidListBase::find_segment(real_type s) const noexcept {
@@ -451,40 +403,7 @@ namespace clothoids {
     return find(wrap(s));
   }
 
-  SegmentLocation ClothoidListBase::locate(real_type s, std::size_t hint) const noexcept {
-    CLOTHOIDS_ASSERT(!empty());
-    s = wrap(s);
-    for (std::size_t i = hint; i < m_size && i <= hint + 1; ++i) {
-      const bool after_begin = i == 0 || s >= m_s[i];
-      const bool before_end  = i + 1 == m_size || s < m_s[i + 1];
-      if (after_begin && before_end) {
-        return { i, s - m_s[i] };
-      }
-    }
-    return locate(s);
-  }
-
   // -- ClothoidListBase: initial and final state ----------------------------------------------------------------------
-
-  real_type ClothoidListBase::x_begin() const noexcept {
-    return segment(0).x_begin();
-  }
-
-  real_type ClothoidListBase::y_begin() const noexcept {
-    return segment(0).y_begin();
-  }
-
-  real_type ClothoidListBase::theta_begin() const noexcept {
-    return segment(0).theta_begin();
-  }
-
-  real_type ClothoidListBase::kappa_begin() const noexcept {
-    return segment(0).kappa_begin();
-  }
-
-  CurveState ClothoidListBase::state_begin() const noexcept {
-    return segment(0).state_begin();
-  }
 
   real_type ClothoidListBase::x_end() const noexcept {
     return m_segments[last()].x_end();
@@ -492,14 +411,6 @@ namespace clothoids {
 
   real_type ClothoidListBase::y_end() const noexcept {
     return m_segments[last()].y_end();
-  }
-
-  real_type ClothoidListBase::theta_end() const noexcept {
-    return m_segments[last()].theta_end();
-  }
-
-  real_type ClothoidListBase::kappa_end() const noexcept {
-    return m_segments[last()].kappa_end();
   }
 
   CurveState ClothoidListBase::state_end() const noexcept {
@@ -795,26 +706,12 @@ namespace clothoids {
 
   // -- ClothoidListBase: helpers --------------------------------------------------------------------------------------
 
-  real_type ClothoidListBase::wrap(real_type s) const noexcept {
-    if (!m_closed) {
-      return s;
-    }
-    const real_type L = m_s[m_size];
-    s                 = std::fmod(s, L);
-    return s < 0 ? s + L : s;
-  }
-
   // Segment index and local abscissa of an abscissa, without wrapping.
   SegmentLocation ClothoidListBase::find(real_type s) const noexcept {
     const real_type *first = m_s + 1;  // interior breakpoints
     const real_type *end   = m_s + m_size;
     const auto idx         = static_cast<std::size_t>(std::upper_bound(first, end, s) - first);
     return { idx, s - m_s[idx] };
-  }
-
-  std::size_t ClothoidListBase::last() const noexcept {
-    CLOTHOIDS_ASSERT(!empty());
-    return m_size - 1;
   }
 
   // Make the angle of each segment the closest one to the final angle of the previous segment.

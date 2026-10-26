@@ -2,6 +2,8 @@
 /// @brief Small value types shared by the whole library.
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -97,13 +99,33 @@ namespace clothoids {
     real_type t{ 0 };             ///< Signed distance of q from the (offset) curve, along the normal at s.
     real_type distance{ 0 };      ///< Distance |q - point|.
     std::size_t segment{ 0 };     ///< Index of the segment of a list containing the point; 0 for a single curve.
-    bool orthogonal{ false };     ///< False when the closest point is an end of the curve or of the range of the search,
-                                  ///< or a cusp of the offset curve, and q is not on the normal there.
+    bool orthogonal{ false };  ///< False when the closest point is an end of the curve or of the range of the search,
+                               ///< or a cusp of the offset curve, and q is not on the normal there.
 
     /// @brief True when status is Status::ok.
     [[nodiscard]] bool ok() const noexcept;
   };
 
   /// @}
+
+  // -- Inline definitions ---------------------------------------------------------------------------------------------
+
+  inline real_type Interval::width() const noexcept {
+    return max - min;
+  }
+
+  inline bool BoundingBox::empty() const noexcept {
+    return !(x_min <= x_max && y_min <= y_max);
+  }
+
+  inline real_type BoundingBox::distance(real_type x, real_type y) const noexcept {
+    const real_type dx = std::max({ x_min - x, real_type{ 0 }, x - x_max });
+    const real_type dy = std::max({ y_min - y, real_type{ 0 }, y - y_max });
+    return std::hypot(dx, dy);
+  }
+
+  inline bool ClosestPoint::ok() const noexcept {
+    return status == Status::ok;
+  }
 
 }  // namespace clothoids

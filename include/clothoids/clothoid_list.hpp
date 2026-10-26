@@ -4,6 +4,7 @@
 
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <span>
 
@@ -762,5 +763,106 @@ namespace clothoids {
   [[nodiscard]] ThreePointAngles three_point_angles(Vec2 p0, Vec2 p1, Vec2 p2) noexcept;
 
   /// @}
+
+  // -- Inline definitions ---------------------------------------------------------------------------------------------
+
+  inline std::size_t ClothoidListBase::num_segments() const noexcept {
+    return m_size;
+  }
+
+  inline bool ClothoidListBase::empty() const noexcept {
+    return m_size == 0;
+  }
+
+  inline std::size_t ClothoidListBase::capacity() const noexcept {
+    return m_capacity;
+  }
+
+  inline real_type ClothoidListBase::length() const noexcept {
+    return m_size == 0 ? 0 : m_s[m_size];
+  }
+
+  inline const ClothoidCurve &ClothoidListBase::segment(std::size_t i) const noexcept {
+    CLOTHOIDS_ASSERT(i < m_size);
+    return m_segments[i];
+  }
+
+  inline std::span<const ClothoidCurve> ClothoidListBase::segments() const noexcept {
+    return { m_segments, m_size };
+  }
+
+  inline std::span<const real_type> ClothoidListBase::abscissae() const noexcept {
+    if (m_size == 0) {
+      return {};
+    }
+    return { m_s, m_size + 1 };
+  }
+
+  inline bool ClothoidListBase::is_closed() const noexcept {
+    return m_closed;
+  }
+
+  inline void ClothoidListBase::make_closed() noexcept {
+    m_closed = true;
+  }
+
+  inline void ClothoidListBase::make_open() noexcept {
+    m_closed = false;
+  }
+
+  inline SegmentLocation ClothoidListBase::locate(real_type s, std::size_t hint) const noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    s = wrap(s);
+    for (std::size_t i = hint; i < m_size && i <= hint + 1; ++i) {
+      const bool after_begin = i == 0 || s >= m_s[i];
+      const bool before_end  = i + 1 == m_size || s < m_s[i + 1];
+      if (after_begin && before_end) {
+        return { i, s - m_s[i] };
+      }
+    }
+    return locate(s);
+  }
+
+  inline real_type ClothoidListBase::x_begin() const noexcept {
+    return segment(0).x_begin();
+  }
+
+  inline real_type ClothoidListBase::y_begin() const noexcept {
+    return segment(0).y_begin();
+  }
+
+  inline real_type ClothoidListBase::theta_begin() const noexcept {
+    return segment(0).theta_begin();
+  }
+
+  inline real_type ClothoidListBase::kappa_begin() const noexcept {
+    return segment(0).kappa_begin();
+  }
+
+  inline CurveState ClothoidListBase::state_begin() const noexcept {
+    return segment(0).state_begin();
+  }
+
+  inline real_type ClothoidListBase::theta_end() const noexcept {
+    return m_segments[last()].theta_end();
+  }
+
+  inline real_type ClothoidListBase::kappa_end() const noexcept {
+    return m_segments[last()].kappa_end();
+  }
+
+  inline real_type ClothoidListBase::wrap(real_type s) const noexcept {
+    if (!m_closed) {
+      return s;
+    }
+    const real_type L = m_s[m_size];
+    s                 = std::fmod(s, L);
+    return s < 0 ? s + L : s;
+  }
+
+  inline std::size_t ClothoidListBase::last() const noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    return m_size - 1;
+  }
 
 }  // namespace clothoids

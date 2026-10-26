@@ -22,10 +22,12 @@ set_target_properties(clothoids_objects PROPERTIES
   CXX_EXTENSIONS OFF
   POSITION_INDEPENDENT_CODE ON)
 
-# With link time optimization the small accessors of ClothoidCurve and of the
-# lists can be inlined into the code that calls them, but the static library
-# then contains compiler specific intermediate code: its users must link with
-# the same compiler and link time optimization enabled.
+# The functions that cost about as much as a call are inline in the headers.
+# Link time optimization also inlines across the sources of the library and
+# into the code that calls it (e.g. the Fresnel integrals of
+# ClothoidCurve::eval), but the static library then contains compiler specific
+# intermediate code: its users must link with the same compiler and link time
+# optimization enabled.
 if(CLOTHOIDS_ENABLE_IPO)
   include(CheckIPOSupported)
   check_ipo_supported(RESULT _ipo_supported OUTPUT _ipo_error)
