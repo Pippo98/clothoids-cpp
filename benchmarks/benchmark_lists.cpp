@@ -1,5 +1,5 @@
-// Dynamic (ClothoidList) against fixed capacity (FixedClothoidList) lists. Build it linked with the static and with the
-// shared library to compare the two as well.
+// Dynamic (ClothoidList) against fixed capacity (FixedClothoidList) lists, the fixed one with and without the spatial
+// index. Build it linked with the static and with the shared library to compare the two as well.
 
 #include <algorithm>
 #include <array>
@@ -28,13 +28,15 @@ namespace {
     return best / ops;
   }
 
-  void row(const char *name, double dynamic_ns, double fixed_ns) {
-    std::printf("%-44s %12.1f %12.1f %8.2fx\n", name, dynamic_ns, fixed_ns, dynamic_ns / fixed_ns);
+  // The ratio compares the lists that do the same work: both keep the spatial index up to date.
+  void row(const char *name, double dynamic_ns, double fixed_ns, double unindexed_ns) {
+    std::printf("%-44s %12.1f %12.1f %12.1f %8.2fx\n", name, dynamic_ns, fixed_ns, unindexed_ns, dynamic_ns / fixed_ns);
   }
 
   constexpr std::size_t max_points = 256;
 
   clothoids::ClothoidListBuffer<max_points + 3> buffer;
+  clothoids::ClothoidListBuffer<max_points + 3> unindexed_buffer;  // its index is not used
   std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
 
   void spiral(std::size_t n, std::vector<double> &x, std::vector<double> &y) {
@@ -50,14 +52,15 @@ namespace {
 }  // namespace
 
 int main() {
-  std::printf("%-44s %12s %12s %9s\n", "nanoseconds per operation", "dynamic", "fixed", "ratio");
+  std::printf("%-44s %12s %12s %12s %9s\n", "nanoseconds per operation", "dynamic", "fixed", "fixed, no idx", "ratio");
   std::vector<double> x, y;
   constexpr std::size_t sizes[] = { 8, 27, 200 };
   for (std::size_t n : sizes) {
     spiral(n, x, y);
     char name[80];
     const int reps = n < 100 ? 2000 : 100;
-    clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae);
+    clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae, buffer.index);
+    clothoids::FixedClothoidList U(unindexed_buffer.segments, unindexed_buffer.abscissae);
 
     // ClothoidList::build_G2 without a workspace allocates it at each call; a new list also allocates its segments.
     const double t_new_list = ns_per_op(
@@ -78,68 +81,53 @@ int main() {
           }
         },
         reps);
-    const double t_dyn_ws = ns_per_op(
-        [&] {
-          for (int r = 0; r < reps; ++r) {
-            static_cast<void>(L.build_G2(x, y, 1.0, 4.0, workspace));
-            sink = sink + L.length();
-          }
-        },
-        reps);
-    const double t_fixed = ns_per_op(
-        [&] {
-          for (int r = 0; r < reps; ++r) {
-            static_cast<void>(F.build_G2(x, y, 1.0, 4.0, workspace));
-            sink = sink + F.length();
-          }
-        },
-        reps);
+    auto build_with_workspace = [&](clothoids::ClothoidListBase &list) {
+      return ns_per_op(
+          [&] {
+            for (int r = 0; r < reps; ++r) {
+              static_cast<void>(list.build_G2(x, y, 1.0, 4.0, workspace));
+              sink = sink + list.length();
+            }
+          },
+          reps);
+    };
+    const double t_dyn_ws    = build_with_workspace(L);
+    const double t_fixed     = build_with_workspace(F);
+    const double t_unindexed = build_with_workspace(U);
     std::snprintf(name, sizeof(name), "build_G2, n = %zu, new list each time", n);
-    row(name, t_new_list, t_fixed);
+    row(name, t_new_list, t_fixed, t_unindexed);
     std::snprintf(name, sizeof(name), "build_G2, n = %zu, reused list", n);
-    row(name, t_reused, t_fixed);
+    row(name, t_reused, t_fixed, t_unindexed);
     std::snprintf(name, sizeof(name), "build_G2, n = %zu, reused list and workspace", n);
-    row(name, t_dyn_ws, t_fixed);
+    row(name, t_dyn_ws, t_fixed, t_unindexed);
 
     // evaluation
-    constexpr int N       = 200000;
-    const double len      = L.length();
-    const double t_eval_d = ns_per_op(
-        [&] {
-          for (int i = 0; i < N; ++i) {
-            sink = sink + L.eval(len * ((i * 7919) % N) / N).x;
-          }
-        },
-        N);
-    const double t_eval_f = ns_per_op(
-        [&] {
-          for (int i = 0; i < N; ++i) {
-            sink = sink + F.eval(len * ((i * 7919) % N) / N).x;
-          }
-        },
-        N);
+    constexpr int N  = 200000;
+    const double len = L.length();
+    auto eval_random = [&](const clothoids::ClothoidListBase &list) {
+      return ns_per_op(
+          [&] {
+            for (int i = 0; i < N; ++i) {
+              sink = sink + list.eval(len * ((i * 7919) % N) / N).x;
+            }
+          },
+          N);
+    };
     std::snprintf(name, sizeof(name), "eval, random s, %zu segments", n - 1);
-    row(name, t_eval_d, t_eval_f);
-    const double t_theta_d = ns_per_op(
-        [&] {
-          double s = 0;
-          for (int i = 0; i < N; ++i) {
-            s += L.theta(len * i / N);
-          }
-          sink = s;
-        },
-        N);
-    const double t_theta_f = ns_per_op(
-        [&] {
-          double s = 0;
-          for (int i = 0; i < N; ++i) {
-            s += F.theta(len * i / N);
-          }
-          sink = s;
-        },
-        N);
+    row(name, eval_random(L), eval_random(F), eval_random(U));
+    auto theta_sorted = [&](const clothoids::ClothoidListBase &list) {
+      return ns_per_op(
+          [&] {
+            double s = 0;
+            for (int i = 0; i < N; ++i) {
+              s += list.theta(len * i / N);
+            }
+            sink = s;
+          },
+          N);
+    };
     std::snprintf(name, sizeof(name), "theta, sorted s, %zu segments", n - 1);
-    row(name, t_theta_d, t_theta_f);
+    row(name, theta_sorted(L), theta_sorted(F), theta_sorted(U));
   }
 
   // filling a list one segment at a time
@@ -147,7 +135,8 @@ int main() {
     constexpr int n    = 256;
     constexpr int reps = 2000;
     const clothoids::ClothoidCurve c(0, 0, 0, 0.1, 0.01, 1);
-    clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae);
+    clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae, buffer.index);
+    clothoids::FixedClothoidList U(unindexed_buffer.segments, unindexed_buffer.abscissae);
     const double t_dyn = ns_per_op(
         [&] {
           for (int r = 0; r < reps; ++r) {
@@ -159,18 +148,20 @@ int main() {
           }
         },
         reps * n);
-    const double t_fix = ns_per_op(
-        [&] {
-          for (int r = 0; r < reps; ++r) {
-            F.clear();
-            for (int i = 0; i < n; ++i) {
-              F.push_back(c);
+    auto fill = [&](clothoids::FixedClothoidList &list) {
+      return ns_per_op(
+          [&] {
+            for (int r = 0; r < reps; ++r) {
+              list.clear();
+              for (int i = 0; i < n; ++i) {
+                list.push_back(c);
+              }
+              sink = sink + list.length();
             }
-            sink = sink + F.length();
-          }
-        },
-        reps * n);
-    row("push_back, 256 segments into a new list", t_dyn, t_fix);
+          },
+          reps * n);
+    };
+    row("push_back, 256 segments into a new list", t_dyn, fill(F), fill(U));
   }
 
   // single curve: theta and kappa are inline, eval calls into the library

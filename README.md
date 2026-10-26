@@ -454,24 +454,29 @@ iteration of the spline solvers (here an O(n) tridiagonal LU), a mutex and a
 ### Fixed or dynamic list, static or shared library
 
 `benchmarks/benchmark_lists.cpp` (`-DCLOTHOIDS_BUILD_BENCHMARKS=ON`), compiled
-once and linked with each library; nanoseconds per operation:
+once and linked with each library; nanoseconds per operation. `ClothoidList`
+always keeps the spatial index of the closest point queries up to date, a
+`FixedClothoidList` only when it is given storage for it: the last column is
+one without.
 
-| Operation | `ClothoidList` | `FixedClothoidList` |
-|-----------|---------------:|--------------------:|
-| `build_G2`, 8 points, new list and workspace allocated at each call | 20542 | 20526 |
-| `build_G2`, 27 points, same | 65556 | 65051 |
-| `build_G2`, 200 points, same | 1466535 | 1459461 |
-| `eval` at random abscissae, 199 segments | 270.8 | 270.4 |
-| `theta` at sorted abscissae, 199 segments | 9.7 | 9.7 |
-| `push_back` of 256 segments into an empty list, per segment | 6.8 | 3.4 |
+| Operation | `ClothoidList` | `FixedClothoidList` | `FixedClothoidList`, no index |
+|-----------|---------------:|--------------------:|------------------------------:|
+| `build_G2`, 8 points, new list and workspace allocated at each call | 22195 | 22603 | 20569 |
+| `build_G2`, 27 points, same | 69951 | 70059 | 65584 |
+| `build_G2`, 200 points, same | 1562258 | 1564284 | 1492474 |
+| `eval` at random abscissae, 199 segments | 277.2 | 274.4 | 276.2 |
+| `theta` at sorted abscissae, 199 segments | 9.7 | 9.7 | 9.7 |
+| `push_back` of 256 segments into an empty list, per segment | 84.1 | 86.9 | 3.4 |
 
-The storage makes no difference for building and evaluating: a spline solve
-costs tens of microseconds or more, its two or three allocations (the
-workspace and the segments, about 28 doubles per point) well under one, and
-the evaluation runs the same code on the same arrays. Only filling a new
-`ClothoidList` one segment at a time is slower, by the reallocations of the
-growing storage (`reserve` removes them). The reason to use
-`FixedClothoidList` is a bounded, heap-free memory use, not speed.
+The storage makes no difference: a spline solve costs tens of microseconds or
+more, its two or three allocations (the workspace and the segments, about 28
+doubles per point) well under one, the reallocations of a growing
+`ClothoidList` are cheap (and `reserve` removes them), and the evaluation runs
+the same code on the same arrays. The index is what costs when a list is
+built: the bounding box of each segment, about 80 ns, which is most of a
+`push_back` and 5-10% of a spline; without it the closest point queries scan
+the segments. The reason to use `FixedClothoidList` is a bounded, heap-free
+memory use, not speed.
 
 The static and the shared library give the same times (within 3%) on all
 the rows above. The calls that do almost nothing are inline (next section), so
