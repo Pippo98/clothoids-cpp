@@ -7,8 +7,11 @@
 #include <pybind11/operators.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
+#include <pybind11/stl/filesystem.h>
 
 #include <array>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -17,6 +20,7 @@
 #include <vector>
 
 #include "clothoids/clothoids.hpp"
+#include "clothoids/io.hpp"
 
 namespace py = pybind11;
 using namespace clothoids;
@@ -24,6 +28,28 @@ using namespace clothoids;
 namespace {
 
   using Points = std::vector<double>;
+
+  // The file functions of io.hpp on a path; a file that cannot be opened is Status::io_error.
+  template <auto Write>
+  Status write_file(const ClothoidList &L, const std::filesystem::path &path) {
+    std::ofstream out(path, std::ios::binary);
+    if (!out) {
+      return Status::io_error;
+    }
+    const Status st = Write(out, L);
+    out.close();
+    return st != Status::ok ? st : (out ? Status::ok : Status::io_error);
+  }
+
+  template <class Read>
+  LoadResult read_file(ClothoidList &L, const std::filesystem::path &path, Read &&read) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+      L.clear();
+      return { Status::io_error, 0 };
+    }
+    return read(in, L);
+  }
 
   std::tuple<double, double> tuple(Vec2 v) {
     return { v.x, v.y };
@@ -121,7 +147,8 @@ PYBIND11_MODULE(clothoids, m) {
       .value("singular", Status::singular)
       .value("out_of_range", Status::out_of_range)
       .value("capacity_exceeded", Status::capacity_exceeded)
-      .value("out_of_memory", Status::out_of_memory);
+      .value("out_of_memory", Status::out_of_memory)
+      .value("io_error", Status::io_error);
 
   py::enum_<SplineTarget>(m, "SplineTarget")
       .value("min_end_dkappa", SplineTarget::min_end_dkappa)
@@ -615,9 +642,51 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("options") = SplineOptions{});
 
   // -- ClothoidList ---------------------------------------------------------------------------------------------------
+  py::class_<LoadResult>(m, "LoadResult")
+      .def_readonly("status", &LoadResult::status)
+      .def_readonly("line", &LoadResult::line)
+      .def_property_readonly("ok", &LoadResult::ok);
+
   py::class_<ClothoidList>(m, "ClothoidList")
       .def(py::init<>())
       .def("clear", &ClothoidList::clear)
+      .def(
+          "save",
+          [](const ClothoidList &L, const std::filesystem::path &path) {
+            return write_file<[](std::ostream &o, const ClothoidList &l) {
+              return save(o, l);
+            }>(L, path);
+          },
+          py::arg("path"),
+          "Writes the list in the format of the original library (two lines x y theta kappa per segment).")
+      .def(
+          "load",
+          [](ClothoidList &L, const std::filesystem::path &path, double tolerance) {
+            return read_file(L, path, [&](std::istream &in, ClothoidList &l) {
+              return load(in, l, LoadOptions{ tolerance });
+            });
+          },
+          py::arg("path"),
+          py::arg("tolerance") = LoadOptions{}.tolerance,
+          "Reads a list written by save() or by the original library; on error the list is left empty.")
+      .def(
+          "export_table",
+          [](const ClothoidList &L, const std::filesystem::path &path) {
+            return write_file<[](std::ostream &o, const ClothoidList &l) {
+              return export_table(o, l);
+            }>(L, path);
+          },
+          py::arg("path"),
+          "Writes the parameters x y theta0 kappa0 dkappa L of each segment, one per line.")
+      .def(
+          "import_table",
+          [](ClothoidList &L, const std::filesystem::path &path) {
+            return read_file(L, path, [](std::istream &in, ClothoidList &l) {
+              return import_table(in, l);
+            });
+          },
+          py::arg("path"),
+          "Reads a table written by export_table(); on error the list is left empty.")
       .def(
           "push_back",
           [](ClothoidList &L, const ClothoidCurve &c) {

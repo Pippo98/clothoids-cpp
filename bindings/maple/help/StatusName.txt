@@ -15,6 +15,7 @@ Description
         4  "out_of_range"       the solution exists but is not admissible
         5  "capacity_exceeded"  an output array is too small
         6  "out_of_memory"      an allocation failed
+        7  "io_error"           a file cannot be opened, read or written
   - The errors raised by the commands of the package end with these names, e.g. "G2_2arc failed: not_converged".
 
 Examples

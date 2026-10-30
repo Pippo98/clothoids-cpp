@@ -57,7 +57,8 @@ enum {
   CLOTHOIDS_SINGULAR          = 3, /**< Singular linear system. */
   CLOTHOIDS_OUT_OF_RANGE      = 4, /**< The solution exists but is not admissible. */
   CLOTHOIDS_CAPACITY_EXCEEDED = 5, /**< The output array is too small. */
-  CLOTHOIDS_OUT_OF_MEMORY     = 6  /**< A heap allocation failed. */
+  CLOTHOIDS_OUT_OF_MEMORY     = 6, /**< A heap allocation failed. */
+  CLOTHOIDS_IO_ERROR          = 7  /**< A file cannot be opened, read or written. */
 };
 
 /** @brief Conventions of the offsets and of the normal coordinates of the closest points. */
@@ -396,6 +397,67 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
                                         double y[],
                                         double theta[],
                                         double kappa[]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
+/**
+ * @name Files
+ * Lists saved to and loaded from text files, see clothoids::save() and clothoids::export_table(). The paths are UTF-8
+ * strings; a file that cannot be opened, read or written gives #CLOTHOIDS_IO_ERROR.
+ * @{
+ */
+
+/**
+ * @brief Saves a list in the format of the original library, see clothoids::save().
+ * @param path Path of the file, UTF-8.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1.
+ */
+CLOTHOIDS_C_API int clothoids_list_save(const char *path, int nseg, const double clothoids[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Loads a list saved by clothoids_list_save() or by the original library, see clothoids::load().
+ * @param path Path of the file, UTF-8.
+ * @param tolerance Largest error allowed on the curvatures of the file, see clothoids::LoadOptions.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids, 6 doubles each.
+ * @param[out] nseg Number of clothoids written; with #CLOTHOIDS_CAPACITY_EXCEEDED, the number of clothoids of the file.
+ * @param[out] line Line of the file where an error was found, from 1; 0 when there is none.
+ * @return The status of clothoids::load(), or #CLOTHOIDS_CAPACITY_EXCEEDED when the clothoids do not fit.
+ */
+CLOTHOIDS_C_API int clothoids_list_load(const char *path,
+                                        double tolerance,
+                                        int capacity,
+                                        double clothoids[],
+                                        int nseg[1],
+                                        int line[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Writes the parameters of the clothoids of a list, one per line, see clothoids::export_table().
+ * @param path Path of the file, UTF-8.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1.
+ */
+CLOTHOIDS_C_API int clothoids_list_export_table(const char *path,
+                                                int nseg,
+                                                const double clothoids[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Reads a table written by clothoids_list_export_table(), see clothoids::import_table().
+ * @param path Path of the file, UTF-8.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids, 6 doubles each.
+ * @param[out] nseg As in clothoids_list_load().
+ * @param[out] line As in clothoids_list_load().
+ * @return The status of clothoids::import_table(), or #CLOTHOIDS_CAPACITY_EXCEEDED when the clothoids do not fit.
+ */
+CLOTHOIDS_C_API int clothoids_list_import_table(const char *path,
+                                                int capacity,
+                                                double clothoids[],
+                                                int nseg[1],
+                                                int line[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 

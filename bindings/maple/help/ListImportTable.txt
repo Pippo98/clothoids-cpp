@@ -1,0 +1,22 @@
+Clothoids[ListImportTable] - Read a table of clothoids written by ListExportTable
+
+Calling Sequence
+    ListImportTable(file)
+
+Parameters
+    file - string; path of the file
+
+Description
+  - ListImportTable reads a table written by ListExportTable and returns its clothoids [x0, y0, theta0, kappa0, dkappa, L], exactly as they were written.
+  - Empty lines and lines starting with # are skipped; the first line must be the header "x y theta0 kappa0 dkappa L".
+  - An error names the status and the line of the file, e.g. "ListImportTable failed: invalid_input at line 2"; a file that cannot be read raises "ListImportTable failed: io_error".
+
+Examples
+    > with(Clothoids):
+    > file := FileTools:-TemporaryFilename():
+    > ListExportTable(G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]), file);
+    > ListImportTable(file);
+    > FileTools:-Remove(file):
+
+See Also
+    Clothoids, ListExportTable, ListLoad

@@ -16,6 +16,8 @@ A small, fast C++20 library for G2 clothoid curves:
 - closest point of a curve or of a list, or of their offset curves, to a
   point (ISO and SAE conventions), also on a range of a list, through a
   spatial index of the list;
+- lists saved to and loaded from text files, in the format of the original
+  library and as an exact table of the parameters;
 - Python, MATLAB/Octave, C and Maple interfaces built on the same code.
 
 It is a reimplementation of the G2 part of
@@ -149,7 +151,8 @@ More in [`examples/`](examples).
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries |
-| `clothoids/clothoids.hpp` | all of the above |
+| `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
+| `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
 
 The classes in the headers contain declarations and documentation only. The
@@ -249,9 +252,38 @@ functional over the two end angles (projected BFGS, gradient from an adjoint
 tridiagonal solve). The functionals can have several local minima: the solver
 starts from the same guess as the original library.
 
+### Files
+
+```cpp
+#include <clothoids/io.hpp>
+
+std::ofstream out("path.txt");
+clothoids::Status st = clothoids::save(out, path);          // the format of the original library
+std::ifstream in("path.txt");
+clothoids::LoadResult r = clothoids::load(in, path);        // r.status, r.line of the first error
+clothoids::export_table(table_out, path);                   // x y theta0 kappa0 dkappa L, one segment per line
+r = clothoids::import_table(table_in, path);                // exact
+```
+
+`save` and `load` use the format of `ClothoidList::save` and
+`ClothoidList::load` of the original library (two lines `x y theta kappa`
+per segment, at its start and at its end), so files go both ways between
+the two libraries (checked by the tests). `load` rebuilds each segment with
+`build_G1` and checks the curvatures of the file within a tolerance (1e-8 by
+default); the file can start with the header `CLOTHOID_LIST` and the number
+of segments. The table holds the parameters of the segments and reads back
+exactly. The numbers are written in the shortest form that reads back to the
+same double, whatever the locale. On an error the list is left empty and
+`LoadResult::line` is the line of the file; a failed stream is
+`Status::io_error`. The functions work on any `std::istream` or
+`std::ostream`; they do not allocate or throw themselves, but they let an
+exception enabled on the stream through.
+
 ## Embedded use: no heap, no exceptions
 
-The core never allocates, never throws and does no I/O. It builds with
+The core never allocates, never throws and does no I/O (the file functions
+of `clothoids/io.hpp` are separate, and `clothoids.hpp` does not include
+them). It builds with
 `-fno-exceptions -fno-rtti` (checked by the `no_exceptions_no_rtti` test) and
 the static API is checked not to call `operator new`.
 
@@ -306,6 +338,7 @@ path = cl.ClothoidList()
 assert path.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0) == cl.Status.ok
 xs, ys = path.eval([path.length * k / 100 for k in range(101)])
 p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal
+path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
 Points are `(x, y)` tuples and sequences of abscissae give `(xs, ys)` lists, so
@@ -329,6 +362,7 @@ L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
 [x, y] = L.eval(linspace(0, L.length(), 100));
 L.plot();
 [x, y, s, t, iflag, dst, segment] = L.closest_point(1.5, 0.2);   % also (qx, qy, offset, 'SAE')
+L.save('path.txt'); L.load('path.txt');                         % also export_table, import_table
 ```
 
 The closest point methods keep the signatures of the original toolbox
@@ -392,6 +426,7 @@ with(Clothoids):
 P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, theta0, kappa0, dkappa, L]
 S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
+ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, ListImportTable
 ```
 
 Without the toolbox the source can be read as it is, with the path of the
@@ -548,6 +583,8 @@ solution, stationarity of the optimal splines.
 | `xy_to_guess_angle(n, x, y, theta, theta_min, theta_max, omega, len)` | `guess_spline_angles(x, y, theta)` |
 | `ClothoidList::build_G1(n, x, y [, theta])`, `build_G2(n, x, y, ...)`, `build_G2_cyclic(n, x, y)` | same names, spans instead of `(n, pointer)` pairs, `Status` result |
 | `ClothoidList::push_back(x0, y0, theta0, kappa0, dkappa, L)` | `push_back(ClothoidCurve(...))` |
+| `L.save(stream)`, `L.load(stream, epsi, has_header)` (throws on errors) | `save(stream, L)`, `load(stream, L, LoadOptions{tolerance})` → `LoadResult{status, line}` (the header is detected) |
+| `L.export_table(stream)` | `export_table(stream, L)`, read back by `import_table(stream, L)` |
 | `ClothoidList::get(i)`, `find_at_s(s)` | `segment(i)`, `find_segment(s)`, `locate(s [, hint])` |
 | `ClothoidList::eval(s, x, y)` | `eval(s)` → `Vec2` |
 | `c.closest_point_ISO(qx, qy, [offs,] x, y, s, t, dst)` → ±1 | `c.closest_point_ISO(qx, qy [, offset])` → `ClosestPoint{status, point, s, t, distance, segment, orthogonal}` (`t` from the offset curve) |
@@ -562,8 +599,9 @@ solution, stationarity of the optimal splines.
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (a clothoid with `dkappa = 0` is a circle arc),
 polylines, Dubins paths, triangle covers, intersections and collisions,
-`closest_point_by_sample`, I/O of curves, the Asymptote library, target P3
-(`build_forward`, documented as unstable), `smooth_quasi_G2`,
+`closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
+Asymptote library, target P3 (`build_forward`, documented as unstable),
+`smooth_quasi_G2`,
 `build_G2_with_target` (a no-op, see [docs/TOFIX.md](docs/TOFIX.md)).
 
 ## Layout

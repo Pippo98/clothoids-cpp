@@ -2,6 +2,8 @@
 
 import copy
 import math
+import pathlib
+import tempfile
 import unittest
 
 import clothoids as cl
@@ -202,6 +204,44 @@ class TestClosestPoint(unittest.TestCase):
             L.closest_point_in_range_ISO(1, 1, n - 1, 0)
         with self.assertRaises(ValueError):
             L.closest_point_in_s_range_ISO(1, 1, 3, 1)
+
+
+class TestFiles(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.path = pathlib.Path(self.dir.name)
+        self.list = cl.ClothoidList()
+        self.assertEqual(self.list.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0), cl.Status.ok)
+
+    def test_save_and_load(self):
+        f = self.path / "list.txt"
+        self.assertEqual(self.list.save(f), cl.Status.ok)
+        back = cl.ClothoidList()
+        r = back.load(str(f))  # a str or a path
+        self.assertTrue(r.ok)
+        self.assertEqual(back.num_segments, self.list.num_segments)
+        self.assertAlmostEqual(back.length, self.list.length, places=12)
+
+    def test_table(self):
+        f = self.path / "table.txt"
+        self.assertEqual(self.list.export_table(f), cl.Status.ok)
+        back = cl.ClothoidList()
+        self.assertTrue(back.import_table(f).ok)
+        self.assertEqual(back.length, self.list.length)
+
+    def test_errors(self):
+        back = cl.ClothoidList()
+        r = back.load(self.path / "missing.txt")
+        self.assertEqual(r.status, cl.Status.io_error)
+        self.assertEqual(self.list.save(self.path / "no" / "such" / "dir.txt"), cl.Status.io_error)
+        f = self.path / "bad.txt"
+        f.write_text("0 0 0 0\n1 0 0 x\n")
+        r = back.load(f)
+        self.assertEqual((r.status, r.line), (cl.Status.invalid_input, 2))
+        self.assertEqual(back.num_segments, 0)
+        r = back.load(f, tolerance=1.0)
+        self.assertFalse(r.ok)
 
 
 if __name__ == "__main__":

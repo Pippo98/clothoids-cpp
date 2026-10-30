@@ -1,15 +1,19 @@
 // MEX file of ClothoidList.m: a sequence of clothoids, its builders and the spline angles (static methods, without an
 // object). The calling convention is described in mex_utils.hpp.
 
+#include <fstream>
 #include <span>
+#include <utility>
 
 #include "clothoids/clothoids.hpp"
+#include "clothoids/io.hpp"
 #include "mex_curve_commands.hpp"
 #include "mex_utils.hpp"
 
 namespace {
 
   using clothoids::G2Solution;
+  using clothoids::LoadResult;
   using clothoids::SplineResult;
   using clothoids::SplineTarget;
 
@@ -244,6 +248,80 @@ namespace {
     plhs[0] = mxCreateLogicalScalar(object<ClothoidList>(nrhs, prhs).is_closed());
   }
 
+  // -- Files ----------------------------------------------------------------------------------------------------------
+  // The streams and the lists are destroyed before an error is raised: mexErrMsgIdAndTxt does not unwind the stack.
+
+  struct FileName {
+    char text[4096]{};
+  };
+
+  FileName get_file_name(const mxArray *a) {
+    if (!mxIsChar(a)) {
+      raise("argument", "the file name must be a char array");
+    }
+    FileName f;
+    if (mxGetString(a, f.text, sizeof(f.text)) != 0) {
+      raise("argument", "the file name is too long");
+    }
+    return f;
+  }
+
+  template <auto Write>
+  void do_write_file(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 3, 3);
+    const ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const FileName file      = get_file_name(prhs[2]);
+    const Status st          = [&] {
+      std::ofstream out(file.text, std::ios::binary);
+      if (!out) {
+        return Status::io_error;
+      }
+      const Status s = Write(out, list);
+      out.close();
+      return s != Status::ok ? s : (out ? Status::ok : Status::io_error);
+    }();
+    check(st);
+  }
+
+  // Reads into a new list, which replaces the content of the object only on success.
+  template <class Read>
+  void read_file(int nrhs, const mxArray *prhs[], Read &&read) {
+    ClothoidList &list  = object<ClothoidList>(nrhs, prhs);
+    const FileName file = get_file_name(prhs[2]);
+    const LoadResult r  = [&] {
+      std::ifstream in(file.text, std::ios::binary);
+      if (!in) {
+        return LoadResult{ Status::io_error, 0 };
+      }
+      ClothoidList loaded;
+      const LoadResult res = read(in, loaded);
+      if (res.ok()) {
+        list = std::move(loaded);
+      }
+      return res;
+    }();
+    if (!r.ok() && r.line > 0) {
+      const std::string_view name = clothoids::to_string(r.status);
+      raise(name, "failed with status %.*s at line %zu", static_cast<int>(name.size()), name.data(), r.line);
+    }
+    check(r.status);
+  }
+
+  void do_load(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 3, 4);
+    const double tolerance = nrhs > 3 ? get_scalar(prhs[3], "tol") : clothoids::LoadOptions{}.tolerance;
+    read_file(nrhs, prhs, [&](std::istream &in, ClothoidList &L) {
+      return clothoids::load(in, L, clothoids::LoadOptions{ tolerance });
+    });
+  }
+
+  void do_import_table(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 3, 3);
+    read_file(nrhs, prhs, [](std::istream &in, ClothoidList &L) {
+      return clothoids::import_table(in, L);
+    });
+  }
+
   // -- Spline angles --------------------------------------------------------------------------------------------------
 
   // Angles at the points of prhs[1], prhs[2] computed by solve(points, theta, workspace), and the iterations.
@@ -360,6 +438,18 @@ namespace {
     { "make_closed", do_make_closed, "list.make_closed()" },
     { "make_open", do_make_open, "list.make_open()" },
     { "is_closed", do_is_closed, "closed = list.is_closed()" },
+    { "save",
+      do_write_file<[](std::ostream &o, const ClothoidList &l) {
+        return clothoids::save(o, l);
+      }>,
+      "list.save(filename)" },
+    { "load", do_load, "list.load(filename [, tol])" },
+    { "export_table",
+      do_write_file<[](std::ostream &o, const ClothoidList &l) {
+        return clothoids::export_table(o, l);
+      }>,
+      "list.export_table(filename)" },
+    { "import_table", do_import_table, "list.import_table(filename)" },
     { "closest_point_in_range",
       do_closest_point_in_range,
       "[x, y, s, t, iflag, dst, segment] = list.closest_point_in_range(qx, qy, first, last [, offset [, 'ISO' or "

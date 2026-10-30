@@ -80,6 +80,7 @@ namespace clothoids {
     out_of_range,       ///< The solution exists but is not admissible.
     capacity_exceeded,  ///< A fixed capacity list or a workspace is too small.
     out_of_memory,      ///< A heap allocation of ClothoidList failed.
+    io_error,           ///< Reading or writing a stream failed (see @ref io).
   };
 
   /// @brief Name of a status.

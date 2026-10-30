@@ -100,7 +100,8 @@ end proc:
 # -- Status names and Fresnel integrals -------------------------------------
 
 Expect(StatusName(0) = "ok" and StatusName(2) = "not_converged" and
-       StatusName(6) = "out_of_memory" and StatusName(7) = "unknown",
+       StatusName(6) = "out_of_memory" and StatusName(7) = "io_error" and
+       StatusName(8) = "unknown",
        "status names"):
 
 for x in [1.0, -2.5, 0.01, 7.3] do
@@ -300,6 +301,32 @@ L := ListLength(C):
 r := ListClosestPointInSRange(C, [2], [3], L - 0.5, 0.5, closed = true)[1]:
 Expect(r[3] >= L - 0.5 or r[3] <= 0.5,
        "a closed list wraps the range of abscissae"):
+
+# -- Files ---------------------------------------------------------------------
+
+S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):
+file := FileTools:-TemporaryFilename():
+ListSave(S, file):
+B := ListLoad(file):
+Expect(nops(B) = nops(S) and
+       max(seq(seq(abs(B[i][j] - S[i][j]), j = 1 .. 6), i = 1 .. nops(S))) < 1e-12,
+       "ListLoad gives back the list of ListSave"):
+ListExportTable(S, file):
+T := ListImportTable(file):  # S is passed with Digits digits, written and read back exactly
+Expect(nops(T) = nops(S) and
+       max(seq(seq(abs(T[i][j] - S[i][j]), j = 1 .. 6), i = 1 .. nops(S))) < 1e-14,
+       "ListImportTable gives back the list of ListExportTable"):
+ListExportTable(T, file):
+Expect(ListImportTable(file) = T, "ListImportTable is exact"):
+Expect(ErrorOf(() -> ListLoad(file)) = "ListLoad failed: invalid_input at line 1",
+       "ListLoad of a table names the line"):
+# more clothoids than the first capacity of ListLoad
+long := [seq([i, 0, 0, 0, 0, 1], i = 0 .. 99)]:
+ListSave(long, file):
+Expect(nops(ListLoad(file)) = 100, "ListLoad of 100 clothoids"):
+FileTools:-Remove(file):
+Expect(ErrorOf(() -> ListLoad(file)) = "ListLoad failed: io_error",
+       "ListLoad of a missing file"):
 
 # -- Documentation -------------------------------------------------------------
 

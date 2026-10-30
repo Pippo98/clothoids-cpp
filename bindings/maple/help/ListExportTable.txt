@@ -1,0 +1,24 @@
+Clothoids[ListExportTable] - Write the parameters of the clothoids of a list, one per line
+
+Calling Sequence
+    ListExportTable(P, file)
+
+Parameters
+    P    - list of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    file - string; path of the file
+
+Description
+  - ListExportTable writes a header line "x y theta0 kappa0 dkappa L" and then the parameters of each clothoid of P, separated by tabs, with as many digits as needed to read them back exactly.
+  - ListImportTable reads the table back.
+  - A file that cannot be written raises the error "ListExportTable failed: io_error".
+
+Examples
+    > with(Clothoids):
+    > file := FileTools:-TemporaryFilename():
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > ListExportTable(S, file);
+    > evalb(ListImportTable(file) = S);
+    > FileTools:-Remove(file):
+
+See Also
+    Clothoids, ListImportTable, ListSave

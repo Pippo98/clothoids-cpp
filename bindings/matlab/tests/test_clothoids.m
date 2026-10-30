@@ -204,6 +204,24 @@ end
 tc.verifyEqual(M.segments(), P, 'AbsTol', 1e-10);
 end
 
+function testListFiles(tc)
+L = ClothoidList();
+L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);
+file = [tempname() '.txt'];
+tc.addTeardown(@() delete(file));
+L.save(file);
+B = ClothoidList();
+B.load(file);
+tc.verifyEqual(B.segments(), L.segments(), 'AbsTol', 1e-12);
+L.export_table(string(file));  % a string or a char array
+B.import_table(file);
+tc.verifyEqual(B.segments(), L.segments());  % exact
+% a table is not a saved list: an error that names the line, and the list is unchanged
+tc.verifyError(@() B.load(file), 'clothoids:invalid_input');
+tc.verifyEqual(B.segments(), L.segments());
+tc.verifyError(@() B.load([file '.missing']), 'clothoids:io_error');
+end
+
 function testListG2(tc)
 x = [0 1 2 3 4];
 y = [0 1 0.5 2 1];

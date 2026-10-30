@@ -1,0 +1,23 @@
+Clothoids[ListSave] - Save a list of clothoids in the format of the original library
+
+Calling Sequence
+    ListSave(P, file)
+
+Parameters
+    P    - list of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    file - string; path of the file
+
+Description
+  - ListSave writes P in the format of ClothoidList::save of the original library (ebertolazzi/Clothoids): for each clothoid, a line with x, y, theta and kappa at its start and one at its end.
+  - ListLoad reads the file back, as does the load method of the original library; ListExportTable writes a table that is read back exactly.
+  - A file that cannot be written raises the error "ListSave failed: io_error".
+
+Examples
+    > with(Clothoids):
+    > file := FileTools:-TemporaryFilename():
+    > ListSave(ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0), file);
+    > nops(ListLoad(file));
+    > FileTools:-Remove(file):
+
+See Also
+    Clothoids, ListLoad, ListExportTable, ListImportTable

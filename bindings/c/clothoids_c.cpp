@@ -3,11 +3,14 @@
 #include "clothoids_c.h"
 
 #include <cstddef>
+#include <filesystem>
+#include <fstream>
 #include <memory>
 #include <new>
 #include <span>
 
 #include "clothoids/clothoids.hpp"
+#include "clothoids/io.hpp"
 
 namespace {
 
@@ -112,6 +115,71 @@ namespace {
     return code(Status::ok);
   }
 
+  // The functions of io.hpp on a file. The streams can throw (std::bad_alloc), which must not reach a C caller.
+  std::filesystem::path file_path(const char *path) {
+    return { reinterpret_cast<const char8_t *>(path) };
+  }
+
+  template <class Write>
+  int write_file(const char *path, int nseg, const double clothoids[], Write &&write_list) noexcept {
+    if (path == nullptr) {
+      return code(Status::invalid_input);
+    }
+    ClothoidList L;
+    if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+      return code(st);
+    }
+    try {
+      std::ofstream out(file_path(path), std::ios::binary);
+      if (!out) {
+        return code(Status::io_error);
+      }
+      const Status st = write_list(out, L);
+      out.close();
+      return code(st != Status::ok ? st : (out ? Status::ok : Status::io_error));
+    } catch (...) {
+      return code(Status::io_error);
+    }
+  }
+
+  template <class Read>
+  int read_file(const char *path,
+                int capacity,
+                double clothoids[],
+                int nseg[1],
+                int line[1],
+                Read &&read_list) noexcept {
+    nseg[0] = 0;
+    line[0] = 0;
+    if (path == nullptr || capacity < 0) {
+      return code(Status::invalid_input);
+    }
+    ClothoidList L;
+    LoadResult r;
+    try {
+      std::ifstream in(file_path(path), std::ios::binary);
+      if (!in) {
+        return code(Status::io_error);
+      }
+      r = read_list(in, L);
+    } catch (...) {
+      return code(Status::io_error);
+    }
+    line[0] = static_cast<int>(r.line);
+    if (!r.ok()) {
+      return code(r.status);
+    }
+    if (L.num_segments() > size(capacity)) {
+      nseg[0] = static_cast<int>(L.num_segments());
+      return code(Status::capacity_exceeded);
+    }
+    for (std::size_t i = 0; i < L.num_segments(); ++i) {
+      write(L.segment(i), clothoids + 6 * i);
+    }
+    nseg[0] = static_cast<int>(L.num_segments());
+    return code(Status::ok);
+  }
+
   template <class Solve>
   int spline(int npts, double *theta, Solve &&solve) noexcept {
     if (npts < 2) {
@@ -138,7 +206,7 @@ namespace {
 extern "C" {
 
 const char *clothoids_status_name(int status) noexcept {
-  if (status < CLOTHOIDS_OK || status > CLOTHOIDS_OUT_OF_MEMORY) {
+  if (status < CLOTHOIDS_OK || status > CLOTHOIDS_IO_ERROR) {
     return "unknown";
   }
   return to_string(static_cast<Status>(status)).data();
@@ -445,6 +513,35 @@ int clothoids_list_closest_point_in_s_range(int nseg,
   }
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
     return L.closest_point_in_s_range_ISO(x, y, s_begin, s_end, o);
+  });
+}
+
+int clothoids_list_save(const char *path, int nseg, const double clothoids[]) noexcept {
+  return write_file(path, nseg, clothoids, [](std::ostream &out, const ClothoidList &L) {
+    return save(out, L);
+  });
+}
+
+int clothoids_list_load(const char *path,
+                        double tolerance,
+                        int capacity,
+                        double clothoids[],
+                        int nseg[1],
+                        int line[1]) noexcept {
+  return read_file(path, capacity, clothoids, nseg, line, [&](std::istream &in, ClothoidList &L) {
+    return load(in, L, LoadOptions{ tolerance });
+  });
+}
+
+int clothoids_list_export_table(const char *path, int nseg, const double clothoids[]) noexcept {
+  return write_file(path, nseg, clothoids, [](std::ostream &out, const ClothoidList &L) {
+    return export_table(out, L);
+  });
+}
+
+int clothoids_list_import_table(const char *path, int capacity, double clothoids[], int nseg[1], int line[1]) noexcept {
+  return read_file(path, capacity, clothoids, nseg, line, [](std::istream &in, ClothoidList &L) {
+    return import_table(in, L);
   });
 }
 

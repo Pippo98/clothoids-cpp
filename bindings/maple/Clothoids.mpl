@@ -26,9 +26,10 @@ Clothoids := module()
          G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
-         ListClosestPointInRange, ListClosestPointInSRange;
+         ListClosestPointInRange, ListClosestPointInSRange, ListSave, ListLoad,
+         ListExportTable, ListImportTable;
   local lib, ext, statusNames, targetNames, ModuleLoad, Init, Check, Floats,
-        Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput;
+        Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput, ReadFile;
 
   lib := "libclothoids_c";
   ext := table();
@@ -54,7 +55,8 @@ Clothoids := module()
   end proc;
 
   statusNames := ["ok", "invalid_input", "not_converged", "singular",
-                  "out_of_range", "capacity_exceeded", "out_of_memory"];
+                  "out_of_range", "capacity_exceeded", "out_of_memory",
+                  "io_error"];
   targetNames := ["min_end_dkappa", "min_end_lengths", "min_length",
                   "min_kappa2", "min_dkappa2", "min_jerk2"];
 
@@ -174,6 +176,26 @@ Clothoids := module()
       'arg_thetas'::ARRAY(datatype = float[8]),
       'arg_kappas'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_save"] := define_external('clothoids_list_save',
+      'arg_path'::string, 'arg_nseg'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_export_table"] := define_external('clothoids_list_export_table',
+      'arg_path'::string, 'arg_nseg'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_load"] := define_external('clothoids_list_load',
+      'arg_path'::string, 'arg_tolerance'::float[8], 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'arg_line'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_import_table"] := define_external('clothoids_list_import_table',
+      'arg_path'::string, 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'arg_line'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
     ext["closest_point"] := define_external('clothoids_closest_point',
       'arg_clothoid'::ARRAY(datatype = float[8]), 'arg_nq'::integer[4],
       'arg_qx'::ARRAY(datatype = float[8]), 'arg_qy'::ARRAY(datatype = float[8]),
@@ -242,6 +264,30 @@ Clothoids := module()
     out  := Array(1 .. 6 * capacity, datatype = float[8]);
     nseg := Array(1 .. 1, datatype = integer[4]);
     Check(f(capacity, out, nseg), name);
+    Unflatten(out, nseg[1])
+  end proc;
+
+  # Call f(capacity, clothoids, nseg, line) of the C interface, which reads a
+  # file, again with the capacity it asks for when the first one is too small;
+  # an error names the line of the file.
+  ReadFile := proc(name::string, f)
+    local capacity, out, nseg, line, status;
+    capacity := 64;
+    do
+      out    := Array(1 .. 6 * capacity, datatype = float[8]);
+      nseg   := Array(1 .. 1, datatype = integer[4]);
+      line   := Array(1 .. 1, datatype = integer[4]);
+      status := f(capacity, out, nseg, line);
+      if status = 5 and nseg[1] > capacity then  # capacity_exceeded
+        capacity := nseg[1]
+      else
+        break
+      end if
+    end do;
+    if status <> 0 and line[1] > 0 then
+      error "%1 failed: %2 at line %3", name, StatusName(status), line[1]
+    end if;
+    Check(status, name);
     Unflatten(out, nseg[1])
   end proc;
 
@@ -541,6 +587,35 @@ Clothoids := module()
                   (nq, X, Y, o, c, out) -> ext["list_closest_point_in_s_range"](
                     nops(P), Flatten(P), `if`(closed, 1, 0), evalf(s_begin),
                     evalf(s_end), nq, X, Y, o, c, out))
+  end proc;
+
+  # Files: the format of the original library, two lines x y theta kappa per
+  # clothoid (ListSave, ListLoad), and the table of the parameters of the
+  # clothoids, one per line (ListExportTable, ListImportTable).
+  ListSave := proc(P::list(list(realcons)), file::string)
+    description "save a list of clothoids in the format of the original library";
+    Init();
+    Check(ext["list_save"](file, nops(P), Flatten(P)), "ListSave")
+  end proc;
+
+  ListLoad := proc(file::string, {tolerance::realcons := 1e-8})
+    description "load a list of clothoids saved by ListSave or by the original library";
+    Init();
+    ReadFile("ListLoad", (capacity, out, nseg, line) -> ext["list_load"](file,
+             evalf(tolerance), capacity, out, nseg, line))
+  end proc;
+
+  ListExportTable := proc(P::list(list(realcons)), file::string)
+    description "write the parameters of the clothoids of a list, one per line";
+    Init();
+    Check(ext["list_export_table"](file, nops(P), Flatten(P)), "ListExportTable")
+  end proc;
+
+  ListImportTable := proc(file::string)
+    description "read a table of clothoids written by ListExportTable";
+    Init();
+    ReadFile("ListImportTable", (capacity, out, nseg, line) ->
+             ext["list_import_table"](file, capacity, out, nseg, line))
   end proc;
 
 end module:

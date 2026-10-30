@@ -39,6 +39,8 @@ endforeach()
 
 # This project, to compare it with the original.
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../.. clothoids EXCLUDE_FROM_ALL)
+# generate_reference also checks that the original reads the files of this project
+target_link_libraries(generate_reference PRIVATE clothoids::clothoids)
 
 add_executable(compare_performance compare_performance.cpp)
 target_compile_features(compare_performance PRIVATE cxx_std_20)

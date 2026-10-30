@@ -8,6 +8,9 @@ classdef ClothoidList < CurveBase
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
   %   list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) and the other G2 Hermite builders
   %
+  % Files: list.save(filename) and list.load(filename [, tol]) in the format of the original toolbox,
+  % list.export_table(filename) and list.import_table(filename) for an exact table of the parameters.
+  %
   % On error a builder leaves the list empty or unchanged. Evaluation outside [0, L] extends the first or the last
   % segment, unless the list is closed (make_closed): then the abscissa is wrapped. The methods shared with
   % ClothoidCurve (eval, theta, kappa, translate, ...) are documented in CurveBase.
@@ -168,6 +171,32 @@ classdef ClothoidList < CurveBase
     function closed = is_closed(self)
       % closed = list.is_closed() is true when the list is closed.
       closed = ClothoidListMexWrapper('is_closed', self.objectHandle);
+    end
+
+    % -- Files ---------------------------------------------------------------------------------------------------------
+
+    function save(self, filename)
+      % list.save(filename) writes the list in the format of the original toolbox: for each segment, a line
+      % x y theta kappa at its start and one at its end.
+      ClothoidListMexWrapper('save', self.objectHandle, char(filename));
+    end
+
+    function load(self, filename, varargin)
+      % list.load(filename) reads a list written by save or by the original toolbox; each segment is rebuilt by G1
+      % from its ends. list.load(filename, tol) sets the largest error allowed on the curvatures of the file (|kappa -
+      % kappa_file| times the length, default 1e-8). On error the list is unchanged.
+      ClothoidListMexWrapper('load', self.objectHandle, char(filename), varargin{:});
+    end
+
+    function export_table(self, filename)
+      % list.export_table(filename) writes the parameters x y theta0 kappa0 dkappa L of each segment, one per line,
+      % after a header line; import_table reads them back exactly.
+      ClothoidListMexWrapper('export_table', self.objectHandle, char(filename));
+    end
+
+    function import_table(self, filename)
+      % list.import_table(filename) reads a table written by export_table. On error the list is unchanged.
+      ClothoidListMexWrapper('import_table', self.objectHandle, char(filename));
     end
 
     % -- Serialization -------------------------------------------------------------------------------------------------

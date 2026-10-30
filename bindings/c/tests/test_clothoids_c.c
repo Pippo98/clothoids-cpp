@@ -59,6 +59,10 @@ typedef int (*list_closest_s_range_fn)(int,
                                        int,
                                        double *);
 
+typedef int (*list_save_fn)(const char *, int, const double *);
+typedef int (*list_load_fn)(const char *, double, int, double *, int *, int *);
+typedef int (*list_import_fn)(const char *, int, double *, int *, int *);
+
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
 #define LOAD(var, name)                          \
@@ -98,10 +102,17 @@ int main(int argc, char **argv) {
   list_closest_fn list_closest;
   list_closest_range_fn list_closest_range;
   list_closest_s_range_fn list_closest_s_range;
+  list_save_fn list_save, list_export;
+  list_load_fn list_load;
+  list_import_fn list_import;
   LOAD(status_name, "clothoids_status_name");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
   LOAD(g1_dd, "clothoids_build_G1_DD");
+  LOAD(list_save, "clothoids_list_save");
+  LOAD(list_load, "clothoids_list_load");
+  LOAD(list_export, "clothoids_list_export_table");
+  LOAD(list_import, "clothoids_list_import_table");
   LOAD(g2_3arc, "clothoids_G2_3arc");
   LOAD(angles, "clothoids_spline_angles");
   LOAD(cyclic, "clothoids_spline_angles_cyclic");
@@ -122,7 +133,8 @@ int main(int argc, char **argv) {
   /* status names and Fresnel integrals */
   check(strcmp(status_name(CLOTHOIDS_NOT_CONVERGED), "not_converged") == 0, "status name");
   check(strcmp(status_name(CLOTHOIDS_OUT_OF_MEMORY), "out_of_memory") == 0, "status name out of memory");
-  check(strcmp(status_name(CLOTHOIDS_OUT_OF_MEMORY + 1), "unknown") == 0, "status name unknown");
+  check(strcmp(status_name(CLOTHOIDS_IO_ERROR), "io_error") == 0, "status name io error");
+  check(strcmp(status_name(CLOTHOIDS_IO_ERROR + 1), "unknown") == 0, "status name unknown");
   double cs[2];
   check(fresnel(1.0, cs) == CLOTHOIDS_OK && near(cs[0], 0.7798934003768228, 1e-14) &&
             near(cs[1], 0.4382591473903548, 1e-14),
@@ -210,6 +222,28 @@ int main(int argc, char **argv) {
   check(list_closest_s_range(nseg, segs, 0, 0.5, 1.0, 1, x + 4, y + 4, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK &&
             cp[2] == 1.0,
         "closest point in a range of abscissae");
+
+  /* files: in the working directory of the test */
+  {
+    const char *file = "clothoids_c_test_list.txt";
+    double back[6 * 8];
+    int nback = 0, line = -1;
+    check(list_save(file, nseg, segs) == CLOTHOIDS_OK, "save");
+    check(list_load(file, 1e-8, 8, back, &nback, &line) == CLOTHOIDS_OK && nback == nseg && line == 0 &&
+              near(back[6 * (nseg - 1) + 5], segs[6 * (nseg - 1) + 5], 1e-12),
+          "load");
+    check(list_load(file, 1e-8, 1, back, &nback, &line) == CLOTHOIDS_CAPACITY_EXCEEDED && nback == nseg,
+          "load reports the number of clothoids when they do not fit");
+    check(list_export(file, nseg, segs) == CLOTHOIDS_OK, "export_table");
+    check(list_import(file, 8, back, &nback, &line) == CLOTHOIDS_OK && nback == nseg &&
+              memcmp(back, segs, sizeof(double) * 6 * (size_t)nseg) == 0,
+          "import_table is exact");
+    check(list_load(file, 1e-8, 8, back, &nback, &line) == CLOTHOIDS_INVALID_INPUT && line == 1,
+          "a table is not a saved list");
+    remove(file);
+    check(list_load(file, 1e-8, 8, back, &nback, &line) == CLOTHOIDS_IO_ERROR, "missing file");
+    check(list_save(file, 0, segs) == CLOTHOIDS_INVALID_INPUT, "save of an empty list");
+  }
 
   dlclose(lib);
   if (failures == 0) {

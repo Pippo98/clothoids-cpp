@@ -321,6 +321,24 @@ namespace {
     check(h.ok() && h.at(0) > 0 && call(CL, 1, { "num_segments", l }).at(0) == 3, "build_G2_3arc");
     check(near(call(CL, 1, { "kappa_end", l }).at(0), -0.3, 1e-9), "kappa_end");
 
+    // files: the list is unchanged by a failed load
+    {
+      const char *file = "clothoids_mex_emulation_list.txt";
+      check(call(CL, 0, { "save", l, file }).ok(), "save");
+      Array b = take_handle(call(CL, 1, { "new" }));
+      check(call(CL, 0, { "load", b, file, 1e-8 }).ok() && call(CL, 1, { "num_segments", b }).at(0) == 3, "load");
+      check(call(CL, 0, { "export_table", l, file }).ok(), "export_table");
+      check(call(CL, 0, { "import_table", b, file }).ok(), "import_table");
+      check(call(CL, 1, { "kappa_end", b }).at(0) == call(CL, 1, { "kappa_end", l }).at(0), "import_table is exact");
+      check(call(CL, 0, { "load", b, file }).error == "clothoids:invalid_input" &&
+                call(CL, 1, { "num_segments", b }).at(0) == 3,
+            "a failed load leaves the list unchanged");
+      std::remove(file);
+      check(call(CL, 0, { "load", b, file }).error == "clothoids:io_error", "load of a missing file");
+      check(call(CL, 0, { "save", l, 1.0 }).error == "clothoids:argument", "the file name must be a char array");
+      check(call(CL, 0, { "delete", b }).ok(), "delete");
+    }
+
     // closure
     check(call(CL, 0, { "build_G2_cyclic", l, { 0, 2, 4, 4, 2, 0 }, { 0, 3, 2, 0, -1, 0 } }).ok(), "build_G2_cyclic");
     Result closed = call(CL, 1, { "is_closed", l });

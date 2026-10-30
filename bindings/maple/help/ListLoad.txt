@@ -1,0 +1,25 @@
+Clothoids[ListLoad] - Load a list of clothoids saved by ListSave or by the original library
+
+Calling Sequence
+    ListLoad(file)
+    ListLoad(file, tolerance = t)
+
+Parameters
+    file - string; path of the file
+    t    - (optional) positive real constant; largest error allowed on the curvatures of the file (default 1e-8)
+
+Description
+  - ListLoad reads a file written by ListSave or by ClothoidList::save of the original library and returns its clothoids [x0, y0, theta0, kappa0, dkappa, L].
+  - Each clothoid is rebuilt by G1 from its end points and angles; the curvatures of the file at its ends must agree within t divided by its length.
+  - Empty lines and lines starting with # are skipped; the file can start with a line CLOTHOID_LIST and the number of clothoids.
+  - An error names the status and the line of the file, e.g. "ListLoad failed: invalid_input at line 3"; a file that cannot be read raises "ListLoad failed: io_error".
+
+Examples
+    > with(Clothoids):
+    > file := FileTools:-TemporaryFilename():
+    > ListSave(G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]), file);
+    > ListLoad(file, tolerance = 1e-6);
+    > FileTools:-Remove(file):
+
+See Also
+    Clothoids, ListSave, ListImportTable, G1

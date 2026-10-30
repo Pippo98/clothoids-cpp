@@ -5,6 +5,7 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/io.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/projection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp
@@ -12,12 +13,36 @@ set(CLOTHOIDS_SOURCES
 # also used by the test that builds the library without exceptions
 set(CLOTHOIDS_SOURCES ${CLOTHOIDS_SOURCES} PARENT_SCOPE)
 
+# io.cpp writes and reads the numbers with std::to_chars and std::from_chars
+# when the standard library has them for double (libc++ only since LLVM 20,
+# and on macOS only for recent deployment targets), else with string streams.
+include(CheckCXXSourceCompiles)
+block()
+  set(CMAKE_CXX_STANDARD 20)
+  check_cxx_source_compiles([=[
+    #include <charconv>
+    int main() {
+      char s[32];
+      double v = 0.5;
+      const std::to_chars_result w = std::to_chars(s, s + 32, v);
+      const std::from_chars_result r = std::from_chars(s, w.ptr, v);
+      return r.ptr == w.ptr ? 0 : 1;
+    }]=] CLOTHOIDS_HAVE_FLOAT_CHARCONV)
+endblock()
+if(CLOTHOIDS_HAVE_FLOAT_CHARCONV)
+  set(CLOTHOIDS_IO_DEFINITIONS CLOTHOIDS_HAVE_FLOAT_CHARCONV=1)
+else()
+  set(CLOTHOIDS_IO_DEFINITIONS CLOTHOIDS_HAVE_FLOAT_CHARCONV=0)
+endif()
+set(CLOTHOIDS_IO_DEFINITIONS ${CLOTHOIDS_IO_DEFINITIONS} PARENT_SCOPE)
+
 # The sources are compiled once, as position independent code, and the same
 # object files make the static and the shared library.
 add_library(clothoids_objects OBJECT ${CLOTHOIDS_SOURCES})
 target_include_directories(clothoids_objects PUBLIC ${clothoids_SOURCE_DIR}/include)
 target_compile_features(clothoids_objects PUBLIC cxx_std_20)
 target_link_libraries(clothoids_objects PRIVATE clothoids_warnings)
+target_compile_definitions(clothoids_objects PRIVATE ${CLOTHOIDS_IO_DEFINITIONS})
 set_target_properties(clothoids_objects PROPERTIES
   CXX_EXTENSIONS OFF
   POSITION_INDEPENDENT_CODE ON)

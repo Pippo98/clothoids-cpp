@@ -4,13 +4,19 @@
 // header with golden values that the unit tests of this project compare against. It is not part of the normal build:
 // see tools/reference_generator/CMakeLists.txt.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <exception>
+#include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Clothoids.hh"
+#include "clothoids/clothoids.hpp"
+#include "clothoids/io.hpp"
 
 namespace {
 
@@ -407,6 +413,48 @@ namespace {
     std::fprintf(out, "};\n");
   }
 
+  // -- Files ----------------------------------------------------------------------------------------------------------
+  // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
+  // original loads the same list saved by this library.
+  void files() {
+    const std::vector<real_type> x{ 0, 1, 2, 3, 4 };
+    const std::vector<real_type> y{ 0, 1, 0.5, 2, 1 };
+    G2lib::ClothoidList L{ "L" };
+    L.build_G2(static_cast<int>(x.size()), x.data(), y.data(), 0.3, 0.1, -0.2, -0.3);
+    std::ostringstream saved;
+    L.save(saved);
+    std::fprintf(out, "inline constexpr const char *original_saved_list = R\"(%s)\";\n", saved.str().c_str());
+    emit_list("original_saved_list_segments", L);
+
+    clothoids::ClothoidList ours;
+    if (ours.build_G2(x, y, 0.3, 0.1, -0.2, -0.3) != clothoids::Status::ok) {
+      std::fprintf(stderr, "files: build_G2 failed\n");
+      std::exit(1);
+    }
+    std::ostringstream ours_saved;
+    if (clothoids::save(ours_saved, ours) != clothoids::Status::ok) {
+      std::fprintf(stderr, "files: save failed\n");
+      std::exit(1);
+    }
+    std::istringstream in(ours_saved.str());
+    G2lib::ClothoidList back{ "back" };
+    back.load(in);
+    real_type error = back.num_segments() == static_cast<int>(ours.num_segments()) ? 0 : 1e300;
+    for (int i = 0; i < back.num_segments() && error < 1e300; ++i) {
+      const G2lib::ClothoidCurve &b     = back.get(i);
+      const clothoids::ClothoidCurve &c = ours.segment(static_cast<std::size_t>(i));
+      for (const auto &[u, v] : { std::pair{ b.x_begin(), c.x_begin() },
+                                  std::pair{ b.y_begin(), c.y_begin() },
+                                  std::pair{ b.theta_begin(), c.theta_begin() },
+                                  std::pair{ b.kappa_begin(), c.kappa_begin() },
+                                  std::pair{ b.dkappa(), c.dkappa() },
+                                  std::pair{ b.length(), c.length() } }) {
+        error = std::max(error, std::abs(u - v) / std::max<real_type>(1, std::abs(v)));
+      }
+    }
+    std::fprintf(out, "inline constexpr double original_load_of_saved_list_error = %.17g;\n\n", error);
+  }
+
   // Closest points of a list on a grid of query points: the whole list and ranges of segments (closest_point_in_s_range
   // of the original can return points out of the range, see docs/TOFIX.md).
   void list_closest(std::vector<std::string> &rows,
@@ -710,6 +758,7 @@ int main(int argc, char **argv) {
   g2_hermite<G2lib::G2solveCLC, 3>("g2_clc", { -1.0, 0.4, 2.0 });
   g2_hermite<G2lib::G2solve3arc, 3>("g2_3arc", { -1.0, 0.0, 0.1, 2.0 });
   splines();
+  files();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

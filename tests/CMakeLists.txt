@@ -8,6 +8,7 @@ add_library(clothoids_test_objects OBJECT
   test_fresnel.cpp
   test_g1.cpp
   test_g2_hermite.cpp
+  test_io.cpp
   test_spline_g2.cpp
   test_static_allocation.cpp)
 target_include_directories(clothoids_test_objects PRIVATE
@@ -36,6 +37,7 @@ if(NOT MSVC)
   target_include_directories(clothoids_no_exceptions PRIVATE ${clothoids_SOURCE_DIR}/include)
   target_compile_features(clothoids_no_exceptions PRIVATE cxx_std_20)
   target_compile_options(clothoids_no_exceptions PRIVATE -fno-exceptions -fno-rtti)
+  target_compile_definitions(clothoids_no_exceptions PRIVATE ${CLOTHOIDS_IO_DEFINITIONS})
   target_link_libraries(clothoids_no_exceptions PRIVATE clothoids_warnings)
   add_test(NAME no_exceptions_no_rtti COMMAND clothoids_no_exceptions)
 endif()
