@@ -8,6 +8,7 @@ add_library(clothoids_test_objects OBJECT
   test_fresnel.cpp
   test_g1.cpp
   test_g2_hermite.cpp
+  test_intersection.cpp
   test_io.cpp
   test_spline_g2.cpp
   test_static_allocation.cpp)

@@ -25,8 +25,9 @@ struct mxArray {
   mxClassID id{ mxDOUBLE_CLASS };
   std::size_t m{ 0 };
   std::size_t n{ 0 };
-  std::vector<double> data;        // double and logical
+  std::vector<double> data;        // double and logical scalars
   std::vector<std::uint64_t> u64;  // uint64
+  std::vector<char> logicals;      // logical matrices, as mxLogical (a bool)
   std::string text;                // char
 };
 
@@ -133,6 +134,15 @@ mxArray *mxCreateLogicalScalar(mxLogical v) {
   mxArray *a = new_array(mxLOGICAL_CLASS, 1, 1);
   a->data[0] = v ? 1 : 0;
   return a;
+}
+mxArray *mxCreateLogicalMatrix(mwSize m, mwSize n) {
+  mxArray *a = new_array(mxLOGICAL_CLASS, m, n);
+  a->logicals.assign(m * n, 0);
+  return a;
+}
+mxLogical *mxGetLogicals(const mxArray *a) {
+  static_assert(sizeof(mxLogical) == sizeof(char));
+  return reinterpret_cast<mxLogical *>(const_cast<char *>(a->logicals.data()));
 }
 mxArray *mxCreateNumericMatrix(mwSize m, mwSize n, mxClassID id, mxComplexity) {
   return new_array(id, m, n);
@@ -337,6 +347,28 @@ namespace {
       check(call(CL, 0, { "load", b, file }).error == "clothoids:io_error", "load of a missing file");
       check(call(CL, 0, { "save", l, 1.0 }).error == "clothoids:argument", "the file name must be a char array");
       check(call(CL, 0, { "delete", b }).ok(), "delete");
+    }
+
+    // intersections: the list and itself share a stretch; a line across it
+    {
+      const Gateway C = ClothoidCurveMexWrapper;
+      Result P        = call(CL, 1, { "segments", l });
+      Result x        = call(CL, 5, { "intersect", l, P.out[0], 0.0 });
+      check(x.ok() && x.out[0]->m == 1 && x.out[2]->id == mxLOGICAL_CLASS && x.out[2]->logicals.at(0) == 1 &&
+                near(x.at(3), call(CL, 1, { "length", l }).at(0), 1e-9),
+            "intersect of a list and itself: one shared stretch");
+      Array line  = take_handle(call(C, 1, { "new", -1.0, 1.0, 0.0, 0.0, 0.0, 8.0 }));
+      Result pars = call(C, 1, { "get_pars", line });
+      Result y    = call(CL, 2, { "intersect", l, pars.out[0], 0.0, 0.0, 0.0, "SAE" });
+      Result z    = call(C, 2, { "intersect", line, P.out[0], 0.0 });
+      check(y.ok() && z.ok() && y.out[0]->m == z.out[0]->m && y.out[0]->m > 0 && near(y.at(0), z.at(1), 1e-12),
+            "intersect of a list and an arc, from both sides");
+      check(call(C, 1, { "collision", line, P.out[0], 0.0 }).out[0]->data.at(0) == 1, "collision");
+      check(call(C, 1, { "intersect", line, 1.0, 0.0 }).error == "clothoids:argument",
+            "the other curve is a matrix of segments");
+      check(call(C, 1, { "intersect", line, pars.out[0], 0.0, 0.0, 0.0, "XYZ" }).error == "clothoids:argument",
+            "unknown convention");
+      check(call(C, 0, { "delete", line }).ok(), "delete");
     }
 
     // closure

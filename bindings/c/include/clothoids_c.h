@@ -401,6 +401,112 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
 /** @} */
 
 /**
+ * @name Intersections
+ * The points common to two clothoids or lists, or to their offset curves, see clothoids::ClothoidCurve::intersect_ISO()
+ * and clothoids::ClothoidListBase::intersect_ISO(). Each intersection is written as 9 doubles: s1 s2 x y segment1
+ * segment2 overlap s1_end s2_end. s1 and s2 are the abscissae on the first and on the second curve (of the list for a
+ * list), (x, y) the point, segment1 and segment2 the indices of the segments of the lists (0 for a clothoid); overlap
+ * is 1 for a stretch shared by the two curves, which goes from (s1, s2) to (s1_end, s2_end), else 0 and s1_end = s1,
+ * s2_end = s2. The offsets are positive on the left with #CLOTHOIDS_ISO, on the right with #CLOTHOIDS_SAE.
+ * @{
+ */
+
+/**
+ * @brief Intersections of two clothoids, or of their offset curves.
+ * @param clothoid1 The first clothoid, 6 doubles.
+ * @param clothoid2 The second clothoid, 6 doubles.
+ * @param offset1 Offset of the first clothoid.
+ * @param offset2 Offset of the second clothoid.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param capacity Largest number of intersections that `intersections` can hold.
+ * @param[out] intersections The intersections, 9 doubles each, sorted by s1.
+ * @param[out] count Number of intersections written; with #CLOTHOIDS_CAPACITY_EXCEEDED none is written, and count is
+ *             the capacity that holds them.
+ * @return #CLOTHOIDS_INVALID_INPUT when a length is negative, capacity < 0 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_intersect(const double clothoid1[6],
+                                        const double clothoid2[6],
+                                        double offset1,
+                                        double offset2,
+                                        int convention,
+                                        int capacity,
+                                        double intersections[],
+                                        int count[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Intersections of two lists of clothoids, or of their offset curves.
+ * @param nseg1 Number of clothoids of the first list, at least 1.
+ * @param clothoids1 The clothoids of the first list, 6 nseg1 doubles.
+ * @param closed1 Nonzero for a closed first list.
+ * @param nseg2 Number of clothoids of the second list, at least 1.
+ * @param clothoids2 The clothoids of the second list, 6 nseg2 doubles.
+ * @param closed2 Nonzero for a closed second list.
+ * @param offset1 Offset of the first list.
+ * @param offset2 Offset of the second list.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param capacity Largest number of intersections that `intersections` can hold.
+ * @param[out] intersections The intersections, 9 doubles each, sorted by s1.
+ * @param[out] count As in clothoids_intersect().
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg1 < 1, nseg2 < 1, capacity < 0 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_intersect(int nseg1,
+                                             const double clothoids1[],
+                                             int closed1,
+                                             int nseg2,
+                                             const double clothoids2[],
+                                             int closed2,
+                                             double offset1,
+                                             double offset2,
+                                             int convention,
+                                             int capacity,
+                                             double intersections[],
+                                             int count[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Whether two clothoids, or their offset curves, have a point in common.
+ * @param clothoid1 The first clothoid, 6 doubles.
+ * @param clothoid2 The second clothoid, 6 doubles.
+ * @param offset1 Offset of the first clothoid.
+ * @param offset2 Offset of the second clothoid.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] collide 1 when they have a point in common, else 0.
+ * @return #CLOTHOIDS_INVALID_INPUT when a length is negative or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_collision(const double clothoid1[6],
+                                        const double clothoid2[6],
+                                        double offset1,
+                                        double offset2,
+                                        int convention,
+                                        int collide[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Whether two lists of clothoids, or their offset curves, have a point in common.
+ * @param nseg1 Number of clothoids of the first list, at least 1.
+ * @param clothoids1 The clothoids of the first list, 6 nseg1 doubles.
+ * @param closed1 Nonzero for a closed first list.
+ * @param nseg2 Number of clothoids of the second list, at least 1.
+ * @param clothoids2 The clothoids of the second list, 6 nseg2 doubles.
+ * @param closed2 Nonzero for a closed second list.
+ * @param offset1 Offset of the first list.
+ * @param offset2 Offset of the second list.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] collide 1 when they have a point in common, else 0.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg1 < 1, nseg2 < 1 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_collision(int nseg1,
+                                             const double clothoids1[],
+                                             int closed1,
+                                             int nseg2,
+                                             const double clothoids2[],
+                                             int closed2,
+                                             double offset1,
+                                             double offset2,
+                                             int convention,
+                                             int collide[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
+/**
  * @name Files
  * Lists saved to and loaded from text files, see clothoids::save() and clothoids::export_table(). The paths are UTF-8
  * strings; a file that cannot be opened, read or written gives #CLOTHOIDS_IO_ERROR.

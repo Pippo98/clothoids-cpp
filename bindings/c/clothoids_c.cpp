@@ -115,6 +115,50 @@ namespace {
     return code(Status::ok);
   }
 
+  bool valid_convention(int convention) noexcept {
+    return convention == CLOTHOIDS_ISO || convention == CLOTHOIDS_SAE;
+  }
+
+  // The intersections given by intersect(span, offset1, offset2) with the ISO convention, as 9 doubles each.
+  template <class F>
+  int write_intersections(double offset1,
+                          double offset2,
+                          int convention,
+                          int capacity,
+                          double out[],
+                          int count[1],
+                          F &&intersect) noexcept {
+    count[0] = 0;
+    if (capacity < 0 || !valid_convention(convention)) {
+      return code(Status::invalid_input);
+    }
+    const std::unique_ptr<Intersection[]> buffer(new (std::nothrow) Intersection[size(capacity) + 1]);
+    if (!buffer) {
+      return code(Status::out_of_memory);
+    }
+    const double sign          = convention == CLOTHOIDS_SAE ? -1 : 1;
+    const IntersectionResult r = intersect(std::span<Intersection>(buffer.get(), size(capacity)),
+                                           sign * offset1,
+                                           sign * offset2);
+    count[0]                   = static_cast<int>(r.count);
+    if (r.ok()) {
+      for (std::size_t i = 0; i < r.count; ++i) {
+        const Intersection &x = buffer[i];
+        double *o             = out + 9 * i;
+        o[0]                  = x.s1;
+        o[1]                  = x.s2;
+        o[2]                  = x.point.x;
+        o[3]                  = x.point.y;
+        o[4]                  = static_cast<double>(x.segment1);
+        o[5]                  = static_cast<double>(x.segment2);
+        o[6]                  = x.overlap ? 1 : 0;
+        o[7]                  = x.s1_end;
+        o[8]                  = x.s2_end;
+      }
+    }
+    return code(r.status);
+  }
+
   // The functions of io.hpp on a file. The streams can throw (std::bad_alloc), which must not reach a C caller.
   std::filesystem::path file_path(const char *path) {
     return { reinterpret_cast<const char8_t *>(path) };
@@ -514,6 +558,105 @@ int clothoids_list_closest_point_in_s_range(int nseg,
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
     return L.closest_point_in_s_range_ISO(x, y, s_begin, s_end, o);
   });
+}
+
+int clothoids_intersect(const double clothoid1[6],
+                        const double clothoid2[6],
+                        double offset1,
+                        double offset2,
+                        int convention,
+                        int capacity,
+                        double intersections[],
+                        int count[1]) noexcept {
+  if (!(clothoid1[5] >= 0) || !(clothoid2[5] >= 0)) {
+    count[0] = 0;
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  const ClothoidCurve a = read(clothoid1);
+  const ClothoidCurve b = read(clothoid2);
+  return write_intersections(offset1,
+                             offset2,
+                             convention,
+                             capacity,
+                             intersections,
+                             count,
+                             [&](std::span<Intersection> out, double o1, double o2) noexcept {
+                               return a.intersect_ISO(b, out, o1, o2);
+                             });
+}
+
+int clothoids_list_intersect(int nseg1,
+                             const double clothoids1[],
+                             int closed1,
+                             int nseg2,
+                             const double clothoids2[],
+                             int closed2,
+                             double offset1,
+                             double offset2,
+                             int convention,
+                             int capacity,
+                             double intersections[],
+                             int count[1]) noexcept {
+  count[0] = 0;
+  ClothoidList A;
+  ClothoidList B;
+  if (const Status st = read(nseg1, clothoids1, closed1, A); st != Status::ok) {
+    return code(st);
+  }
+  if (const Status st = read(nseg2, clothoids2, closed2, B); st != Status::ok) {
+    return code(st);
+  }
+  return write_intersections(offset1,
+                             offset2,
+                             convention,
+                             capacity,
+                             intersections,
+                             count,
+                             [&](std::span<Intersection> out, double o1, double o2) noexcept {
+                               return A.intersect_ISO(B, out, o1, o2);
+                             });
+}
+
+int clothoids_collision(const double clothoid1[6],
+                        const double clothoid2[6],
+                        double offset1,
+                        double offset2,
+                        int convention,
+                        int collide[1]) noexcept {
+  collide[0] = 0;
+  if (!(clothoid1[5] >= 0) || !(clothoid2[5] >= 0) || !valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
+  collide[0]        = read(clothoid1).collision_ISO(read(clothoid2), sign * offset1, sign * offset2) ? 1 : 0;
+  return CLOTHOIDS_OK;
+}
+
+int clothoids_list_collision(int nseg1,
+                             const double clothoids1[],
+                             int closed1,
+                             int nseg2,
+                             const double clothoids2[],
+                             int closed2,
+                             double offset1,
+                             double offset2,
+                             int convention,
+                             int collide[1]) noexcept {
+  collide[0] = 0;
+  if (!valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  ClothoidList A;
+  ClothoidList B;
+  if (const Status st = read(nseg1, clothoids1, closed1, A); st != Status::ok) {
+    return code(st);
+  }
+  if (const Status st = read(nseg2, clothoids2, closed2, B); st != Status::ok) {
+    return code(st);
+  }
+  const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
+  collide[0]        = A.collision_ISO(B, sign * offset1, sign * offset2) ? 1 : 0;
+  return CLOTHOIDS_OK;
 }
 
 int clothoids_list_save(const char *path, int nseg, const double clothoids[]) noexcept {

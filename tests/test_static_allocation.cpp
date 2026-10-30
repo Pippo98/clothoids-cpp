@@ -99,6 +99,12 @@ TEST_CASE("the static API does not allocate", "[static]") {
     sum += list.closest_point_in_range_ISO(qx, qy, 20, 3).s + list.closest_point_in_s_range_ISO(qx, qy, 5, 2).s;
     sum += list.segment(2).closest_point_ISO(qx, qy, -0.2).distance;
   }
+  // intersections and collisions: of the list with its offset and with an arc, of two arcs
+  std::array<clothoids::Intersection, 64> crossings;
+  const clothoids::ClothoidCurve line(-4, 0.1, 0.05, 0, 0, 8);
+  std::size_t found = list.intersect_ISO(list, crossings, 0, 0.6).count + list.intersect_ISO(line, crossings).count;
+  found += list.segment(3).intersect_ISO(line, crossings, 0.2).count;
+  found += static_cast<std::size_t>(list.collision_ISO(line, 0.3)) + static_cast<std::size_t>(list.collision_SAE(list));
   st[1]         = list.build_G2(x, y, 0.1, -0.2, workspace);
   st[2]         = list.build_G2(x, y, 0.1, 0.0, -0.2, 0.3, workspace);
   st[3]         = list.build_G2_optimal(x, y, clothoids::SplineTarget::min_kappa2, workspace);
@@ -109,6 +115,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   const std::size_t after = allocations.load();
 
   CHECK(after == before);
+  CHECK(found > 0);
   CHECK(list.has_index());
   for (Status s : st) {
     CHECK(s == Status::ok);

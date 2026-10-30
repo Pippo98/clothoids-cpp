@@ -59,6 +59,11 @@ typedef int (*list_closest_s_range_fn)(int,
                                        int,
                                        double *);
 
+typedef int (*intersect_fn)(const double *, const double *, double, double, int, int, double *, int *);
+typedef int (
+    *list_intersect_fn)(int, const double *, int, int, const double *, int, double, double, int, int, double *, int *);
+typedef int (*collision_fn)(const double *, const double *, double, double, int, int *);
+typedef int (*list_collision_fn)(int, const double *, int, int, const double *, int, double, double, int, int *);
 typedef int (*list_save_fn)(const char *, int, const double *);
 typedef int (*list_load_fn)(const char *, double, int, double *, int *, int *);
 typedef int (*list_import_fn)(const char *, int, double *, int *, int *);
@@ -102,6 +107,10 @@ int main(int argc, char **argv) {
   list_closest_fn list_closest;
   list_closest_range_fn list_closest_range;
   list_closest_s_range_fn list_closest_s_range;
+  intersect_fn intersect;
+  list_intersect_fn list_intersect;
+  collision_fn collision;
+  list_collision_fn list_collision;
   list_save_fn list_save, list_export;
   list_load_fn list_load;
   list_import_fn list_import;
@@ -109,6 +118,10 @@ int main(int argc, char **argv) {
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
   LOAD(g1_dd, "clothoids_build_G1_DD");
+  LOAD(intersect, "clothoids_intersect");
+  LOAD(list_intersect, "clothoids_list_intersect");
+  LOAD(collision, "clothoids_collision");
+  LOAD(list_collision, "clothoids_list_collision");
   LOAD(list_save, "clothoids_list_save");
   LOAD(list_load, "clothoids_list_load");
   LOAD(list_export, "clothoids_list_export_table");
@@ -222,6 +235,45 @@ int main(int argc, char **argv) {
   check(list_closest_s_range(nseg, segs, 0, 0.5, 1.0, 1, x + 4, y + 4, 0.0, CLOTHOIDS_ISO, cp) == CLOTHOIDS_OK &&
             cp[2] == 1.0,
         "closest point in a range of abscissae");
+
+  /* intersections: a line through the unit circle, which passes (1, 0) at both ends */
+  {
+    const double lx[6]     = { -2, 0, 0, 0, 0, 4 };
+    const double circle[6] = { 1, 0, 1.5707963267948966, 1, 0, 6.283185307179586 };
+    double ix[9 * 4];
+    int count = -1, collide = -1;
+    check(intersect(lx, circle, 0, 0, CLOTHOIDS_ISO, 4, ix, &count) == CLOTHOIDS_OK && count == 3 &&
+              near(ix[0], 1, 1e-14) && near(ix[2], -1, 1e-14) && ix[6] == 0 && ix[7] == ix[0],
+          "intersect");
+    check(intersect(lx, circle, 0.5, 0, CLOTHOIDS_SAE, 4, ix, &count) == CLOTHOIDS_OK && count == 2 &&
+              near(ix[3], -0.5, 1e-14),
+          "intersect SAE: the line y = -0.5");
+    check(intersect(lx, circle, 0, 0, CLOTHOIDS_ISO, 2, ix, &count) == CLOTHOIDS_CAPACITY_EXCEEDED && count >= 3,
+          "intersect reports the capacity");
+    check(collision(lx, circle, 0, 0, CLOTHOIDS_ISO, &collide) == CLOTHOIDS_OK && collide == 1, "collision");
+    check(collision(lx, circle, 3, 0, CLOTHOIDS_ISO, &collide) == CLOTHOIDS_OK && collide == 0, "no collision");
+    /* a list and itself share one stretch */
+    double total = 0;
+    for (int k = 0; k < nseg; ++k) {
+      total += segs[6 * k + 5];
+    }
+    double many[9 * 64];
+    check(list_intersect(nseg, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, 64, many, &count) == CLOTHOIDS_OK &&
+              count == 1 && many[6] == 1 && near(many[0], 0, 1e-12) && near(many[7], total, 1e-9),
+          "list intersect: a shared stretch");
+    /* found in pieces: with too small a capacity, count is enough for a second call */
+    if (list_intersect(nseg, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, 1, ix, &count) ==
+        CLOTHOIDS_CAPACITY_EXCEEDED) {
+      check(
+          count <= 64 &&
+              list_intersect(nseg, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, count, many, &count) == CLOTHOIDS_OK &&
+              count == 1,
+          "list intersect with the capacity it asked for");
+    }
+    check(list_collision(nseg, segs, 0, 1, lx, 0, 0, 0, CLOTHOIDS_ISO, &collide) == CLOTHOIDS_OK, "list collision");
+    check(list_intersect(0, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, 4, ix, &count) == CLOTHOIDS_INVALID_INPUT,
+          "list intersect of an empty list");
+  }
 
   /* files: in the working directory of the test */
   {

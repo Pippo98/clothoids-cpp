@@ -42,6 +42,8 @@ void *mxGetData(const mxArray *a);
 mxArray *mxCreateDoubleScalar(double v);
 mxArray *mxCreateDoubleMatrix(mwSize m, mwSize n, mxComplexity c);
 mxArray *mxCreateLogicalScalar(mxLogical v);
+mxArray *mxCreateLogicalMatrix(mwSize m, mwSize n);
+mxLogical *mxGetLogicals(const mxArray *a);
 mxArray *mxCreateNumericMatrix(mwSize m, mwSize n, mxClassID id, mxComplexity c);
 // Each MEX file is compiled with mexFunction renamed to the name of the file.
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]);

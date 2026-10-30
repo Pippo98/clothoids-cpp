@@ -18,6 +18,7 @@ List of Clothoids Commands
     Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal
     Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListEval, ListLength
     Closest points           ClosestPoint, ListClosestPoint, ListClosestPointInRange, ListClosestPointInSRange
+    Intersections            Intersect, ListIntersect, Collision, ListCollision
     Files                    ListSave, ListLoad, ListExportTable, ListImportTable
     Library                  SetLibrary, StatusName
 

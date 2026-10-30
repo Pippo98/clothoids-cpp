@@ -527,6 +527,92 @@ namespace clothoids {
 
     /// @}
 
+    /// @name Intersections
+    /// The points common to two lists, or to a list and an arc, or to their offset curves, as in
+    /// ClothoidCurve::intersect_ISO(): s1 and segment1 refer to this list, s2 and segment2 to the other list (0 for an
+    /// arc). Only the pairs of segments whose boxes, enlarged by the offsets, overlap are solved, found through the
+    /// spatial indices when the lists have them (else all the pairs of boxes are compared). A point at a joint
+    /// between two segments is reported once. Nothing is allocated.
+    /// @{
+
+    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset).
+    /// @param other The other list.
+    /// @param out Where the intersections are written, sorted by s1 and then s2.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the other list, positive on the left.
+    /// @return The number of intersections; Status::capacity_exceeded when they do not fit in @p out.
+    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidListBase &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief As intersect_ISO(), with the offsets positive on the right.
+    /// @param other The other list.
+    /// @param out Where the intersections are written.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the other list, positive on the right.
+    /// @return As intersect_ISO().
+    [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidListBase &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset) of an arc.
+    /// @param other The arc.
+    /// @param out Where the intersections are written, sorted by s1 and then s2.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the arc, positive on the left.
+    /// @return As intersect_ISO().
+    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidCurve &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief As intersect_ISO() with an arc, with the offsets positive on the right.
+    /// @param other The arc.
+    /// @param out Where the intersections are written.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the arc, positive on the right.
+    /// @return As intersect_ISO().
+    [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidCurve &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief True when the offset curves of intersect_ISO() have a point in common; it stops at the first one.
+    /// @param other The other list.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the other list, positive on the left.
+    [[nodiscard]] bool collision_ISO(const ClothoidListBase &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO(), with the offsets positive on the right.
+    /// @param other The other list.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the other list, positive on the right.
+    [[nodiscard]] bool collision_SAE(const ClothoidListBase &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO() with a list, with an arc.
+    /// @param other The arc.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the arc, positive on the left.
+    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO() with an arc, with the offsets positive on the right.
+    /// @param other The arc.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the arc, positive on the right.
+    [[nodiscard]] bool collision_SAE(const ClothoidCurve &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @}
+
     /// @name Spatial index
     /// @{
 
@@ -605,6 +691,14 @@ namespace clothoids {
                                                 real_type offset,
                                                 SegmentLocation first,
                                                 SegmentLocation last) const noexcept;
+    // Intersections with other_list, or with other_curve when other_list is null; out is empty for a collision test,
+    // which stops at the first intersection.
+    [[nodiscard]] IntersectionResult intersect(const ClothoidListBase *other_list,
+                                               const ClothoidCurve *other_curve,
+                                               std::span<Intersection> out,
+                                               real_type offset,
+                                               real_type other_offset,
+                                               bool stop_at_first) const noexcept;
 
     ClothoidCurve *m_segments{ nullptr };
     real_type *m_s{ nullptr };  // m_s[i] = abscissa of the start of segment i

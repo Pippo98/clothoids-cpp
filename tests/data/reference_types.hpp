@@ -89,6 +89,30 @@ namespace reference {
     double dk_RR;
   };
 
+  // Intersections of two offset arcs found by the original (ClothoidCurve::intersect_ISO), with its duplicates.
+  struct IntersectRow {
+    CurveParams a;
+    double oa;
+    CurveParams b;
+    double ob;
+    int n;  // at most 32
+    double s1[32];
+    double s2[32];
+  };
+
+  // The same for two lists (ClothoidList::intersect_ISO).
+  struct ListIntersectRow {
+    const CurveParams *a;
+    int na;
+    const CurveParams *b;
+    int nb;
+    double oa;
+    double ob;
+    int n;  // at most 64
+    double s1[64];
+    double s2[64];
+  };
+
   struct G2HermiteRow {
     double x0;
     double y0;

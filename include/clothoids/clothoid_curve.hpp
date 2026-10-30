@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cmath>
+#include <span>
 
 #include "clothoids/config.hpp"
 #include "clothoids/types.hpp"
@@ -251,6 +252,56 @@ namespace clothoids {
     /// @param offset Signed distance of the offset curve from the arc, positive on the right.
     /// @return The closest point; t is the distance from the offset curve along the right normal.
     [[nodiscard]] ClosestPoint closest_point_SAE(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+
+    /// @}
+
+    /// @name Intersections
+    /// The points common to this arc and another one, or to their offset curves: crossings, tangent contacts, and the
+    /// stretches where the two curves coincide (Intersection::overlap). Each arc is cut where its offset curve has a
+    /// cusp or an inflection point, the pieces are halved down to those that turn by at most 15 degrees, which lie in
+    /// a box around their chord, and the pairs of pieces whose boxes overlap are solved: by the Newton method when
+    /// their directions cannot be parallel (then they cross at most once), else by halving them further. Points
+    /// closer than 1e-10 times the size of the curves (their largest coordinate or length, at least 1) are common.
+    /// Nothing is allocated; the search uses about 10 KB of stack.
+    /// @{
+
+    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset).
+    /// @param other The other arc.
+    /// @param out Where the intersections are written, sorted by s1 and then s2; s1 is on this arc, s2 on @p other.
+    /// @param offset Offset of this arc, positive on the left.
+    /// @param other_offset Offset of the other arc, positive on the left.
+    /// @return The number of intersections; Status::capacity_exceeded when they do not fit in @p out.
+    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidCurve &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief As intersect_ISO(), with the offsets positive on the right.
+    /// @param other The other arc.
+    /// @param out Where the intersections are written.
+    /// @param offset Offset of this arc, positive on the right.
+    /// @param other_offset Offset of the other arc, positive on the right.
+    /// @return As intersect_ISO().
+    [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidCurve &other,
+                                                   std::span<Intersection> out,
+                                                   real_type offset       = 0,
+                                                   real_type other_offset = 0) const noexcept;
+
+    /// @brief True when the offset curves of intersect_ISO() have a point in common; it stops at the first one.
+    /// @param other The other arc.
+    /// @param offset Offset of this arc, positive on the left.
+    /// @param other_offset Offset of the other arc, positive on the left.
+    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO(), with the offsets positive on the right.
+    /// @param other The other arc.
+    /// @param offset Offset of this arc, positive on the right.
+    /// @param other_offset Offset of the other arc, positive on the right.
+    [[nodiscard]] bool collision_SAE(const ClothoidCurve &other,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
 
     /// @}
 

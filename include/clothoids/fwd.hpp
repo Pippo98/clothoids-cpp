@@ -20,6 +20,8 @@ namespace clothoids {
   struct Interval;
   struct BoundingBox;
   struct ClosestPoint;
+  struct Intersection;
+  struct IntersectionResult;
   enum class Status : std::uint8_t;
 
   // fresnel.hpp
@@ -36,6 +38,9 @@ namespace clothoids {
   struct AngleSensitivity;
   struct G1Derivatives;
   struct G1ResultD;
+  struct AngleSensitivity2;
+  struct G1SecondDerivatives;
+  struct G1ResultDD;
 
   // g2_hermite.hpp
   struct G2Options;
@@ -56,5 +61,9 @@ namespace clothoids {
   class ClothoidList;
   class FixedClothoidList;
   struct ThreePointAngles;
+
+  // io.hpp
+  struct LoadOptions;
+  struct LoadResult;
 
 }  // namespace clothoids

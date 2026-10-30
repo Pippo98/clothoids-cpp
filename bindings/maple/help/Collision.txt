@@ -1,0 +1,21 @@
+Clothoids[Collision] - Whether two clothoids, or their offset curves, have a point in common
+
+Calling Sequence
+    Collision(C1, C2)
+    Collision(C1, C2, offset1 = d1, offset2 = d2, convention = c)
+
+Parameters
+    C1, C2 - clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    d1, d2 - (optional) real constants; distances of the offset curves (default 0)
+    c      - (optional) "ISO" (the default), offsets positive on the left, or "SAE", positive on the right
+
+Description
+  - Collision returns true when Intersect would find at least one intersection; the search stops at the first one.
+
+Examples
+    > with(Clothoids):
+    > Collision([-2, 0, 0, 0, 0, 4], [1, 0, Pi / 2, 1, 0, 2 * Pi]);
+    > Collision([-2, 3, 0, 0, 0, 4], [1, 0, Pi / 2, 1, 0, 2 * Pi]);
+
+See Also
+    Clothoids, Intersect, ListCollision

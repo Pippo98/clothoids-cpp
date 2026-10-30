@@ -1,0 +1,29 @@
+Clothoids[Intersect] - Intersections of two clothoids, or of their offset curves
+
+Calling Sequence
+    Intersect(C1, C2)
+    Intersect(C1, C2, offset1 = d1, offset2 = d2, convention = c)
+
+Parameters
+    C1, C2 - clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    d1, d2 - (optional) real constants; distances of the offset curves of C1 and C2, 0 (the default) for the clothoids themselves
+    c      - (optional) "ISO" (the default), offsets positive on the left, or "SAE", positive on the right
+
+Description
+  - Intersect returns the points common to the two (offset) curves, sorted by s1, each as the list [s1, s2, x, y, overlap, s1_end, s2_end]:
+        s1, s2          the abscissae of the point on C1 and on C2
+        x, y            the point
+        overlap         true for a stretch shared by the two curves, from (s1, s2) to (s1_end, s2_end), false for a crossing or a tangent point
+        s1_end, s2_end  the end of the shared stretch; s1, s2 for a point
+  - The curves are cut into pieces that turn by at most 15 degrees, bounded by the boxes of their chords; the pairs of pieces whose boxes overlap are solved by the Newton method, or halved further when the pieces can be parallel. Points closer than 1e-10 times the size of the curves are common.
+  - Collision tells whether there is any intersection, and stops at the first one.
+
+Examples
+    > with(Clothoids):
+    A line through the unit circle, which passes (1, 0) at both ends:
+    > Intersect([-2, 0, 0, 0, 0, 4], [1, 0, Pi / 2, 1, 0, 2 * Pi]);
+    The line y = 0.5 against the circle:
+    > Intersect([-2, 0, 0, 0, 0, 4], [1, 0, Pi / 2, 1, 0, 2 * Pi], offset1 = 0.5);
+
+See Also
+    Clothoids, ListIntersect, Collision, ClosestPoint

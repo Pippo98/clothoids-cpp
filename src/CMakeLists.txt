@@ -5,6 +5,7 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/intersection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/io.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/projection.cpp

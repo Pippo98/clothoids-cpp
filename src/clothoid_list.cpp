@@ -13,6 +13,7 @@
 
 #include "clothoids/angles.hpp"
 #include "clothoids/g1.hpp"
+#include "intersection.hpp"
 
 namespace clothoids {
 
@@ -594,6 +595,242 @@ namespace clothoids {
     ClosestPoint r = closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, -offset);
     r.t            = -r.t;
     return r;
+  }
+
+  // -- ClothoidListBase: intersections --------------------------------------------------------------------------------
+
+  namespace {
+
+    bool boxes_overlap(const BoundingBox &a, real_type ma, const BoundingBox &b, real_type mb) noexcept {
+      // false for an empty box (infinite bounds)
+      return a.x_min - ma <= b.x_max + mb && b.x_min - mb <= a.x_max + ma && a.y_min - ma <= b.y_max + mb &&
+             b.y_min - mb <= a.y_max + ma;
+    }
+
+    real_type box_scale(const BoundingBox &b, real_type offset) noexcept {
+      if (b.empty()) {
+        return 0;
+      }
+      return std::max({ std::abs(b.x_min), std::abs(b.x_max), std::abs(b.y_min), std::abs(b.y_max) }) +
+             std::abs(offset);
+    }
+
+    // The intersections of segment i of a list with segment j of another (or an arc), in the abscissae of the lists.
+    class SegmentSink final : public detail::IntersectionSink {
+     public:
+      explicit SegmentSink(detail::IntersectionCollector &out) noexcept
+          : m_out(out) {}
+
+      // Segment i, starting at abscissa s1 of the first list, and segment j at s2 of the second one; a point at the
+      // end of a segment belongs to the next segment, unless it is the last one of an open list.
+      void set(std::size_t i,
+               const ClothoidCurve &c1,
+               real_type offset,
+               real_type s1,
+               bool end1,
+               std::size_t j,
+               const ClothoidCurve &c2,
+               real_type s2,
+               bool end2) noexcept {
+        m_i      = i;
+        m_c1     = &c1;
+        m_offset = offset;
+        m_s1     = s1;
+        m_len1   = end1 ? std::numeric_limits<real_type>::infinity() : c1.length();
+        m_j      = j;
+        m_s2     = s2;
+        m_len2   = end2 ? std::numeric_limits<real_type>::infinity() : c2.length();
+      }
+
+      bool add(const detail::ArcIntersection &x) noexcept override {
+        if (!x.overlap && (x.s1 >= m_len1 || x.s2 >= m_len2)) {
+          return true;
+        }
+        return m_out.add({ m_s1 + x.s1,
+                           m_s2 + x.s2,
+                           m_c1->eval_ISO(x.s1, m_offset),
+                           m_i,
+                           m_j,
+                           x.overlap,
+                           m_s1 + x.s1_end,
+                           m_s2 + x.s2_end });
+      }
+
+     private:
+      detail::IntersectionCollector &m_out;
+      const ClothoidCurve *m_c1{ nullptr };
+      real_type m_offset{ 0 };
+      std::size_t m_i{ 0 };
+      std::size_t m_j{ 0 };
+      real_type m_s1{ 0 };
+      real_type m_s2{ 0 };
+      real_type m_len1{ 0 };
+      real_type m_len2{ 0 };
+    };
+
+  }  // namespace
+
+  IntersectionResult ClothoidListBase::intersect(const ClothoidListBase *other_list,
+                                                 const ClothoidCurve *other_curve,
+                                                 std::span<Intersection> out,
+                                                 real_type offset,
+                                                 real_type other_offset,
+                                                 bool stop_at_first) const noexcept {
+    detail::IntersectionCollector collector(out, stop_at_first);
+    const std::size_t n2 = other_list != nullptr ? other_list->m_size : 1;
+    if (m_size == 0 || n2 == 0) {
+      return collector.finish(0);
+    }
+    auto segment2 = [&](std::size_t j) noexcept -> const ClothoidCurve & {
+      return other_list != nullptr ? other_list->m_segments[j] : *other_curve;
+    };
+    const BoundingBox box2 = other_list != nullptr ? other_list->bounding_box() : other_curve->bounding_box();
+    const real_type scale  = std::max(box_scale(bounding_box(), offset), box_scale(box2, other_offset));
+    // one tolerance for all the pairs of segments, from the size of the lists
+    const detail::IntersectionTolerance tol = detail::intersection_tolerance(scale);
+    // the boxes of the segments are those of the arcs: the offset curves are within |offset| of them
+    const real_type slack = tol.distance;
+    const real_type m1    = std::abs(offset) + slack;
+    const real_type m2    = std::abs(other_offset) + slack;
+
+    SegmentSink sink(collector);
+    auto solve = [&](std::size_t i, std::size_t j) noexcept {
+      const ClothoidCurve &c1 = m_segments[i];
+      const ClothoidCurve &c2 = segment2(j);
+      sink.set(i,
+               c1,
+               offset,
+               m_s[i],
+               i + 1 == m_size && !m_closed,
+               j,
+               c2,
+               other_list != nullptr ? other_list->m_s[j] : 0,
+               other_list == nullptr || (j + 1 == n2 && !other_list->m_closed));
+      return detail::intersect_arcs(c1, offset, c2, other_offset, tol, sink);
+    };
+
+    // A point at a joint is found on the segment that ends there or on the next one: it belongs to the next one.
+    auto finish = [&]() noexcept {
+      const IntersectionResult r = collector.finish(tol.abscissa);
+      for (Intersection &x : collector.written()) {
+        x.segment1 = find(x.s1).index;
+        x.segment2 = other_list != nullptr ? other_list->find(x.s2).index : 0;
+      }
+      return r;
+    };
+
+    const bool indexed = m_index != nullptr && (other_list == nullptr || other_list->m_index != nullptr);
+    if (!indexed) {
+      // Scan: the pairs of segments whose boxes overlap.
+      for (std::size_t i = 0; i < m_size; ++i) {
+        const BoundingBox b1 = m_index != nullptr ? m_index[m_leaves + i] : m_segments[i].bounding_box();
+        if (!boxes_overlap(b1, m1, box2, m2)) {
+          continue;
+        }
+        for (std::size_t j = 0; j < n2; ++j) {
+          const BoundingBox b2 = other_list == nullptr            ? box2
+                                 : other_list->m_index != nullptr ? other_list->m_index[other_list->m_leaves + j]
+                                                                  : other_list->m_segments[j].bounding_box();
+          if (boxes_overlap(b1, m1, b2, m2) && !solve(i, j)) {
+            return finish();
+          }
+        }
+      }
+      return finish();
+    }
+
+    // Depth first traversal of the two trees (an arc is a tree of one leaf): each step pops a pair of nodes whose
+    // boxes overlap and pushes the pairs with the children of the larger node, so that the stack holds at most one
+    // pair per level of the two trees, plus one.
+    const std::size_t leaves2 = other_list != nullptr ? other_list->m_leaves : 1;
+    auto node2                = [&](std::size_t id) noexcept -> const BoundingBox                &{
+      return other_list != nullptr ? other_list->m_index[id] : box2;
+    };
+    struct NodePair {
+      std::size_t a, b;  // node ids; leaf k is node leaves + k
+    };
+    std::array<NodePair, 2 * std::numeric_limits<std::size_t>::digits + 2> stack;
+    std::size_t top = 0;
+    stack[top++]    = { 1, 1 };
+    auto size       = [](const BoundingBox &b) noexcept {
+      return (b.x_max - b.x_min) + (b.y_max - b.y_min);
+    };
+    while (top > 0) {
+      const NodePair p      = stack[--top];
+      const BoundingBox &ba = m_index[p.a];
+      const BoundingBox &bb = node2(p.b);
+      if (!boxes_overlap(ba, m1, bb, m2)) {
+        continue;
+      }
+      const bool leaf_a = p.a >= m_leaves;
+      const bool leaf_b = p.b >= leaves2;
+      if (leaf_a && leaf_b) {
+        if (!solve(p.a - m_leaves, p.b - leaves2)) {
+          break;
+        }
+        continue;
+      }
+      if (leaf_b || (!leaf_a && size(ba) >= size(bb))) {
+        stack[top++] = { 2 * p.a + 1, p.b };
+        stack[top++] = { 2 * p.a, p.b };
+      } else {
+        stack[top++] = { p.a, 2 * p.b + 1 };
+        stack[top++] = { p.a, 2 * p.b };
+      }
+    }
+    return finish();
+  }
+
+  IntersectionResult ClothoidListBase::intersect_ISO(const ClothoidListBase &other,
+                                                     std::span<Intersection> out,
+                                                     real_type offset,
+                                                     real_type other_offset) const noexcept {
+    return intersect(&other, nullptr, out, offset, other_offset, false);
+  }
+
+  IntersectionResult ClothoidListBase::intersect_SAE(const ClothoidListBase &other,
+                                                     std::span<Intersection> out,
+                                                     real_type offset,
+                                                     real_type other_offset) const noexcept {
+    return intersect(&other, nullptr, out, -offset, -other_offset, false);
+  }
+
+  IntersectionResult ClothoidListBase::intersect_ISO(const ClothoidCurve &other,
+                                                     std::span<Intersection> out,
+                                                     real_type offset,
+                                                     real_type other_offset) const noexcept {
+    return intersect(nullptr, &other, out, offset, other_offset, false);
+  }
+
+  IntersectionResult ClothoidListBase::intersect_SAE(const ClothoidCurve &other,
+                                                     std::span<Intersection> out,
+                                                     real_type offset,
+                                                     real_type other_offset) const noexcept {
+    return intersect(nullptr, &other, out, -offset, -other_offset, false);
+  }
+
+  bool ClothoidListBase::collision_ISO(const ClothoidListBase &other,
+                                       real_type offset,
+                                       real_type other_offset) const noexcept {
+    return intersect(&other, nullptr, {}, offset, other_offset, true).count > 0;
+  }
+
+  bool ClothoidListBase::collision_SAE(const ClothoidListBase &other,
+                                       real_type offset,
+                                       real_type other_offset) const noexcept {
+    return intersect(&other, nullptr, {}, -offset, -other_offset, true).count > 0;
+  }
+
+  bool ClothoidListBase::collision_ISO(const ClothoidCurve &other,
+                                       real_type offset,
+                                       real_type other_offset) const noexcept {
+    return intersect(nullptr, &other, {}, offset, other_offset, true).count > 0;
+  }
+
+  bool ClothoidListBase::collision_SAE(const ClothoidCurve &other,
+                                       real_type offset,
+                                       real_type other_offset) const noexcept {
+    return intersect(nullptr, &other, {}, -offset, -other_offset, true).count > 0;
   }
 
   // -- ClothoidListBase: spatial index --------------------------------------------------------------------------------

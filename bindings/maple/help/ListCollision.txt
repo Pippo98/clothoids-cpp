@@ -1,0 +1,22 @@
+Clothoids[ListCollision] - Whether two lists of clothoids, or their offset curves, have a point in common
+
+Calling Sequence
+    ListCollision(P1, P2)
+    ListCollision(P1, P2, offset1 = d1, offset2 = d2, convention = c, closed1 = b1, closed2 = b2)
+
+Parameters
+    P1, P2 - lists of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    d1, d2 - (optional) real constants; distances of the offset curves (default 0)
+    c      - (optional) "ISO" (the default), offsets positive on the left, or "SAE", positive on the right
+    b1, b2 - (optional) true for a closed list (default false)
+
+Description
+  - ListCollision returns true when ListIntersect would find at least one intersection; the search stops at the first one.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > ListCollision(S, S, offset1 = 0.1, offset2 = -0.1);
+
+See Also
+    Clothoids, ListIntersect, Collision

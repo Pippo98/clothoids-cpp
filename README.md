@@ -16,6 +16,8 @@ A small, fast C++20 library for G2 clothoid curves:
 - closest point of a curve or of a list, or of their offset curves, to a
   point (ISO and SAE conventions), also on a range of a list, through a
   spatial index of the list;
+- intersections and collisions of curves and lists, or of their offset
+  curves: crossings, tangent points and the stretches they share;
 - lists saved to and loaded from text files, in the format of the original
   library and as an exact table of the parameters;
 - Python, MATLAB/Octave, C and Maple interfaces built on the same code.
@@ -144,13 +146,13 @@ More in [`examples/`](examples).
 | Header | Content |
 |--------|---------|
 | `clothoids/config.hpp` | `real_type` (double), constants, `CLOTHOIDS_ASSERT` |
-| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Status` |
+| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Intersection`, `IntersectionResult`, `Status` |
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
-| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, bounding box, integrals, transformations |
+| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, intersections, bounding box, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
-| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries |
+| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries, intersections |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
 | `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
@@ -235,6 +237,48 @@ list; on a closed list the ranges can wrap around the closing point. A
 `FixedClothoidList` has the index when it is given storage for it
 (`ClothoidListBuffer<N>::index`), otherwise its queries scan the segments.
 
+### Intersections
+
+```cpp
+std::array<clothoids::Intersection, 64> out;
+const clothoids::IntersectionResult r = a.intersect_ISO(b, out);   // or (b, out, offset_a, offset_b)
+for (const clothoids::Intersection &x : std::span(out).first(r.count)) {
+  // x.s1, x.s2: abscissae on a and b; x.point; x.segment1, x.segment2 for lists;
+  // x.overlap: a stretch shared by a and b, from (s1, s2) to (s1_end, s2_end)
+}
+const bool hit = path.collision_ISO(other_path, 0.5, 0.5);         // the borders 0.5 to the left touch
+```
+
+`intersect_ISO` and `collision_ISO` (and the `_SAE` forms) take two arcs, two
+lists, or a list and an arc, each with an offset. Each arc is cut where its
+offset curve has a cusp or an inflection point; the pieces are bounded by the
+box around their chord (they turn by at most a right angle) or by a disk, and
+the pairs of pieces whose bounds overlap are solved:
+
+- when the tangent directions of the two pieces cannot be parallel they cross
+  at most once, and the Newton method finds the crossing;
+- else the pieces are halved down to 15 degrees, checked for a shared stretch
+  (two offset curves of clothoids that coincide on a stretch coincide wherever
+  both are defined), and halved further while their bounds overlap; short
+  nearly parallel pieces are solved as graphs over each other, which finds the
+  tangent points and the double crossings.
+
+Points closer than 1e-10 times the size of the curves (their largest
+coordinate or length, at least 1) are common to them; a tangent point is ill
+conditioned and found to about 1e-8. A crossing at a joint of a list is
+reported once; a stretch shared by two lists is one entry, also across their
+joints. Between lists, only the pairs of segments whose boxes, enlarged by the
+offsets, overlap are solved, found through the two spatial indices.
+
+The results go into a buffer of the caller, sorted by `s1`: nothing is
+allocated. When it is too small the status is `Status::capacity_exceeded` and
+`count` is the size of a buffer that holds them all (the pieces of a shared
+stretch are joined only at the end, so it can be larger than the final
+count). The results are checked against brute force on thousands of random
+pairs of curves and lists (all the crossings, no others) and against the
+original library, which misses some crossings and reports others more than
+once (see [docs/TOFIX.md](docs/TOFIX.md)).
+
 ### Spline targets
 
 | `SplineTarget`    | Paper | Minimized functional |
@@ -307,7 +351,8 @@ the `_v<N>` forms are the same numbers as constant expressions. The spatial
 index takes `list_index_size(n)` boxes (`2 bit_ceil(n)`, 64 bytes per segment
 when `n` is a power of two); without it (`FixedClothoidList(segments,
 abscissae)`) the closest point queries scan the segments. A closest point
-query uses about 1.5 KB of stack. A `FixedClothoidList` returns
+query uses about 1.5 KB of stack, an intersection about 11 KB (13 KB between
+lists). A `FixedClothoidList` returns
 `Status::capacity_exceeded` instead of growing.
 Precondition violations (e.g. an out of range segment index) are checked by
 `CLOTHOIDS_ASSERT`, which defaults to `assert` and can be redefined.
@@ -338,6 +383,7 @@ path = cl.ClothoidList()
 assert path.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0) == cl.Status.ok
 xs, ys = path.eval([path.length * k / 100 for k in range(101)])
 p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal
+xs = path.intersect_ISO(cl.ClothoidCurve(1.5, -1, 1.57, 0, 0, 3))  # Intersection objects, also with offsets
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -363,6 +409,7 @@ L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
 L.plot();
 [x, y, s, t, iflag, dst, segment] = L.closest_point(1.5, 0.2);   % also (qx, qy, offset, 'SAE')
 L.save('path.txt'); L.load('path.txt');                         % also export_table, import_table
+[s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
 
 The closest point methods keep the signatures of the original toolbox
@@ -427,6 +474,7 @@ P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, the
 S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, ListImportTable
+ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision
 ```
 
 Without the toolbox the source can be read as it is, with the path of the
@@ -473,12 +521,22 @@ Produced by `tools/reference_generator/compare_performance`.
 | same, in a range of 5 segments | 9.31 | 1.33 | 7.0x |
 | `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.88 | 3.2x |
 | same, in a range of 5 segments | 7.27 | 1.41 | 5.2x |
+| `ClothoidCurve` intersect, 200 pairs, first query | 23.6 | 4.44 | 5.3x |
+| same, again on the same curves | 1.97 | 4.44 | 0.44x |
+| same, offsets 0.2 and -0.2, again | 8.71 | 4.94 | 1.8x |
+| `ClothoidList` intersect, 199 x 199 segments | 157 | 35.5 | 4.4x |
+| same, offsets 0.1 and -0.1 | 589 | 426 | 1.4x |
+| `ClothoidList` intersect, spiral of 199 segments and a rotated copy | 14194 | 4272 | 3.3x |
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
 `/dev/null` during the measure), with the reduced BFGS of this library. The
 closest points of the original lists, and of the original spiral with an
 offset, are measured after the first query, which builds and caches its AABB
-tree.
+tree. The same holds for its intersections: on the same curves again, its
+cached triangles of the arcs make the original faster than this library,
+which keeps nothing; on new curves it builds them (the first query). The
+rotated spiral is nearly parallel to the original one along its whole
+length, 0.12 apart.
 
 Where the time went: sparse LU with symbolic analysis at every Newton
 iteration of the spline solvers (here an O(n) tridiagonal LU), a mutex and a
@@ -594,11 +652,14 @@ solution, stationarity of the optimal splines.
 | `closest_point_in_range_ISO(qx, qy, ib, ie, x, y, s, t, dst, icurve)`, `closest_point_in_s_range_ISO(...)` | `closest_point_in_range_ISO(qx, qy, first, last [, offset])`, `closest_point_in_s_range_ISO(qx, qy, s_begin, s_end [, offset])` |
 | `G2lib::lib_use_ISO()`, `lib_use_SAE()` (global) | the `_ISO` or `_SAE` function |
 | `c.bbox(xmin, ymin, xmax, ymax)` | `c.bounding_box()` → `BoundingBox` |
+| `c.intersect_ISO(offs, C, offs_C, ilist)` → `vector<pair<s1, s2>>` | `c.intersect_ISO(C, out, offset, offset_C)` → `IntersectionResult{status, count}`, `out[i].s1`, `.s2`, ... |
+| `c.collision_ISO(offs, C, offs_C)`, `L.collision(CL)` | `c.collision_ISO(C, offset, offset_C)`, `L.collision_ISO(CL)` |
+| `G2lib::noAABBtree()`, `yesAABBtree()` (global) | nothing: the lists always use their spatial index |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (a clothoid with `dkappa = 0` is a circle arc),
-polylines, Dubins paths, triangle covers, intersections and collisions,
+polylines, Dubins paths, triangle covers (`bbTriangle`, `bb_triangles`),
 `closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
 Asymptote library, target P3 (`build_forward`, documented as unstable),
 `smooth_quasi_G2`,

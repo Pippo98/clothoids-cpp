@@ -29,6 +29,19 @@ namespace {
 
   using Points = std::vector<double>;
 
+  // All the intersections of intersect(out): a second call with the count when the first buffer is too small.
+  template <class F>
+  std::vector<Intersection> all_intersections(F &&intersect) {
+    std::vector<Intersection> out(16);
+    IntersectionResult r = intersect(std::span<Intersection>(out));
+    if (r.status == Status::capacity_exceeded) {
+      out.resize(r.count);
+      r = intersect(std::span<Intersection>(out));
+    }
+    out.resize(std::min(out.size(), r.count));
+    return out;
+  }
+
   // The file functions of io.hpp on a path; a file that cannot be opened is Status::io_error.
   template <auto Write>
   Status write_file(const ClothoidList &L, const std::filesystem::path &path) {
@@ -222,6 +235,30 @@ PYBIND11_MODULE(clothoids, m) {
         return os.str();
       });
 
+  py::class_<Intersection>(m, "Intersection")
+      .def_readonly("s1", &Intersection::s1)
+      .def_readonly("s2", &Intersection::s2)
+      .def_property_readonly("point",
+                             [](const Intersection &x) {
+                               return tuple(x.point);
+                             })
+      .def_readonly("segment1", &Intersection::segment1)
+      .def_readonly("segment2", &Intersection::segment2)
+      .def_readonly("overlap", &Intersection::overlap)
+      .def_readonly("s1_end", &Intersection::s1_end)
+      .def_readonly("s2_end", &Intersection::s2_end)
+      .def("__repr__", [](const Intersection &x) {
+        std::ostringstream os;
+        os.precision(10);
+        os << "Intersection(s1=" << x.s1 << ", s2=" << x.s2 << ", point=(" << x.point.x << ", " << x.point.y
+           << "), segment1=" << x.segment1 << ", segment2=" << x.segment2;
+        if (x.overlap) {
+          os << ", overlap=True, s1_end=" << x.s1_end << ", s2_end=" << x.s2_end;
+        }
+        os << ")";
+        return os.str();
+      });
+
   // -- Fresnel --------------------------------------------------------------------------------------------------------
   m.def(
       "fresnel_cs",
@@ -364,6 +401,37 @@ PYBIND11_MODULE(clothoids, m) {
            py::arg("qx"),
            py::arg("qy"),
            py::arg("offset") = 0.0)
+      .def(
+          "intersect_ISO",
+          [](const ClothoidCurve &c, const ClothoidCurve &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return c.intersect_ISO(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0,
+          "Intersections with another arc (a list of Intersection, sorted by s1), the offsets positive on the left.")
+      .def(
+          "intersect_SAE",
+          [](const ClothoidCurve &c, const ClothoidCurve &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return c.intersect_SAE(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def("collision_ISO",
+           &ClothoidCurve::collision_ISO,
+           py::arg("other"),
+           py::arg("offset")       = 0.0,
+           py::arg("other_offset") = 0.0)
+      .def("collision_SAE",
+           &ClothoidCurve::collision_SAE,
+           py::arg("other"),
+           py::arg("offset")       = 0.0,
+           py::arg("other_offset") = 0.0)
       .def("bounding_box", &ClothoidCurve::bounding_box)
       .def(
           "tangent",
@@ -925,6 +993,80 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("qx"),
           py::arg("qy"),
           py::arg("offset") = 0.0)
+      .def(
+          "intersect_ISO",
+          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return L.intersect_ISO(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0,
+          "Intersections with another list or an arc (a list of Intersection, sorted by s1), the offsets positive on "
+          "the left.")
+      .def(
+          "intersect_ISO",
+          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return L.intersect_ISO(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "intersect_SAE",
+          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return L.intersect_SAE(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "intersect_SAE",
+          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
+            return all_intersections([&](std::span<Intersection> out) {
+              return L.intersect_SAE(other, out, offset, other_offset);
+            });
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "collision_ISO",
+          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
+            return L.collision_ISO(other, offset, other_offset);
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "collision_ISO",
+          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
+            return L.collision_ISO(other, offset, other_offset);
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "collision_SAE",
+          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
+            return L.collision_SAE(other, offset, other_offset);
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
+      .def(
+          "collision_SAE",
+          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
+            return L.collision_SAE(other, offset, other_offset);
+          },
+          py::arg("other"),
+          py::arg("offset")       = 0.0,
+          py::arg("other_offset") = 0.0)
       .def(
           "closest_point_in_range_ISO",
           [](const ClothoidList &L, double qx, double qy, std::size_t first, std::size_t last, double offset) {

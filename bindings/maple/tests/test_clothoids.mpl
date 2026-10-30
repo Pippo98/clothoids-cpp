@@ -302,6 +302,30 @@ r := ListClosestPointInSRange(C, [2], [3], L - 0.5, 0.5, closed = true)[1]:
 Expect(r[3] >= L - 0.5 or r[3] <= 0.5,
        "a closed list wraps the range of abscissae"):
 
+# -- Intersections -------------------------------------------------------------
+
+lx := [-2, 0, 0, 0, 0, 4]:
+circle := [1, 0, evalf(Pi / 2), 1, 0, evalf(2 * Pi)]:
+X := Intersect(lx, circle):
+Expect(nops(X) = 3 and abs(X[1][1] - 1) < 1e-12 and abs(X[1][3] + 1) < 1e-12 and
+       X[1][5] = false,
+       "Intersect of a line and a circle (passing (1, 0) at both ends)"):
+X := Intersect(lx, circle, offset1 = 0.5, convention = "SAE"):
+Expect(nops(X) = 2 and abs(X[1][4] + 0.5) < 1e-12, "Intersect with an SAE offset"):
+Expect(Collision(lx, circle) and not Collision([-2, 3, 0, 0, 0, 4], circle),
+       "Collision"):
+S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):
+X := ListIntersect(S, S):
+Expect(nops(X) = 1 and X[1][7] and abs(X[1][8] - ListLength(S)) < 1e-9,
+       "ListIntersect of a list and itself: one shared stretch"):
+X := ListIntersect(S, [[2.5, -1, evalf(Pi / 2), 0, 0, 4]]):
+Expect(nops(X) = 1 and X[1][5] = 3 and X[1][6] = 1,
+       "ListIntersect with 1-based segments"):
+Expect(not ListCollision(S, S, offset1 = 0.1, offset2 = -0.1),
+       "ListCollision of the offsets on the two sides"):
+Expect(ErrorOf(() -> Intersect(lx, circle, convention = "XYZ")) =
+       "unknown convention XYZ, one of ISO, SAE", "Intersect with an unknown convention"):
+
 # -- Files ---------------------------------------------------------------------
 
 S := ListG2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2):

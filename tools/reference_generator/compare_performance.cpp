@@ -2,6 +2,7 @@
 // libraries are linked in the same executable: their symbols live in different namespaces.
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -430,6 +431,127 @@ int main() {
       walk.y.push_back(walk.y.back() + std::sin(angle));
     }
     list_closest("ClothoidList closest point, 9999 segments", walk, false, 50);
+  }
+
+  // Intersections. The original caches the AABB trees of the triangles of the offset curves in the objects: the
+  // repeated calls below reuse them, which favors it.
+  {
+    unsigned state = 7;
+    auto U         = [&] {
+      state = state * 1664525u + 1013904223u;
+      return static_cast<double>(state >> 8) / 8388608.0 - 1;
+    };
+    constexpr int P = 200;
+    std::vector<G2lib::ClothoidCurve> a0, b0;
+    std::vector<clothoids::ClothoidCurve> a1, b1;
+    for (int k = 0; k < P; ++k) {
+      const double pa[6] = { U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U() };
+      const double pb[6] = { U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U() };
+      a0.emplace_back("a");
+      b0.emplace_back("b");
+      a0.back().build(pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]);
+      b0.back().build(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]);
+      a1.emplace_back(pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]);
+      b1.emplace_back(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]);
+    }
+    for (const double offset : { 0.0, 0.2 }) {
+      std::size_t n0 = 0, n1 = 0;
+      const double t0 = best_time_us([&] {
+        n0 = 0;
+        for (int k = 0; k < P; ++k) {
+          G2lib::IntersectList ilist;
+          a0[k].intersect_ISO(offset, b0[k], -offset, ilist);
+          n0 += ilist.size();
+        }
+      });
+      std::array<clothoids::Intersection, 64> out;
+      const double t1 = best_time_us([&] {
+        n1 = 0;
+        for (int k = 0; k < P; ++k) {
+          n1 += a1[k].intersect_ISO(b1[k], out, offset, -offset).count;
+        }
+      });
+      report(offset == 0 ? "ClothoidCurve intersect (200 pairs)" : "ClothoidCurve intersect, offsets 0.2", t0, t1, P);
+      std::fprintf(stderr, "%-40s %12zu %12zu\n", "  points found (original with duplicates)", n0, n1);
+      // the first query of new curves: the original builds its trees
+      const double t2 = best_time_us([&] {
+        for (int k = 0; k < P; ++k) {
+          G2lib::ClothoidCurve a{ "a" }, b{ "b" };
+          a.build(a1[k].x_begin(),
+                  a1[k].y_begin(),
+                  a1[k].theta_begin(),
+                  a1[k].kappa_begin(),
+                  a1[k].dkappa(),
+                  a1[k].length());
+          b.build(b1[k].x_begin(),
+                  b1[k].y_begin(),
+                  b1[k].theta_begin(),
+                  b1[k].kappa_begin(),
+                  b1[k].dkappa(),
+                  b1[k].length());
+          G2lib::IntersectList ilist;
+          a.intersect_ISO(offset, b, -offset, ilist);
+          sink = sink + static_cast<double>(ilist.size());
+        }
+      });
+      report("  first query of new curves", t2, t1, P);
+    }
+  }
+  {
+    // the closed curve of 199 segments and a copy rotated about its center
+    const Dataset d = closed_shape(200);
+    Dataset r       = d;
+    for (std::size_t i = 0; i < d.x.size(); ++i) {
+      r.x[i] = std::cos(0.3) * d.x[i] - std::sin(0.3) * d.y[i];
+      r.y[i] = std::sin(0.3) * d.x[i] + std::cos(0.3) * d.y[i];
+    }
+    const int n = static_cast<int>(d.x.size());
+    G2lib::ClothoidList A0{ "A" }, B0{ "B" };
+    A0.build_G2_cyclic(n, d.x.data(), d.y.data());
+    B0.build_G2_cyclic(n, r.x.data(), r.y.data());
+    clothoids::ClothoidList A1, B1;
+    static_cast<void>(A1.build_G2_cyclic(d.x, d.y));
+    static_cast<void>(B1.build_G2_cyclic(r.x, r.y));
+    for (const double offset : { 0.0, 0.1 }) {
+      std::size_t n0 = 0, n1 = 0;
+      const double t0 = best_time_us([&] {
+        G2lib::IntersectList ilist;
+        A0.intersect_ISO(offset, B0, -offset, ilist);
+        n0 = ilist.size();
+      });
+      std::array<clothoids::Intersection, 256> out;
+      const double t1 = best_time_us([&] {
+        n1 = A1.intersect_ISO(B1, out, offset, -offset).count;
+      });
+      report(offset == 0 ? "ClothoidList intersect, 199 x 199" : "ClothoidList intersect, offsets 0.1", t0, t1, 1);
+      std::fprintf(stderr, "%-40s %12zu %12zu\n", "  points found (original with duplicates)", n0, n1);
+    }
+  }
+  {
+    // a spiral of 16 turns and a copy rotated by 0.4: nearly parallel everywhere, 0.12 apart
+    const Dataset d = spiral(200);
+    const int n     = static_cast<int>(d.x.size());
+    G2lib::ClothoidList A0{ "A" };
+    A0.build_G2(n, d.x.data(), d.y.data(), 1.0, 4.0);
+    G2lib::ClothoidList B0{ A0 };
+    B0.rotate(0.4, 0, 0);
+    clothoids::ClothoidList A1;
+    static_cast<void>(A1.build_G2(d.x, d.y, 1.0, 4.0));
+    clothoids::ClothoidList B1;
+    static_cast<void>(B1.assign(A1));
+    B1.rotate(0.4, 0, 0);
+    std::size_t n0 = 0, n1 = 0;
+    const double t0 = best_time_us([&] {
+      G2lib::IntersectList ilist;
+      A0.intersect(B0, ilist);
+      n0 = ilist.size();
+    });
+    std::array<clothoids::Intersection, 256> out;
+    const double t1 = best_time_us([&] {
+      n1 = A1.intersect_ISO(B1, out).count;
+    });
+    report("ClothoidList intersect, rotated spiral", t0, t1, 1);
+    std::fprintf(stderr, "%-40s %12zu %12zu\n", "  points found (original with duplicates)", n0, n1);
   }
   return 0;
 }

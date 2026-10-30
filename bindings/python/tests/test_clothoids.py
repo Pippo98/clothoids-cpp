@@ -206,6 +206,38 @@ class TestClosestPoint(unittest.TestCase):
             L.closest_point_in_s_range_ISO(1, 1, 3, 1)
 
 
+class TestIntersections(unittest.TestCase):
+    def test_curves(self):
+        line = cl.ClothoidCurve(-2, 0, 0, 0, 0, 4)
+        circle = cl.ClothoidCurve(1, 0, math.pi / 2, 1, 0, 2 * math.pi)
+        xs = line.intersect_ISO(circle)
+        self.assertEqual(len(xs), 3)  # the circle passes (1, 0) at both ends
+        self.assertAlmostEqual(xs[0].s1, 1, places=12)
+        self.assertAlmostEqual(xs[0].point[0], -1, places=12)
+        self.assertFalse(xs[0].overlap)
+        self.assertEqual(len(line.intersect_ISO(circle, 0.5)), 2)  # the line y = 0.5
+        self.assertEqual(len(line.intersect_SAE(circle, -0.5)), 2)
+        self.assertTrue(line.collision_ISO(circle))
+        self.assertFalse(line.collision_ISO(cl.ClothoidCurve(-2, 1, 0, 0, 0, 4)))
+
+    def test_lists(self):
+        a = cl.ClothoidList()
+        a.build_G2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2)
+        shared = a.intersect_ISO(a)
+        self.assertEqual(len(shared), 1)
+        self.assertTrue(shared[0].overlap)
+        self.assertAlmostEqual(shared[0].s1_end, a.length, places=10)
+        # more intersections than the first buffer of the module
+        spiral = cl.ClothoidCurve(0, 0, 0, 0.1, 0.3, 24)
+        b = cl.ClothoidList()
+        b.push_back(spiral)
+        many = b.intersect_ISO(cl.ClothoidCurve(-1, 1, 0.2, 0, 0, 3))
+        self.assertGreater(len(many), 16)
+        self.assertEqual(many, sorted(many, key=lambda x: x.s1))
+        self.assertTrue(b.collision_SAE(cl.ClothoidCurve(-1, 1, 0.2, 0, 0, 3)))
+        self.assertIn("Intersection(", repr(many[0]))
+
+
 class TestFiles(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()

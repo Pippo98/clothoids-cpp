@@ -15,7 +15,8 @@
 namespace clothoids {
 
   /// @defgroup types Basic types
-  /// @brief Points, curve states, intervals, boxes, closest points and the status of the operations that can fail.
+  /// @brief Points, curve states, intervals, boxes, closest points, intersections and the status of the operations that
+  /// can fail.
   ///
   /// Results are returned by value in named structs instead of being written into output reference arguments, so every
   /// quantity has one name across the API.
@@ -107,6 +108,35 @@ namespace clothoids {
     [[nodiscard]] bool ok() const noexcept;
   };
 
+  /// @brief A point common to two curves, or to their offset curves, or a stretch they share.
+  ///
+  /// For a crossing or a tangent contact (overlap false) s1_end == s1 and s2_end == s2. Where the two curves coincide
+  /// along a stretch (overlap true), e.g. two lists with a segment in common, the stretch goes from (s1, s2) to
+  /// (s1_end, s2_end), with s1 < s1_end; s2_end < s2 when the curves run in opposite directions.
+  struct Intersection {
+    real_type s1{ 0 };          ///< Abscissa on the first curve: of the list for a list.
+    real_type s2{ 0 };          ///< Abscissa on the second curve.
+    Vec2 point{};               ///< The point, on the first (offset) curve at s1.
+    std::size_t segment1{ 0 };  ///< Segment of the first list containing s1; 0 for a single curve.
+    std::size_t segment2{ 0 };  ///< Segment of the second list containing s2; 0 for a single curve.
+    bool overlap{ false };      ///< True for a stretch shared by the two curves.
+    real_type s1_end{ 0 };      ///< End of the shared stretch on the first curve; s1 for a point.
+    real_type s2_end{ 0 };      ///< End of the shared stretch on the second curve; s2 for a point.
+  };
+
+  /// @brief Outcome of the intersection of two curves, see ClothoidCurve::intersect_ISO().
+  struct IntersectionResult {
+    /// Status::capacity_exceeded when the output is too small: the first intersections found are written.
+    Status status{ Status::ok };
+    /// Number of intersections written to the output. With Status::capacity_exceeded, the number of places that
+    /// hold them all: those found before the pieces of a shared stretch are joined and the points found twice are
+    /// removed, so a second call with count places returns them all (and possibly fewer than count).
+    std::size_t count{ 0 };
+
+    /// @brief True when status is Status::ok.
+    [[nodiscard]] bool ok() const noexcept;
+  };
+
   /// @}
 
   // -- Inline definitions ---------------------------------------------------------------------------------------------
@@ -126,6 +156,10 @@ namespace clothoids {
   }
 
   inline bool ClosestPoint::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  inline bool IntersectionResult::ok() const noexcept {
     return status == Status::ok;
   }
 

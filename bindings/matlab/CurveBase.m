@@ -165,6 +165,28 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
       dst = feval(self.mexName, 'distance', self.objectHandle, qx, qy, varargin{:});
     end
 
+    % -- Intersections -------------------------------------------------------------------------------------------------
+
+    function varargout = intersect(self, other, varargin)
+      % [s1, s2] = obj.intersect(other) are the abscissae of the points common to obj and to other (a ClothoidCurve
+      % or a ClothoidList), as column vectors sorted by s1.
+      % obj.intersect(other, offset, other_offset) intersects the offset curves, positive on the left;
+      % obj.intersect(other, offset, other_offset, 'SAE') with the offsets positive on the right.
+      % [s1, s2, overlap, s1_end, s2_end] = obj.intersect(...) also tells the stretches shared by the two curves:
+      % where overlap is true the curves coincide from (s1, s2) to (s1_end, s2_end); elsewhere s1_end = s1 and
+      % s2_end = s2.
+      [P, closed] = CurveBase.segments_of(other);
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = feval(self.mexName, 'intersect', self.objectHandle, P, closed, varargin{:});
+    end
+
+    function ok = collision(self, other, varargin)
+      % ok = obj.collision(other [, offset, other_offset [, 'ISO' or 'SAE']]) is true when obj and other, or their
+      % offset curves, have a point in common (see intersect); it stops at the first one.
+      [P, closed] = CurveBase.segments_of(other);
+      ok = feval(self.mexName, 'collision', self.objectHandle, P, closed, varargin{:});
+    end
+
     function varargout = bounding_box(self)
       % [x_min, y_min, x_max, y_max] = obj.bounding_box() is the smallest axis-aligned box containing the curve.
       % B = obj.bounding_box() returns it as the row [x_min y_min x_max y_max].
@@ -206,6 +228,21 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
       hh = plot(x, y, varargin{:});
       if nargout > 0
         h = hh;
+      end
+    end
+  end
+
+  methods (Static, Access = protected)
+    function [P, closed] = segments_of(curve)
+      % The segments of a curve, one row [x0 y0 theta0 kappa0 dkappa L] each, and whether it is closed.
+      if isa(curve, 'ClothoidList')
+        P = curve.segments();
+        closed = curve.is_closed();
+      elseif isa(curve, 'ClothoidCurve')
+        P = curve.get_pars();
+        closed = false;
+      else
+        error('clothoids:argument', 'the other curve must be a ClothoidCurve or a ClothoidList');
       end
     end
   end

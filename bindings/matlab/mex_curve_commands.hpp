@@ -1,13 +1,16 @@
 // Commands shared by the MEX files of the curves, ClothoidCurve and ClothoidList: the methods of CurveBase.m.
 //
 // The abscissae s and the offsets are arrays of the same size, or one of them is a scalar; the results have the size
-// of the larger one. A positive offset is on the left of the curve (ISO convention), except for the closest point
-// commands, which take the convention 'ISO' or 'SAE' (positive offset on the right) as an option.
+// of the larger one. A positive offset is on the left of the curve (ISO convention), except for the closest point and
+// intersection commands, which take the convention 'ISO' or 'SAE' (positive offset on the right) as an option.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 #include "clothoids/clothoids.hpp"
 #include "mex_utils.hpp"
@@ -19,6 +22,8 @@ namespace {
   using clothoids::ClothoidCurve;
   using clothoids::ClothoidList;
   using clothoids::CurveState;
+  using clothoids::Intersection;
+  using clothoids::IntersectionResult;
   using clothoids::Status;
   using clothoids::Vec2;
 
@@ -352,6 +357,144 @@ namespace {
     object<T>(nrhs, prhs).reverse();
   }
 
+  // -- Intersections --------------------------------------------------------------------------------------------------
+  // The other curve comes as the matrix of its segments, one row [x0 y0 theta0 kappa0 dkappa L] each, and its closure
+  // flag: the C++ object of another class lives in its own MEX file. Then come the optional offsets and convention.
+
+  struct OtherCurve {
+    std::span<const double> rows;  // the matrix, column major
+    std::size_t nseg{ 0 };
+    bool closed{ false };
+    double offset{ 0 };
+    double other_offset{ 0 };
+  };
+
+  inline OtherCurve get_other(int nrhs, const mxArray *prhs[]) {
+    OtherCurve o;
+    o.rows = get_array(prhs[2], "segments");
+    o.nseg = mxGetM(prhs[2]);
+    if (mxGetN(prhs[2]) != 6 || o.nseg == 0) {
+      raise("argument", "the other curve must be given as a nonempty n x 6 matrix of segments");
+    }
+    for (std::size_t i = 0; i < o.nseg; ++i) {
+      require(o.rows[5 * o.nseg + i] >= 0, "the lengths of the segments must be >= 0");
+    }
+    o.closed = get_scalar(prhs[3], "closed") != 0;
+    if (nrhs > 4) {
+      o.offset = get_scalar(prhs[4], "offset");
+    }
+    if (nrhs > 5) {
+      o.other_offset = get_scalar(prhs[5], "other_offset");
+    }
+    if (nrhs > 6) {
+      const ShortString convention = get_string(prhs[6], "convention");
+      if (convention.view() == "SAE") {
+        o.offset       = -o.offset;
+        o.other_offset = -o.other_offset;
+      } else if (convention.view() != "ISO") {
+        raise("argument", "the convention must be 'ISO' or 'SAE'");
+      }
+    }
+    return o;
+  }
+
+  // The intersections (ISO offsets) of a curve with the other one; nothing here raises an error, so that the vectors
+  // and the list are released.
+  template <typename T>
+  std::vector<Intersection> intersections(const T &curve, const OtherCurve &o, bool stop_at_first) {
+    ClothoidList other;
+    for (std::size_t i = 0; i < o.nseg; ++i) {
+      other.push_back(ClothoidCurve(o.rows[i],
+                                    o.rows[o.nseg + i],
+                                    o.rows[2 * o.nseg + i],
+                                    o.rows[3 * o.nseg + i],
+                                    o.rows[4 * o.nseg + i],
+                                    o.rows[5 * o.nseg + i]));
+    }
+    if (o.closed) {
+      other.make_closed();
+    }
+    if (stop_at_first) {
+      bool hit = false;
+      if constexpr (std::is_same_v<T, ClothoidList>) {
+        hit = curve.collision_ISO(other, o.offset, o.other_offset);
+      } else {
+        hit = other.collision_ISO(curve, o.other_offset, o.offset);
+      }
+      return std::vector<Intersection>(hit ? 1 : 0);
+    }
+    // a second call with the room it asks for
+    auto solve = [&](std::span<Intersection> out) {
+      if constexpr (std::is_same_v<T, ClothoidList>) {
+        return curve.intersect_ISO(other, out, o.offset, o.other_offset);
+      } else if (o.nseg == 1) {
+        return curve.intersect_ISO(other.segment(0), out, o.offset, o.other_offset);
+      } else {
+        return other.intersect_ISO(curve, out, o.other_offset, o.offset);
+      }
+    };
+    std::vector<Intersection> x(16);
+    IntersectionResult r = solve(x);
+    if (r.status == Status::capacity_exceeded) {
+      x.resize(r.count);
+      r = solve(x);
+    }
+    x.resize(std::min(x.size(), r.count));
+    if constexpr (!std::is_same_v<T, ClothoidList>) {
+      if (o.nseg > 1) {
+        // the abscissae on the arc first
+        for (Intersection &e : x) {
+          std::swap(e.s1, e.s2);
+          std::swap(e.s1_end, e.s2_end);
+          if (e.s1_end < e.s1) {
+            std::swap(e.s1, e.s1_end);
+            std::swap(e.s2, e.s2_end);
+          }
+        }
+        std::sort(x.begin(), x.end(), [](const Intersection &a, const Intersection &b) {
+          return a.s1 < b.s1 || (a.s1 == b.s1 && a.s2 < b.s2);
+        });
+      }
+    }
+    return x;
+  }
+
+  // [s1, s2, overlap, s1_end, s2_end] = obj.intersect(segments, closed [, offset, other_offset [, convention]]), as
+  // columns; overlap is logical.
+  template <typename T>
+  void do_intersect(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 5, 4, 7);
+    const T &curve                    = nonempty(object<T>(nrhs, prhs));
+    const OtherCurve o                = get_other(nrhs, prhs);
+    const std::vector<Intersection> x = intersections(curve, o, false);
+    const std::size_t n               = x.size();
+    const int outputs                 = std::max(nlhs, 1);
+    double *col[5]{};
+    for (int k = 0; k < outputs; ++k) {
+      plhs[k] = k == 2 ? mxCreateLogicalMatrix(n, 1) : new_matrix(n, 1, col[k]);
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+      const double v[5] = { x[i].s1, x[i].s2, 0, x[i].s1_end, x[i].s2_end };
+      for (int k = 0; k < outputs; ++k) {
+        if (k == 2) {
+          mxGetLogicals(plhs[2])[i] = x[i].overlap;
+        } else {
+          col[k][i] = v[k];
+        }
+      }
+    }
+  }
+
+  // ok = obj.collision(segments, closed [, offset, other_offset [, convention]])
+  template <typename T>
+  void do_collision(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 4, 7);
+    const T &curve     = nonempty(object<T>(nrhs, prhs));
+    const OtherCurve o = get_other(nrhs, prhs);
+    const bool hit     = !intersections(curve, o, true).empty();
+    plhs[0]            = mxCreateLogicalScalar(hit);
+  }
+
   // -- Table ----------------------------------------------------------------------------------------------------------
 
   template <typename T>
@@ -384,6 +527,10 @@ namespace {
           : "[x, y, s, t, iflag, dst] = obj.closest_point(qx, qy [, offset [, 'ISO' or 'SAE']])" },
     { "distance", do_distance<T>, "dst = obj.distance(qx, qy [, offset [, 'ISO' or 'SAE']])" },
     { "bounding_box", do_bounding_box<T>, "[x_min, y_min, x_max, y_max] = obj.bounding_box()" },
+    { "intersect",
+      do_intersect<T>,
+      "[s1, s2, overlap, s1_end, s2_end] = obj.intersect(other [, offset, other_offset [, 'ISO' or 'SAE']])" },
+    { "collision", do_collision<T>, "ok = obj.collision(other [, offset, other_offset [, 'ISO' or 'SAE']])" },
     { "translate", do_translate<T>, "obj.translate(dx, dy)" },
     { "rotate", do_rotate<T>, "obj.rotate(angle, cx, cy)" },
     { "scale", do_scale<T>, "obj.scale(factor)" },

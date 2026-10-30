@@ -5,6 +5,7 @@
 
 #include "clothoids/angles.hpp"
 #include "clothoids/fresnel.hpp"
+#include "intersection.hpp"
 #include "projection.hpp"
 
 namespace clothoids {
@@ -89,6 +90,72 @@ namespace clothoids {
     ClosestPoint r = closest_point_ISO(qx, qy, -offset);
     r.t            = -r.t;
     return r;
+  }
+
+  // -- Intersections --------------------------------------------------------------------------------------------------
+
+  namespace {
+
+    // The intersections of two arcs, with the point on the first offset curve.
+    class CurveSink final : public detail::IntersectionSink {
+     public:
+      CurveSink(detail::IntersectionCollector &out, const ClothoidCurve &c, real_type offset) noexcept
+          : m_out(out),
+            m_c(c),
+            m_offset(offset) {}
+
+      bool add(const detail::ArcIntersection &x) noexcept override {
+        return m_out.add({ x.s1, x.s2, m_c.eval_ISO(x.s1, m_offset), 0, 0, x.overlap, x.s1_end, x.s2_end });
+      }
+
+     private:
+      detail::IntersectionCollector &m_out;
+      const ClothoidCurve &m_c;
+      real_type m_offset;
+    };
+
+    detail::IntersectionTolerance tolerance(const ClothoidCurve &a,
+                                            real_type oa,
+                                            const ClothoidCurve &b,
+                                            real_type ob) {
+      return detail::intersection_tolerance(
+          std::max(detail::intersection_scale(a, oa), detail::intersection_scale(b, ob)));
+    }
+
+  }  // namespace
+
+  IntersectionResult ClothoidCurve::intersect_ISO(const ClothoidCurve &other,
+                                                  std::span<Intersection> out,
+                                                  real_type offset,
+                                                  real_type other_offset) const noexcept {
+    const detail::IntersectionTolerance tol = tolerance(*this, offset, other, other_offset);
+    detail::IntersectionCollector collector(out, false);
+    CurveSink sink(collector, *this, offset);
+    detail::intersect_arcs(*this, offset, other, other_offset, tol, sink);
+    return collector.finish(tol.abscissa);
+  }
+
+  IntersectionResult ClothoidCurve::intersect_SAE(const ClothoidCurve &other,
+                                                  std::span<Intersection> out,
+                                                  real_type offset,
+                                                  real_type other_offset) const noexcept {
+    return intersect_ISO(other, out, -offset, -other_offset);
+  }
+
+  bool ClothoidCurve::collision_ISO(const ClothoidCurve &other,
+                                    real_type offset,
+                                    real_type other_offset) const noexcept {
+    const detail::IntersectionTolerance tol = tolerance(*this, offset, other, other_offset);
+    detail::IntersectionCollector collector({}, true);
+    CurveSink sink(collector, *this, offset);
+    detail::intersect_arcs(*this, offset, other, other_offset, tol, sink);
+    return collector.count() > 0;
+  }
+
+  bool ClothoidCurve::collision_SAE(const ClothoidCurve &other,
+                                    real_type offset,
+                                    real_type other_offset) const noexcept {
+    return collision_ISO(other, -offset, -other_offset);
   }
 
   // -- Bounding box ---------------------------------------------------------------------------------------------------

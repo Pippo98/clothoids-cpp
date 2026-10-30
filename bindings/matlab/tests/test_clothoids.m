@@ -204,6 +204,33 @@ end
 tc.verifyEqual(M.segments(), P, 'AbsTol', 1e-10);
 end
 
+function testIntersect(tc)
+line = ClothoidCurve(-2, 0, 0, 0, 0, 4);
+circle = ClothoidCurve(1, 0, pi / 2, 1, 0, 2 * pi);
+[s1, s2] = line.intersect(circle);
+tc.verifyEqual(size(s1), [3 1]);  % the circle passes (1, 0) at both ends
+tc.verifyEqual(s1(1), 1, 'AbsTol', 1e-12);
+tc.verifyEqual(s2(1), pi, 'AbsTol', 1e-12);
+[s1, ~] = line.intersect(circle, 0.5, 0);  % the line y = 0.5
+tc.verifyEqual(numel(s1), 2);
+[s1, ~] = line.intersect(circle, 0.5, 0, 'SAE');
+tc.verifyEqual(numel(s1), 2);
+tc.verifyTrue(line.collision(circle));
+tc.verifyFalse(line.collision(ClothoidCurve(-2, 3, 0, 0, 0, 4)));
+L = ClothoidList();
+L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);
+[s1, s2, overlap, s1_end] = L.intersect(L);
+tc.verifyEqual([s1 s2], [0 0], 'AbsTol', 1e-12);
+tc.verifyTrue(overlap);
+tc.verifyEqual(s1_end, L.length(), 'AbsTol', 1e-9);
+% a list and an arc, from both sides
+cross = ClothoidCurve(2.5, -1, pi / 2, 0, 0, 4);
+[a1, a2] = L.intersect(cross);
+[b1, b2] = cross.intersect(L);
+tc.verifyEqual([a1 a2], [b2 b1], 'AbsTol', 1e-12);
+tc.verifyError(@() L.intersect(1), 'clothoids:argument');
+end
+
 function testListFiles(tc)
 L = ClothoidList();
 L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);

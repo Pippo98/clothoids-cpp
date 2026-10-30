@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
+#include <random>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -413,6 +414,96 @@ namespace {
     std::fprintf(out, "};\n");
   }
 
+  // -- Intersections --------------------------------------------------------------------------------------------------
+
+  // Uniform in [-1, 1) from the mt19937 sequence, which is the same everywhere (std::uniform_real_distribution is not).
+  struct Uniform {
+    std::mt19937 g{ 2024 };
+    real_type operator()() {
+      return static_cast<real_type>(g()) / 4294967296.0 * 2 - 1;
+    }
+  };
+
+  void curve_intersections() {
+    Uniform U;
+    std::fprintf(out, "inline constexpr IntersectRow curve_intersections[] = {\n");
+    for (int k = 0; k < 150; ++k) {
+      const real_type a[6] = { U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U() };
+      const real_type b[6] = { U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U() };
+      const real_type oa   = k % 3 == 0 ? 0 : 0.3 * U();
+      const real_type ob   = k % 4 == 0 ? 0 : 0.3 * U();
+      G2lib::ClothoidCurve A{ "A" };
+      G2lib::ClothoidCurve B{ "B" };
+      A.build(a[0], a[1], a[2], a[3], a[4], a[5]);
+      B.build(b[0], b[1], b[2], b[3], b[4], b[5]);
+      G2lib::IntersectList ilist;
+      A.intersect_ISO(oa, B, ob, ilist);
+      const int n = static_cast<int>(std::min<std::size_t>(ilist.size(), 32));
+      std::fprintf(out, "  {");
+      emit_curve(A);
+      std::fprintf(out, ", %.17g, ", oa);
+      emit_curve(B);
+      std::fprintf(out, ", %.17g, %d, {", ob, n);
+      for (int i = 0; i < n; ++i)
+        std::fprintf(out, "%s%.17g", i == 0 ? "" : ", ", ilist[static_cast<std::size_t>(i)].first);
+      std::fprintf(out, "}, {");
+      for (int i = 0; i < n; ++i)
+        std::fprintf(out, "%s%.17g", i == 0 ? "" : ", ", ilist[static_cast<std::size_t>(i)].second);
+      std::fprintf(out, "}},\n");
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  void list_intersections() {
+    Uniform U;
+    std::vector<std::string> rows;
+    for (int k = 0; k < 12; ++k) {
+      const int n1 = 4 + k % 5;
+      const int n2 = 3 + k % 4;
+      std::vector<real_type> x1, y1, x2, y2;
+      for (int i = 0; i < n1; ++i) {
+        x1.push_back(i + 0.4 * U());
+        y1.push_back(2 * U());
+      }
+      for (int i = 0; i < n2; ++i) {
+        y2.push_back(1.3 * i - 3 + 0.4 * U());
+        x2.push_back(2 + 2 * U());
+      }
+      G2lib::ClothoidList A{ "A" };
+      G2lib::ClothoidList B{ "B" };
+      A.build_G2(n1, x1.data(), y1.data(), 0.4 * U(), 0.4 * U());
+      B.build_G2(n2, x2.data(), y2.data(), 1.5 + 0.4 * U(), 1.5 + 0.4 * U());
+      const real_type oa = k % 3 == 0 ? 0 : 0.2 * U();
+      const real_type ob = k % 2 == 0 ? 0 : 0.2 * U();
+      G2lib::IntersectList ilist;
+      A.intersect_ISO(oa, B, ob, ilist);
+      const std::string na = "intersect_list_a" + std::to_string(k);
+      const std::string nb = "intersect_list_b" + std::to_string(k);
+      emit_list(na, A);
+      emit_list(nb, B);
+      const int n     = static_cast<int>(std::min<std::size_t>(ilist.size(), 64));
+      std::string row = "  {" + na + ", " + std::to_string(A.num_segments()) + ", " + nb + ", " +
+                        std::to_string(B.num_segments()) + ", ";
+      char buf[64];
+      std::snprintf(buf, sizeof(buf), "%.17g, %.17g, %d, {", oa, ob, n);
+      row += buf;
+      for (int i = 0; i < n; ++i) {
+        std::snprintf(buf, sizeof(buf), "%s%.17g", i == 0 ? "" : ", ", ilist[static_cast<std::size_t>(i)].first);
+        row += buf;
+      }
+      row += "}, {";
+      for (int i = 0; i < n; ++i) {
+        std::snprintf(buf, sizeof(buf), "%s%.17g", i == 0 ? "" : ", ", ilist[static_cast<std::size_t>(i)].second);
+        row += buf;
+      }
+      rows.push_back(row + "}},\n");
+    }
+    std::fprintf(out, "inline constexpr ListIntersectRow list_intersections[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -759,6 +850,8 @@ int main(int argc, char **argv) {
   g2_hermite<G2lib::G2solve3arc, 3>("g2_3arc", { -1.0, 0.0, 0.1, 2.0 });
   splines();
   files();
+  curve_intersections();
+  list_intersections();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

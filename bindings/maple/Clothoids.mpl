@@ -26,10 +26,12 @@ Clothoids := module()
          G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
-         ListClosestPointInRange, ListClosestPointInSRange, ListSave, ListLoad,
+         ListClosestPointInRange, ListClosestPointInSRange, Intersect,
+         ListIntersect, Collision, ListCollision, ListSave, ListLoad,
          ListExportTable, ListImportTable;
   local lib, ext, statusNames, targetNames, ModuleLoad, Init, Check, Floats,
-        Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput, ReadFile;
+        Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput, ReadFile,
+        ConventionCode, IntersectOutput;
 
   lib := "libclothoids_c";
   ext := table();
@@ -176,6 +178,38 @@ Clothoids := module()
       'arg_thetas'::ARRAY(datatype = float[8]),
       'arg_kappas'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
+    ext["intersect"] := define_external('clothoids_intersect',
+      'arg_clothoid1'::ARRAY(datatype = float[8]),
+      'arg_clothoid2'::ARRAY(datatype = float[8]),
+      'arg_offset1'::float[8], 'arg_offset2'::float[8],
+      'arg_convention'::integer[4], 'arg_capacity'::integer[4],
+      'arg_intersections'::ARRAY(datatype = float[8]),
+      'arg_count'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_intersect"] := define_external('clothoids_list_intersect',
+      'arg_nseg1'::integer[4], 'arg_clothoids1'::ARRAY(datatype = float[8]),
+      'arg_closed1'::integer[4], 'arg_nseg2'::integer[4],
+      'arg_clothoids2'::ARRAY(datatype = float[8]), 'arg_closed2'::integer[4],
+      'arg_offset1'::float[8], 'arg_offset2'::float[8],
+      'arg_convention'::integer[4], 'arg_capacity'::integer[4],
+      'arg_intersections'::ARRAY(datatype = float[8]),
+      'arg_count'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["collision"] := define_external('clothoids_collision',
+      'arg_clothoid1'::ARRAY(datatype = float[8]),
+      'arg_clothoid2'::ARRAY(datatype = float[8]),
+      'arg_offset1'::float[8], 'arg_offset2'::float[8],
+      'arg_convention'::integer[4],
+      'arg_collide'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_collision"] := define_external('clothoids_list_collision',
+      'arg_nseg1'::integer[4], 'arg_clothoids1'::ARRAY(datatype = float[8]),
+      'arg_closed1'::integer[4], 'arg_nseg2'::integer[4],
+      'arg_clothoids2'::ARRAY(datatype = float[8]), 'arg_closed2'::integer[4],
+      'arg_offset1'::float[8], 'arg_offset2'::float[8],
+      'arg_convention'::integer[4],
+      'arg_collide'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
     ext["list_save"] := define_external('clothoids_list_save',
       'arg_path'::string, 'arg_nseg'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
@@ -265,6 +299,35 @@ Clothoids := module()
     nseg := Array(1 .. 1, datatype = integer[4]);
     Check(f(capacity, out, nseg), name);
     Unflatten(out, nseg[1])
+  end proc;
+
+  # Code of the C interface of a convention, "ISO" or "SAE".
+  ConventionCode := proc(convention::string)
+    local c;
+    if not member(convention, ["ISO", "SAE"], 'c') then
+      error "unknown convention %1, one of ISO, SAE", convention
+    end if;
+    c - 1
+  end proc;
+
+  # Call f(capacity, intersections, count) of the C interface, again with the
+  # capacity it asks for when the first one is too small, and return the
+  # intersections, 9 values each.
+  IntersectOutput := proc(name::string, f)
+    local capacity, out, count, status, k;
+    capacity := 16;
+    do
+      out    := Array(1 .. 9 * capacity, datatype = float[8]);
+      count  := Array(1 .. 1, datatype = integer[4]);
+      status := f(capacity, out, count);
+      if status = 5 and count[1] > capacity then  # capacity_exceeded
+        capacity := count[1]
+      else
+        break
+      end if
+    end do;
+    Check(status, name);
+    [seq([seq(out[9 * (k - 1) + j], j = 1 .. 9)], k = 1 .. count[1])]
   end proc;
 
   # Call f(capacity, clothoids, nseg, line) of the C interface, which reads a
@@ -616,6 +679,77 @@ Clothoids := module()
     Init();
     ReadFile("ListImportTable", (capacity, out, nseg, line) ->
              ext["list_import_table"](file, capacity, out, nseg, line))
+  end proc;
+
+  # Intersections of the clothoids C1 and C2, or of their offset curves
+  # (offset1, offset2, positive on the left with convention = "ISO", on the
+  # right with "SAE"): one [s1, s2, x, y, overlap, s1_end, s2_end] for each,
+  # sorted by s1. overlap is true for a stretch shared by the two curves, from
+  # (s1, s2) to (s1_end, s2_end).
+  Intersect := proc(C1::list(realcons), C2::list(realcons),
+                    {offset1::realcons := 0, offset2::realcons := 0,
+                     convention::string := "ISO"})
+    description "intersections of two clothoids, or of their offset curves";
+    local c, r;
+    Init();
+    c := ConventionCode(convention);
+    r := IntersectOutput("Intersect", (capacity, out, count) -> ext["intersect"](
+           Floats(C1), Floats(C2), evalf(offset1), evalf(offset2), c, capacity,
+           out, count));
+    map(x -> [x[1], x[2], x[3], x[4], evalb(x[7] = 1), x[8], x[9]], r)
+  end proc;
+
+  # As Intersect, for the lists of clothoids P1 and P2: one [s1, s2, x, y,
+  # segment1, segment2, overlap, s1_end, s2_end] for each, the abscissae of the
+  # lists and the 1-based segments.
+  ListIntersect := proc(P1::list(list(realcons)), P2::list(list(realcons)),
+                        {offset1::realcons := 0, offset2::realcons := 0,
+                         convention::string := "ISO",
+                         closed1::truefalse := false,
+                         closed2::truefalse := false})
+    description "intersections of two lists of clothoids, or of their offset curves";
+    local c, r;
+    Init();
+    c := ConventionCode(convention);
+    r := IntersectOutput("ListIntersect", (capacity, out, count) ->
+           ext["list_intersect"](nops(P1), Flatten(P1), `if`(closed1, 1, 0),
+             nops(P2), Flatten(P2), `if`(closed2, 1, 0), evalf(offset1),
+             evalf(offset2), c, capacity, out, count));
+    map(x -> [x[1], x[2], x[3], x[4], round(x[5]) + 1, round(x[6]) + 1,
+              evalb(x[7] = 1), x[8], x[9]], r)
+  end proc;
+
+  # True when the clothoids C1 and C2, or their offset curves, have a point in
+  # common.
+  Collision := proc(C1::list(realcons), C2::list(realcons),
+                    {offset1::realcons := 0, offset2::realcons := 0,
+                     convention::string := "ISO"})
+    description "whether two clothoids, or their offset curves, have a point in common";
+    local collide;
+    Init();
+    collide := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["collision"](Floats(C1), Floats(C2), evalf(offset1),
+                           evalf(offset2), ConventionCode(convention), collide),
+          "Collision");
+    evalb(collide[1] = 1)
+  end proc;
+
+  # As Collision, for the lists of clothoids P1 and P2.
+  ListCollision := proc(P1::list(list(realcons)), P2::list(list(realcons)),
+                        {offset1::realcons := 0, offset2::realcons := 0,
+                         convention::string := "ISO",
+                         closed1::truefalse := false,
+                         closed2::truefalse := false})
+    description "whether two lists of clothoids, or their offset curves, have a point in common";
+    local collide;
+    Init();
+    collide := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["list_collision"](nops(P1), Flatten(P1), `if`(closed1, 1, 0),
+                                nops(P2), Flatten(P2), `if`(closed2, 1, 0),
+                                evalf(offset1), evalf(offset2),
+                                ConventionCode(convention), collide),
+          "ListCollision");
+    evalb(collide[1] = 1)
   end proc;
 
 end module:

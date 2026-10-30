@@ -1,0 +1,26 @@
+Clothoids[ListIntersect] - Intersections of two lists of clothoids, or of their offset curves
+
+Calling Sequence
+    ListIntersect(P1, P2)
+    ListIntersect(P1, P2, offset1 = d1, offset2 = d2, convention = c, closed1 = b1, closed2 = b2)
+
+Parameters
+    P1, P2 - lists of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    d1, d2 - (optional) real constants; distances of the offset curves of P1 and P2 (default 0)
+    c      - (optional) "ISO" (the default), offsets positive on the left, or "SAE", positive on the right
+    b1, b2 - (optional) true for a closed list (default false)
+
+Description
+  - ListIntersect returns the points common to the two (offset) lists, sorted by s1, each as the list [s1, s2, x, y, segment1, segment2, overlap, s1_end, s2_end]: as in Intersect, with s1 and s2 the abscissae along the lists and segment1, segment2 the indices (from 1) of the clothoids that contain them.
+  - A point at the joint of two clothoids is reported once; a stretch shared by the two lists is one entry, also across the joints.
+  - Only the pairs of clothoids whose boxes, enlarged by the offsets, overlap are solved, found through a spatial index of the lists.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > ListIntersect(S, [[1.5, -1, Pi / 2, 0, 0, 3]]);
+    A list and itself share one stretch:
+    > ListIntersect(S, S);
+
+See Also
+    Clothoids, Intersect, ListCollision, ListClosestPoint

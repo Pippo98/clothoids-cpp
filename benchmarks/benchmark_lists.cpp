@@ -128,6 +128,23 @@ int main() {
     };
     std::snprintf(name, sizeof(name), "theta, sorted s, %zu segments", n - 1);
     row(name, theta_sorted(L), theta_sorted(F), theta_sorted(U));
+
+    // intersections with the spiral rotated by 0.4: the scan of the list without index tries all the pairs of boxes
+    clothoids::ClothoidList R;
+    static_cast<void>(R.assign(L));
+    R.rotate(0.4, 0, 0);
+    std::array<clothoids::Intersection, 512> crossings;
+    auto intersect = [&](const clothoids::ClothoidListBase &list) {
+      return ns_per_op(
+          [&] {
+            for (int r = 0; r < 10; ++r) {
+              sink = sink + static_cast<double>(list.intersect_ISO(R, crossings).count);
+            }
+          },
+          10);
+    };
+    std::snprintf(name, sizeof(name), "intersect with a copy, %zu segments", n - 1);
+    row(name, intersect(L), intersect(F), intersect(U));
   }
 
   // filling a list one segment at a time
