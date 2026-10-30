@@ -136,6 +136,34 @@ CLOTHOIDS_C_API int clothoids_build_G1(double x0,
                                        double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
+ * @brief As clothoids_build_G1(), plus the first and second derivatives of the clothoid with respect to the end
+ *        angles, see clothoids::build_G1_DD().
+ *
+ * The derivatives are given for the length, the initial curvature, the curvature derivative and the final curvature,
+ * in this order.
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final tangent angle, in radians.
+ * @param[out] clothoid The clothoid.
+ * @param[out] derivatives For each of the four quantities, the derivatives with respect to theta0 and theta1.
+ * @param[out] second_derivatives For each of the four quantities, the second derivatives with respect to theta0 twice,
+ *             theta0 and theta1, and theta1 twice.
+ * @return The status of clothoids::build_G1_DD().
+ */
+CLOTHOIDS_C_API int clothoids_build_G1_DD(double x0,
+                                          double y0,
+                                          double theta0,
+                                          double x1,
+                                          double y1,
+                                          double theta1,
+                                          double clothoid[6],
+                                          double derivatives[8],
+                                          double second_derivatives[12]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
  * @brief Three clothoids joining two curve states, see clothoids::solve_G2_3arc().
  * @param p0 Initial state.
  * @param p1 Final state.

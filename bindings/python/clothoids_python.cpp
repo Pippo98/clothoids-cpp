@@ -402,6 +402,22 @@ PYBIND11_MODULE(clothoids, m) {
       .def_readonly("curve", &G1ResultD::curve)
       .def_readonly("derivatives", &G1ResultD::derivatives)
       .def_property_readonly("ok", &G1ResultD::ok);
+  py::class_<AngleSensitivity2>(m, "AngleSensitivity2")
+      .def_readonly("d_theta0_theta0", &AngleSensitivity2::d_theta0_theta0)
+      .def_readonly("d_theta0_theta1", &AngleSensitivity2::d_theta0_theta1)
+      .def_readonly("d_theta1_theta1", &AngleSensitivity2::d_theta1_theta1);
+  py::class_<G1SecondDerivatives>(m, "G1SecondDerivatives")
+      .def_readonly("length", &G1SecondDerivatives::length)
+      .def_readonly("kappa0", &G1SecondDerivatives::kappa0)
+      .def_readonly("dkappa", &G1SecondDerivatives::dkappa)
+      .def_readonly("kappa1", &G1SecondDerivatives::kappa1);
+  py::class_<G1ResultDD>(m, "G1ResultDD")
+      .def_readonly("status", &G1ResultDD::status)
+      .def_readonly("iterations", &G1ResultDD::iterations)
+      .def_readonly("curve", &G1ResultDD::curve)
+      .def_readonly("derivatives", &G1ResultDD::derivatives)
+      .def_readonly("second_derivatives", &G1ResultDD::second_derivatives)
+      .def_property_readonly("ok", &G1ResultDD::ok);
 
   m.def(
       "build_G1",
@@ -434,6 +450,26 @@ PYBIND11_MODULE(clothoids, m) {
          double tolerance,
          int max_iterations) {
         return build_G1_D(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("tolerance")      = G1Options{}.tolerance,
+      py::arg("max_iterations") = G1Options{}.max_iterations);
+  m.def(
+      "build_G1_DD",
+      [](double x0,
+         double y0,
+         double theta0,
+         double x1,
+         double y1,
+         double theta1,
+         double tolerance,
+         int max_iterations) {
+        return build_G1_DD(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),

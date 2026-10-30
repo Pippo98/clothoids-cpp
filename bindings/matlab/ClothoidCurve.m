@@ -28,6 +28,14 @@ classdef ClothoidCurve < CurveBase
       iter = ClothoidCurveMexWrapper('build_G1', self.objectHandle, x0, y0, theta0, x1, y1, theta1);
     end
 
+    function [iter, D, DD] = build_G1_DD(self, x0, y0, theta0, x1, y1, theta1)
+      % [iter, D, DD] = C.build_G1_DD(x0, y0, theta0, x1, y1, theta1) is build_G1 with the derivatives of the arc with
+      % respect to the end angles. The rows of D (4 x 2) and DD (4 x 3) are the length, kappa0, dkappa and the final
+      % curvature; the columns of D are d/dtheta0 and d/dtheta1, those of DD d2/dtheta0^2, d2/dtheta0 dtheta1 and
+      % d2/dtheta1^2.
+      [iter, D, DD] = ClothoidCurveMexWrapper('build_G1_DD', self.objectHandle, x0, y0, theta0, x1, y1, theta1);
+    end
+
     % -- Parameters ----------------------------------------------------------------------------------------------------
 
     function varargout = get_pars(self)

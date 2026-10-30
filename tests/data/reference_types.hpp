@@ -70,6 +70,25 @@ namespace reference {
     double dk_R;
   };
 
+  struct G1DDRow {
+    double x0;
+    double y0;
+    double theta0;
+    double x1;
+    double y1;
+    double theta1;
+    int ok;
+    double L_LL;  // d2L/dtheta0^2
+    double L_LR;  // d2L/dtheta0 dtheta1
+    double L_RR;  // d2L/dtheta1^2
+    double k_LL;
+    double k_LR;
+    double k_RR;
+    double dk_LL;
+    double dk_LR;
+    double dk_RR;
+  };
+
   struct G2HermiteRow {
     double x0;
     double y0;

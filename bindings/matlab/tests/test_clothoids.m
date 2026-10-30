@@ -98,6 +98,15 @@ tc.verifyEqual(end_state(C), [1 1 pi / 2 C.kappa_end()], 'AbsTol', 1e-10);
 pars = C.get_pars();
 tc.verifyError(@() C.build_G1(1, 1, 0, 1, 1, 0), 'clothoids:invalid_input');
 tc.verifyEqual(C.get_pars(), pars);
+% with derivatives: the same arc, and the mixed derivative of the length against a finite difference
+[~, D, DD] = C.build_G1_DD(0, 0, 0, 1, 1, pi / 2);
+tc.verifyEqual(size(D), [4 2]);
+tc.verifyEqual(size(DD), [4 3]);
+h = 1e-5;
+E = ClothoidCurve();
+[~, Dp] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 + h);
+[~, Dm] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 - h);
+tc.verifyEqual(DD(1, 2), (Dp(1, 1) - Dm(1, 1)) / (2 * h), 'AbsTol', 1e-6);
 end
 
 function testCurveTransformations(tc)

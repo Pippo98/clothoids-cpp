@@ -144,6 +144,16 @@ Expect(NearList(c[1 .. 3], [0, 0, 0.3], 1e-15) and
 Expect(ErrorOf(() -> G1(1, 1, 0, 1, 1, 0)) = "G1 failed: invalid_input",
        "G1 between coincident points"):
 
+c2, dG, ddG := op(G1_DD(0, 0, 0.3, 2, 1, -0.4)):
+Expect(NearList(c2, c, 1e-15), "G1_DD gives the clothoid of G1"):
+h := 1e-5:
+dGp := G1_DD(0, 0, 0.3, 2, 1, -0.4 + h)[2]:
+dGm := G1_DD(0, 0, 0.3, 2, 1, -0.4 - h)[2]:
+Expect(abs(ddG[1][2] - (dGp[1][1] - dGm[1][1]) / (2 * h)) < 1e-6,
+       "G1_DD: mixed second derivative of the length"):
+Expect(ErrorOf(() -> G1_DD(1, 1, 0, 1, 1, 0)) = "G1_DD failed: invalid_input",
+       "G1_DD between coincident points"):
+
 for problem in [[G2_3arc, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
                 [G2_2arc, [0, 0, 0, 0.1], [4, 1, 0.3, -0.1], 2],
                 [G2_CLC, [-1, 0, -1, 2], [1, 0, 0.3, 0.4], 3]] do

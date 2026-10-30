@@ -192,6 +192,49 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  void g1_dd() {
+    std::fprintf(out, "inline constexpr G1DDRow g1_dd[] = {\n");
+    const real_type ths[] = { -3.0, -2.0, -0.7, 0.0, 0.4, 1.5, 2.9 };
+    struct E {
+      real_type x0, y0, x1, y1;
+    };
+    const E ends[] = { { 0, 0, 1, 0 }, { -1, 2, 3, 0.5 }, { 10, -5, 9.5, -8 } };
+    for (const auto &e : ends) {
+      for (real_type th0 : ths) {
+        for (real_type th1 : ths) {
+          G2lib::ClothoidCurve c{ "c" };
+          G2lib::G2derivative G{};
+          int ok = 1;
+          try {
+            c.build_G1_DD(e.x0, e.y0, th0, e.x1, e.y1, th1, G);
+          } catch (const std::exception &) {
+            ok = 0;
+          }
+          std::fprintf(out,
+                       "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, "
+                       "%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g},\n",
+                       e.x0,
+                       e.y0,
+                       th0,
+                       e.x1,
+                       e.y1,
+                       th1,
+                       ok,
+                       G.L__LL,
+                       G.L__LR,
+                       G.L__RR,
+                       G.k__LL,
+                       G.k__LR,
+                       G.k__RR,
+                       G.dk__LL,
+                       G.dk__LR,
+                       G.dk__RR);
+        }
+      }
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- G2 Hermite interpolation ---------------------------------------------------------------------------------------
   template <typename SOLVER, int NSEG>
   void g2_hermite(const char *name, const std::vector<real_type> &ks) {
@@ -662,6 +705,7 @@ int main(int argc, char **argv) {
   curve_eval();
   curve_closest();
   g1();
+  g1_dd();
   g2_hermite<G2lib::G2solve2arc, 2>("g2_2arc", { -1.0, 0.0, 0.7 });
   g2_hermite<G2lib::G2solveCLC, 3>("g2_clc", { -1.0, 0.4, 2.0 });
   g2_hermite<G2lib::G2solve3arc, 3>("g2_3arc", { -1.0, 0.0, 0.1, 2.0 });

@@ -22,7 +22,7 @@
 Clothoids := module()
   description "G2 clothoids: Hermite interpolation, splines, evaluation and closest points";
   option package;
-  export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G2_3arc,
+  export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_DD, G2_3arc,
          G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
@@ -92,6 +92,13 @@ Clothoids := module()
       'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
       'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
       'arg_clothoid'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["G1_DD"] := define_external('clothoids_build_G1_DD',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_clothoid'::ARRAY(datatype = float[8]),
+      'arg_derivatives'::ARRAY(datatype = float[8]),
+      'arg_second_derivatives'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["G2_3arc"] := define_external('clothoids_G2_3arc',
       'arg_p0'::ARRAY(datatype = float[8]), 'arg_p1'::ARRAY(datatype = float[8]),
@@ -291,6 +298,22 @@ Clothoids := module()
     Check(ext["G1"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
                     evalf(y1), evalf(theta1), c), "G1");
     convert(c, list)
+  end proc;
+
+  # G1 Hermite interpolation with the derivatives of the clothoid with respect
+  # to the end angles.
+  G1_DD := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+                y1::realcons, theta1::realcons)
+    description "G1 Hermite interpolation with the first and second derivatives with respect to the end angles";
+    local c, d, dd, i;
+    Init();
+    c := Array(1 .. 6, datatype = float[8]);
+    d := Array(1 .. 8, datatype = float[8]);
+    dd := Array(1 .. 12, datatype = float[8]);
+    Check(ext["G1_DD"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                       evalf(y1), evalf(theta1), c, d, dd), "G1_DD");
+    [convert(c, list), [seq([d[2 * i - 1], d[2 * i]], i = 1 .. 4)],
+     [seq([dd[3 * i - 2], dd[3 * i - 1], dd[3 * i]], i = 1 .. 4)]]
   end proc;
 
   # G2 Hermite interpolation between the curve states p0 and p1.

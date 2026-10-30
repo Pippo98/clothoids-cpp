@@ -23,6 +23,7 @@ static int near(double a, double b, double tol) {
 typedef const char *(*status_name_fn)(int);
 typedef int (*fresnel_fn)(double, double *);
 typedef int (*g1_fn)(double, double, double, double, double, double, double *);
+typedef int (*g1_dd_fn)(double, double, double, double, double, double, double *, double *, double *);
 typedef int (*g2_fn)(const double *, const double *, double *);
 typedef int (*angles_fn)(int, const double *, const double *, double, double, double *);
 typedef int (*angles_cyclic_fn)(int, const double *, const double *, double *);
@@ -83,6 +84,7 @@ int main(int argc, char **argv) {
   status_name_fn status_name;
   fresnel_fn fresnel;
   g1_fn g1;
+  g1_dd_fn g1_dd;
   g2_fn g2_3arc;
   angles_fn angles;
   angles_cyclic_fn cyclic;
@@ -99,6 +101,7 @@ int main(int argc, char **argv) {
   LOAD(status_name, "clothoids_status_name");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
+  LOAD(g1_dd, "clothoids_build_G1_DD");
   LOAD(g2_3arc, "clothoids_G2_3arc");
   LOAD(angles, "clothoids_spline_angles");
   LOAD(cyclic, "clothoids_spline_angles_cyclic");
@@ -129,6 +132,17 @@ int main(int argc, char **argv) {
   double c[6];
   check(g1(0, 0, 0.3, 2, 1, -0.4, c) == CLOTHOIDS_OK && c[5] > 2, "G1");
   check(g1(1, 1, 0, 1, 1, 0, c) == CLOTHOIDS_INVALID_INPUT, "G1 coincident points");
+
+  /* G1 with derivatives: the same clothoid, and the mixed second derivatives of the length in the right slot */
+  double cd[6], d1[8], d2[12];
+  check(g1_dd(0, 0, 0.3, 2, 1, -0.4, cd, d1, d2) == CLOTHOIDS_OK && cd[5] == c[5], "G1 DD");
+  {
+    const double h = 1e-5;
+    double dp[8], dm[8], d2p[12], tmp[6];
+    g1_dd(0, 0, 0.3, 2, 1, -0.4 + h, tmp, dp, d2p);
+    g1_dd(0, 0, 0.3, 2, 1, -0.4 - h, tmp, dm, d2p);
+    check(near(d2[1], (dp[0] - dm[0]) / (2 * h), 1e-6), "G1 DD mixed derivative of the length");
+  }
 
   /* G2 three arcs, evaluated at its end */
   const double p0[4] = { 0, 0, 0.5, 0.2 };

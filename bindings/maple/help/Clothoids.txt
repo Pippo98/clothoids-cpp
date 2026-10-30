@@ -14,7 +14,7 @@ Description
 
 List of Clothoids Commands
     Fresnel integrals        Fresnel, GeneralizedFresnel
-    Hermite interpolation    G1, G2_3arc, G2_2arc, G2_CLC
+    Hermite interpolation    G1, G1_DD, G2_3arc, G2_2arc, G2_CLC
     Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal
     Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListEval, ListLength
     Closest points           ClosestPoint, ListClosestPoint, ListClosestPointInRange, ListClosestPointInSRange

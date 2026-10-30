@@ -252,6 +252,9 @@ namespace {
           "evaluate with offsets");
     check(call(C, 1, { "build_G1", a, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0 }).error == "clothoids:invalid_input",
           "G1 between coincident points is an error");
+    Result dd = call(C, 3, { "build_G1_DD", a, 0.0, 0.0, 0.0, 1.0, 1.0, std::acos(-1.0) / 2 });
+    check(dd.ok() && dd.out[1]->m == 4 && dd.out[1]->n == 2 && dd.out[2]->m == 4 && dd.out[2]->n == 3,
+          "build_G1_DD returns the derivatives as 4 x 2 and 4 x 3 matrices");
 
     // closest point on a segment
     Array line = take_handle(call(C, 1, { "new", 0.0, 0.0, 0.0, 0.0, 0.0, 4.0 }));

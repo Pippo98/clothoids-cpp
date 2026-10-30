@@ -59,6 +59,14 @@ class TestCurve(unittest.TestCase):
         d = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4)
         self.assertTrue(d.ok)
         self.assertIsInstance(d.derivatives.length.d_theta0, float)
+        dd = cl.build_G1_DD(0, 0, 0.3, 2, 1, -0.4)
+        self.assertTrue(dd.ok)
+        self.assertEqual(dd.derivatives.length.d_theta0, d.derivatives.length.d_theta0)
+        # mixed derivative of the length, against a central difference of the first derivative
+        h = 1e-5
+        p = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 + h).derivatives.length.d_theta0
+        m = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 - h).derivatives.length.d_theta0
+        self.assertAlmostEqual(dd.second_derivatives.length.d_theta0_theta1, (p - m) / (2 * h), places=6)
         self.assertEqual(cl.build_G1(1, 1, 0, 1, 1, 0).status, cl.Status.invalid_input)
 
 

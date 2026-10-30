@@ -6,7 +6,7 @@ A small, fast C++20 library for G2 clothoid curves:
 
 - Fresnel integrals and their generalized moments;
 - `ClothoidCurve`, a clothoid arc (segments and circle arcs included);
-- G1 Hermite interpolation (`build_G1`, with derivatives);
+- G1 Hermite interpolation (`build_G1`, with first and second derivatives);
 - G2 Hermite interpolation: three-arc, two-arc and clothoid-segment-clothoid
   solvers;
 - G2 clothoid splines through points: assigned end angles (P1), periodic (P2)
@@ -145,7 +145,7 @@ More in [`examples/`](examples).
 | `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Status` |
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
 | `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, bounding box, integrals, transformations |
-| `clothoids/g1.hpp` | `build_G1`, `build_G1_D` |
+| `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries |
@@ -538,6 +538,7 @@ solution, stationarity of the optimal splines.
 | `c.curvature_min_max`, `c.curvature_total_variation` | `c.kappa_range`, `c.kappa_total_variation` |
 | `c.build_G1(x0, y0, th0, x1, y1, th1)` → iterations | `build_G1(...)` → `G1Result{status, iterations, curve}` |
 | `c.build_G1_D(..., G2derivative &G)`, `G.L__L`, `G.k__R`, ... | `build_G1_D(...).derivatives.length.d_theta0`, `.kappa0.d_theta1`, ... |
+| `c.build_G1_DD(..., G2derivative &G)`, `G.L__LL`, `G.k__LR`, ... | `build_G1_DD(...).second_derivatives.length.d_theta0_theta0`, `.kappa0.d_theta0_theta1`, ... |
 | `G2solve3arc s; int it = s.build(x0, ..., k1, Dmax, dmax); s.S0()` | `solve_G2_3arc(p0, p1, G2ThreeArcOptions{...}).segments[0]` (`Dmax`, `dmax` are `max_angle_variation`, `max_angle_divergence`) |
 | `G2solve2arc`, `G2solveCLC` | `solve_G2_2arc`, `solve_G2_CLC` |
 | `ClothoidSplineG2::build_P1(n, x, y, theta, th0, th1)` | `spline_angles_G2(x, y, theta_init, theta_end, theta, workspace)` |

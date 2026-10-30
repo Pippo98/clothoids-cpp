@@ -1,6 +1,8 @@
 #include "clothoids/g1.hpp"
 
 #include <cmath>
+#include <cstddef>
+#include <utility>
 
 #include "clothoids/angles.hpp"
 #include "clothoids/fresnel.hpp"
@@ -87,6 +89,10 @@ namespace clothoids {
     return status == Status::ok;
   }
 
+  bool G1ResultDD::ok() const noexcept {
+    return status == Status::ok;
+  }
+
   G1Result build_G1(real_type x0,
                     real_type y0,
                     real_type theta0,
@@ -113,6 +119,91 @@ namespace clothoids {
     return res;
   }
 
+  namespace {
+
+    // The G1 solution in the chord frame and its first derivatives with respect to the end angles.
+    //
+    // With A = dkappa L^2, B = kappa0 L and Z_k = X_k + i Y_k the moments of exp(i psi(t)) on [0, 1], where
+    //   psi(t) = phi0 + B t + A t^2 / 2,   B = phi1 - phi0 - A / 2,
+    // the solution satisfies L Z_0 = r. Differentiating with respect to p_j (phi0 for j = 0, phi1 for j = 1)
+    //   Z_0 L_j + i L Z[psi_A] A_j = -i L Z[psi_j],   psi_A = (t^2 - t) / 2,   psi_0 = 1 - t,   psi_1 = t,
+    // a linear system in (L_j, A_j) whose matrix does not depend on j; Z[w] is the combination of the moments with
+    // the coefficients of the polynomial w. The system is invariant under rotations, so the chord frame is used.
+    struct G1Linearization {
+      Status status{ Status::ok };
+      real_type L{ 0 }, kappa0{ 0 }, dkappa{ 0 };
+      real_type a11{ 0 }, a12{ 0 }, a21{ 0 }, a22{ 0 }, det{ 0 };
+      real_type dL[2]{}, dA[2]{};  // derivatives of L and A with respect to phi0 and phi1
+      G1Derivatives derivatives{};
+
+      // Solution of the matrix of the system for the right-hand side (r1, r2): the derivatives of (L, A).
+      [[nodiscard]] std::pair<real_type, real_type> solve(real_type r1, real_type r2) const noexcept {
+        return { (r1 * a22 - a12 * r2) / det, (a11 * r2 - a21 * r1) / det };
+      }
+    };
+
+    template <std::size_t N>
+    G1Linearization linearize(const G1Core &c, const FresnelMoments<N> &m) noexcept {
+      static_assert(N >= 3);
+      G1Linearization g;
+      g.L = c.r / m.C[0];
+      if (!(g.L > 0)) {
+        g.status = Status::out_of_range;
+        return g;
+      }
+      const real_type L = g.L;
+      g.kappa0          = (c.delta - c.A) / L;
+      g.dkappa          = 2 * c.A / L / L;
+
+      const real_type X0 = m.C[0];
+      const real_type X1 = m.C[1];
+      const real_type X2 = m.C[2];
+      const real_type Y0 = m.S[0];
+      const real_type Y1 = m.S[1];
+      const real_type Y2 = m.S[2];
+      g.a11              = X0;
+      g.a12              = 0.5 * L * (Y1 - Y2);
+      g.a21              = Y0;
+      g.a22              = 0.5 * L * (X2 - X1);
+      g.det              = g.a11 * g.a22 - g.a12 * g.a21;
+      if (!(std::abs(g.det) > 0) || !std::isfinite(g.det)) {
+        g.status = Status::singular;
+        return g;
+      }
+
+      // Right-hand sides -i L Z[psi_j]; B' = c - A'/2 (c = -1 for theta0, +1 for theta1).
+      auto fill = [&](int j,
+                      real_type cc,
+                      real_type r1,
+                      real_type r2,
+                      real_type &dL,
+                      real_type &dk0,
+                      real_type &ddk,
+                      real_type &dk1) noexcept {
+        const auto [L_, A_] = g.solve(r1, r2);
+        const real_type B_  = cc - 0.5 * A_;
+        g.dL[j]             = L_;
+        g.dA[j]             = A_;
+        dL                  = L_;
+        dk0                 = (B_ - g.kappa0 * L_) / L;
+        ddk                 = (A_ / L - 2 * g.dkappa * L_) / L;
+        dk1                 = dk0 + L_ * g.dkappa + L * ddk;
+      };
+      G1Derivatives &d = g.derivatives;
+      fill(0,
+           -1,
+           L * (Y0 - Y1),
+           L * (X1 - X0),
+           d.length.d_theta0,
+           d.kappa0.d_theta0,
+           d.dkappa.d_theta0,
+           d.kappa1.d_theta0);
+      fill(1, 1, L * Y1, -L * X1, d.length.d_theta1, d.kappa0.d_theta1, d.dkappa.d_theta1, d.kappa1.d_theta1);
+      return g;
+    }
+
+  }  // namespace
+
   G1ResultD build_G1_D(real_type x0,
                        real_type y0,
                        real_type theta0,
@@ -127,57 +218,112 @@ namespace clothoids {
     if (c.status != Status::ok) {
       return res;
     }
-    // The moments in the chord frame give both the length and the derivatives (the linear system below is invariant
-    // under rotations).
-    const FresnelMoments<3> m = generalized_fresnel_moments<3>(2 * c.A, c.delta - c.A, c.cos_phi0, c.sin_phi0);
-    const real_type L         = c.r / m.C[0];
-    if (!(L > 0)) {
-      res.status = Status::out_of_range;
+    const G1Linearization g = linearize(c,
+                                        generalized_fresnel_moments<3>(2 * c.A, c.delta - c.A, c.cos_phi0, c.sin_phi0));
+    if (g.status == Status::out_of_range) {
+      res.status = g.status;
       return res;
     }
-    const real_type kappa0 = (c.delta - c.A) / L;
-    const real_type dkappa = 2 * c.A / L / L;
-    res.curve              = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L);
-
-    // Differentiate, with A = dkappa L^2 and B = kappa0 L,
-    //   x1 - x0 = L X_0(A, B, theta0)
-    //   y1 - y0 = L Y_0(A, B, theta0)
-    //   theta1  = theta0 + B + A / 2
-    // and eliminate B' = c - A'/2 (c = -1 for theta0, +1 for theta1).
-    const real_type X0  = m.C[0];
-    const real_type X1  = m.C[1];
-    const real_type X2  = m.C[2];
-    const real_type Y0  = m.S[0];
-    const real_type Y1  = m.S[1];
-    const real_type Y2  = m.S[2];
-    const real_type a11 = X0;
-    const real_type a12 = 0.5 * L * (Y1 - Y2);
-    const real_type a21 = Y0;
-    const real_type a22 = 0.5 * L * (X2 - X1);
-    const real_type det = a11 * a22 - a12 * a21;
-    if (!(std::abs(det) > 0) || !std::isfinite(det)) {
-      res.status = Status::singular;
+    res.curve = ClothoidCurve(x0, y0, theta0, g.kappa0, g.dkappa, g.L);
+    if (g.status != Status::ok) {
+      res.status = g.status;
       return res;
     }
+    res.derivatives = g.derivatives;
+    return res;
+  }
 
-    G1Derivatives &d = res.derivatives;
-    auto fill        = [&](real_type cc,
-                           real_type r1,
-                           real_type r2,
-                           real_type &dL,
-                           real_type &dk0,
-                           real_type &ddk,
-                           real_type &dk1) noexcept {
-      const real_type L_ = (r1 * a22 - a12 * r2) / det;
-      const real_type A_ = (a11 * r2 - a21 * r1) / det;
-      const real_type B_ = cc - 0.5 * A_;
-      dL                 = L_;
-      dk0                = (B_ - kappa0 * L_) / L;
-      ddk                = (A_ / L - 2 * dkappa * L_) / L;
-      dk1                = dk0 + L_ * dkappa + L * ddk;
+  G1ResultDD build_G1_DD(real_type x0,
+                         real_type y0,
+                         real_type theta0,
+                         real_type x1,
+                         real_type y1,
+                         real_type theta1,
+                         const G1Options &options) noexcept {
+    const G1Core c = solve_core(x0, y0, theta0, x1, y1, theta1, options);
+    G1ResultDD res;
+    res.status     = c.status;
+    res.iterations = c.iterations;
+    if (c.status != Status::ok) {
+      return res;
+    }
+    const FresnelMoments<5> m = generalized_fresnel_moments<5>(2 * c.A, c.delta - c.A, c.cos_phi0, c.sin_phi0);
+    const G1Linearization g   = linearize(c, m);
+    if (g.status == Status::out_of_range) {
+      res.status = g.status;
+      return res;
+    }
+    res.curve = ClothoidCurve(x0, y0, theta0, g.kappa0, g.dkappa, g.L);
+    if (g.status != Status::ok) {
+      res.status = g.status;
+      return res;
+    }
+    res.derivatives = g.derivatives;
+
+    // psi is linear in (phi0, phi1, A), so the second partial derivatives of Z_0 are -Z[psi_a psi_b]. Differentiating
+    // the first order system with respect to p_k, and using i L Z[psi'_j] = -Z_0 L_j from it, gives
+    //   Z_0 L_jk + i L Z[psi_A] A_jk = 2 L_j L_k Z_0 / L + L Z[psi'_j psi'_k],
+    // where psi'_j = psi_A A_j + psi_j is the total derivative of psi: the same matrix as the first order system.
+    const real_type L           = g.L;
+    const G1Derivatives &d      = g.derivatives;
+    const real_type d_kappa0[2] = { d.kappa0.d_theta0, d.kappa0.d_theta1 };
+    const real_type d_dkappa[2] = { d.dkappa.d_theta0, d.dkappa.d_theta1 };
+    struct Poly {
+      real_type c0, c1, c2;  // c0 + c1 t + c2 t^2
     };
-    fill(-1, L * (Y0 - Y1), L * (X1 - X0), d.length.d_theta0, d.kappa0.d_theta0, d.dkappa.d_theta0, d.kappa1.d_theta0);
-    fill(1, L * Y1, -L * X1, d.length.d_theta1, d.kappa0.d_theta1, d.dkappa.d_theta1, d.kappa1.d_theta1);
+    auto psi_dot = [&](int j) noexcept {
+      const real_type h = 0.5 * g.dA[j];
+      return j == 0 ? Poly{ 1, -1 - h, h } : Poly{ 0, 1 - h, h };
+    };
+    auto second = [&](int j, int k, real_type &dL, real_type &dk0, real_type &ddk, real_type &dk1) noexcept {
+      const Poly p = psi_dot(j);
+      const Poly q = psi_dot(k);
+      // coefficients of p q, degree 4
+      const real_type w[5] = { p.c0 * q.c0,
+                               p.c0 * q.c1 + p.c1 * q.c0,
+                               p.c0 * q.c2 + p.c1 * q.c1 + p.c2 * q.c0,
+                               p.c1 * q.c2 + p.c2 * q.c1,
+                               p.c2 * q.c2 };
+      real_type zx         = 0;
+      real_type zy         = 0;
+      for (std::size_t i = 0; i < 5; ++i) {
+        zx += w[i] * m.C[i];
+        zy += w[i] * m.S[i];
+      }
+      const real_type Lj  = g.dL[j];
+      const real_type Lk  = g.dL[k];
+      const real_type f   = 2 * Lj * Lk / L;
+      const auto [L2, A2] = g.solve(f * m.C[0] + L * zx, f * m.S[0] + L * zy);
+      const real_type B2  = -0.5 * A2;
+      const real_type k0j = d_kappa0[j];
+      const real_type k0k = d_kappa0[k];
+      const real_type dkj = d_dkappa[j];
+      const real_type dkk = d_dkappa[k];
+      // kappa0 L = B, dkappa L^2 = A, kappa1 = kappa0 + L dkappa, differentiated twice
+      dL  = L2;
+      dk0 = (B2 - k0j * Lk - k0k * Lj - g.kappa0 * L2) / L;
+      ddk = (A2 - 2 * L * (dkj * Lk + dkk * Lj) - 2 * g.dkappa * (Lj * Lk + L * L2)) / (L * L);
+      dk1 = dk0 + L2 * g.dkappa + Lj * dkk + Lk * dkj + L * ddk;
+    };
+    G1SecondDerivatives &s = res.second_derivatives;
+    second(0,
+           0,
+           s.length.d_theta0_theta0,
+           s.kappa0.d_theta0_theta0,
+           s.dkappa.d_theta0_theta0,
+           s.kappa1.d_theta0_theta0);
+    second(0,
+           1,
+           s.length.d_theta0_theta1,
+           s.kappa0.d_theta0_theta1,
+           s.dkappa.d_theta0_theta1,
+           s.kappa1.d_theta0_theta1);
+    second(1,
+           1,
+           s.length.d_theta1_theta1,
+           s.kappa0.d_theta1_theta1,
+           s.dkappa.d_theta1_theta1,
+           s.kappa1.d_theta1_theta1);
     return res;
   }
 

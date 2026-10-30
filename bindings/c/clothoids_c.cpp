@@ -189,6 +189,35 @@ int clothoids_build_G1(double x0,
   return code(r.status);
 }
 
+int clothoids_build_G1_DD(double x0,
+                          double y0,
+                          double theta0,
+                          double x1,
+                          double y1,
+                          double theta1,
+                          double clothoid[6],
+                          double derivatives[8],
+                          double second_derivatives[12]) noexcept {
+  const G1ResultDD r = build_G1_DD(x0, y0, theta0, x1, y1, theta1);
+  if (r.ok()) {
+    write(r.curve, clothoid);
+    const G1Derivatives &d        = r.derivatives;
+    const G1SecondDerivatives &dd = r.second_derivatives;
+    std::size_t i                 = 0;
+    for (const AngleSensitivity &q : { d.length, d.kappa0, d.dkappa, d.kappa1 }) {
+      derivatives[i++] = q.d_theta0;
+      derivatives[i++] = q.d_theta1;
+    }
+    i = 0;
+    for (const AngleSensitivity2 &q : { dd.length, dd.kappa0, dd.dkappa, dd.kappa1 }) {
+      second_derivatives[i++] = q.d_theta0_theta0;
+      second_derivatives[i++] = q.d_theta0_theta1;
+      second_derivatives[i++] = q.d_theta1_theta1;
+    }
+  }
+  return code(r.status);
+}
+
 int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(solve_G2_3arc(state(p0), state(p1)), clothoids);
 }

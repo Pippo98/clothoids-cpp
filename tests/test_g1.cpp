@@ -76,6 +76,76 @@ TEST_CASE("G1 derivatives agree with finite differences", "[g1]") {
   }
 }
 
+TEST_CASE("G1 second derivatives match the original library", "[g1]") {
+  int solved = 0;
+  for (const auto &row : reference::g1_dd) {
+    INFO("theta0 = " << row.theta0 << " theta1 = " << row.theta1 << " from (" << row.x0 << "," << row.y0 << ") to ("
+                     << row.x1 << "," << row.y1 << ")");
+    const auto r = clothoids::build_G1_DD(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
+    REQUIRE(r.ok() == (row.ok == 1));
+    if (!r.ok()) {
+      continue;
+    }
+    ++solved;
+    const clothoids::G1SecondDerivatives &S = r.second_derivatives;
+    CHECK(test::scaled_error(S.length.d_theta0_theta0, row.L_LL) < 1e-7);
+    CHECK(test::scaled_error(S.length.d_theta0_theta1, row.L_LR) < 1e-7);
+    CHECK(test::scaled_error(S.length.d_theta1_theta1, row.L_RR) < 1e-7);
+    CHECK(test::scaled_error(S.kappa0.d_theta0_theta0, row.k_LL) < 1e-7);
+    CHECK(test::scaled_error(S.kappa0.d_theta0_theta1, row.k_LR) < 1e-7);
+    CHECK(test::scaled_error(S.kappa0.d_theta1_theta1, row.k_RR) < 1e-7);
+    CHECK(test::scaled_error(S.dkappa.d_theta0_theta0, row.dk_LL) < 1e-7);
+    CHECK(test::scaled_error(S.dkappa.d_theta0_theta1, row.dk_LR) < 1e-7);
+    CHECK(test::scaled_error(S.dkappa.d_theta1_theta1, row.dk_RR) < 1e-7);
+  }
+  CHECK(solved > 100);
+}
+
+TEST_CASE("G1 second derivatives agree with finite differences of the first ones", "[g1]") {
+  constexpr double h = 1e-5;
+  for (double th0 : { -2.0, -0.3, 0.0, 1.1, 2.9 }) {
+    for (double th1 : { -2.8, -1.4, 0.2, 2.5 }) {
+      INFO("theta0 = " << th0 << " theta1 = " << th1);
+      const auto dd = clothoids::build_G1_DD(-1, 0.5, th0, 2, 1, th1);
+      REQUIRE(dd.ok());
+      const auto d = build_G1_D(-1, 0.5, th0, 2, 1, th1);
+      REQUIRE(d.ok());
+      // same solution and first derivatives as build_G1_D
+      CHECK(dd.curve.length() == d.curve.length());
+      CHECK(dd.derivatives.length.d_theta0 == d.derivatives.length.d_theta0);
+      CHECK(dd.derivatives.kappa1.d_theta1 == d.derivatives.kappa1.d_theta1);
+
+      auto at = [&](double a, double b) {
+        const auto r = build_G1_D(-1, 0.5, a, 2, 1, b);
+        REQUIRE(r.ok());
+        return r.derivatives;
+      };
+      const clothoids::G1Derivatives p0 = at(th0 + h, th1);
+      const clothoids::G1Derivatives m0 = at(th0 - h, th1);
+      const clothoids::G1Derivatives p1 = at(th0, th1 + h);
+      const clothoids::G1Derivatives m1 = at(th0, th1 - h);
+      // scale of the tolerance: the second derivatives grow with the curvature
+      auto check = [&](const clothoids::AngleSensitivity2 &s,
+                       clothoids::AngleSensitivity clothoids::G1Derivatives::*q) {
+        const double d00 = ((p0.*q).d_theta0 - (m0.*q).d_theta0) / (2 * h);
+        const double d01 = ((p1.*q).d_theta0 - (m1.*q).d_theta0) / (2 * h);
+        const double d10 = ((p0.*q).d_theta1 - (m0.*q).d_theta1) / (2 * h);
+        const double d11 = ((p1.*q).d_theta1 - (m1.*q).d_theta1) / (2 * h);
+        const double tol = 1e-5 * (1 + std::abs(d00) + std::abs(d01) + std::abs(d11));
+        CHECK_THAT(s.d_theta0_theta0, WithinAbs(d00, tol));
+        CHECK_THAT(s.d_theta0_theta1, WithinAbs(d01, tol));
+        CHECK_THAT(s.d_theta0_theta1, WithinAbs(d10, tol));  // symmetry of the finite differences
+        CHECK_THAT(s.d_theta1_theta1, WithinAbs(d11, tol));
+      };
+      const clothoids::G1SecondDerivatives &S = dd.second_derivatives;
+      check(S.length, &clothoids::G1Derivatives::length);
+      check(S.kappa0, &clothoids::G1Derivatives::kappa0);
+      check(S.dkappa, &clothoids::G1Derivatives::dkappa);
+      check(S.kappa1, &clothoids::G1Derivatives::kappa1);
+    }
+  }
+}
+
 TEST_CASE("G1 special and invalid configurations", "[g1]") {
   SECTION("straight line") {
     const auto r = build_G1(0, 0, 0.4, 3 * std::cos(0.4), 3 * std::sin(0.4), 0.4);

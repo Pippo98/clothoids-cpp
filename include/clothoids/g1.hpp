@@ -56,6 +56,33 @@ namespace clothoids {
     [[nodiscard]] bool ok() const noexcept;
   };
 
+  /// @brief Second partial derivatives of one quantity with respect to the two end angles.
+  struct AngleSensitivity2 {
+    real_type d_theta0_theta0{ 0 };  ///< Second derivative with respect to theta0.
+    real_type d_theta0_theta1{ 0 };  ///< Mixed derivative with respect to theta0 and theta1.
+    real_type d_theta1_theta1{ 0 };  ///< Second derivative with respect to theta1.
+  };
+
+  /// @brief Second derivatives of the G1 solution with respect to the end angles theta0 and theta1.
+  struct G1SecondDerivatives {
+    AngleSensitivity2 length;  ///< Length.
+    AngleSensitivity2 kappa0;  ///< Initial curvature.
+    AngleSensitivity2 dkappa;  ///< Curvature derivative.
+    AngleSensitivity2 kappa1;  ///< Final curvature, kappa0 + length dkappa.
+  };
+
+  /// @brief Result of build_G1_DD(): the solution and its first and second derivatives.
+  struct G1ResultDD {
+    Status status{ Status::not_converged };    ///< Outcome of the solver.
+    int iterations{ 0 };                       ///< Newton steps taken.
+    ClothoidCurve curve{};                     ///< The clothoid, valid when ok().
+    G1Derivatives derivatives{};               ///< First derivatives of the clothoid, valid when ok().
+    G1SecondDerivatives second_derivatives{};  ///< Second derivatives of the clothoid, valid when ok().
+
+    /// @brief True when status is Status::ok.
+    [[nodiscard]] bool ok() const noexcept;
+  };
+
   /// @brief Clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.
   /// @param x0 x coordinate of the initial point.
   /// @param y0 y coordinate of the initial point.
@@ -93,6 +120,23 @@ namespace clothoids {
                                      real_type y1,
                                      real_type theta1,
                                      const G1Options &options = {}) noexcept;
+
+  /// @brief As build_G1_D(), plus the second derivatives of the solution with respect to theta0 and theta1.
+  /// @param x0 x coordinate of the initial point.
+  /// @param y0 y coordinate of the initial point.
+  /// @param theta0 Initial tangent angle, in radians.
+  /// @param x1 x coordinate of the final point.
+  /// @param y1 y coordinate of the final point.
+  /// @param theta1 Final tangent angle, in radians.
+  /// @param options Options of the Newton method.
+  /// @return The clothoid and its derivatives; the status is that of build_G1_D().
+  [[nodiscard]] G1ResultDD build_G1_DD(real_type x0,
+                                       real_type y0,
+                                       real_type theta0,
+                                       real_type x1,
+                                       real_type y1,
+                                       real_type theta1,
+                                       const G1Options &options = {}) noexcept;
 
   /// @}
 
