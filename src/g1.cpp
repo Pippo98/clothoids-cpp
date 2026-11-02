@@ -20,6 +20,8 @@ namespace clothoids {
       Status status{ Status::not_converged };
       int iterations{ 0 };
       real_type r{ 0 };       // chord length
+      real_type tx{ 1 };      // chord direction
+      real_type ty{ 0 };
       real_type phi0{ 0 };    // angles relative to the chord
       real_type cos_phi0{ 1 };
       real_type sin_phi0{ 0 };
@@ -43,6 +45,8 @@ namespace clothoids {
         c.status = Status::invalid_input;
         return c;
       }
+      c.tx                 = dx / c.r;
+      c.ty                 = dy / c.r;
       const real_type phi  = std::atan2(dy, dx);
       const real_type phi0 = remove_2pi(theta0 - phi);
       const real_type phi1 = remove_2pi(theta1 - phi);
@@ -135,6 +139,7 @@ namespace clothoids {
       real_type a11{ 0 }, a12{ 0 }, a21{ 0 }, a22{ 0 }, det{ 0 };
       real_type dL[2]{}, dA[2]{};  // derivatives of L and A with respect to phi0 and phi1
       G1Derivatives derivatives{};
+      G1PointDerivatives point_derivatives{};
 
       // Solution of the matrix of the system for the right-hand side (r1, r2): the derivatives of (L, A).
       [[nodiscard]] std::pair<real_type, real_type> solve(real_type r1, real_type r2) const noexcept {
@@ -199,6 +204,23 @@ namespace clothoids {
            d.dkappa.d_theta0,
            d.kappa1.d_theta0);
       fill(1, 1, L * Y1, -L * X1, d.length.d_theta1, d.kappa0.d_theta1, d.dkappa.d_theta1, d.kappa1.d_theta1);
+
+      // Points: q depends on them through the chord direction phi (theta_j - phi enters, so dq/dphi is minus the sum
+      // of the angle derivatives) and the chord length r (q scales with r^p). With t the unit chord and n = t rotated
+      // by +90 degrees, dr/dP1 = t and dphi/dP1 = n / r; the derivatives with respect to P0 are the opposite.
+      auto points = [&](const AngleSensitivity &a, real_type q, real_type p, PointSensitivity &ps) noexcept {
+        const real_type dq_dr   = p * q / c.r;
+        const real_type dq_dphi = -(a.d_theta0 + a.d_theta1) / c.r;
+        ps.d_x1                 = dq_dr * c.tx - dq_dphi * c.ty;
+        ps.d_y1                 = dq_dr * c.ty + dq_dphi * c.tx;
+        ps.d_x0                 = -ps.d_x1;
+        ps.d_y0                 = -ps.d_y1;
+      };
+      G1PointDerivatives &pd = g.point_derivatives;
+      points(d.length, L, 1, pd.length);
+      points(d.kappa0, g.kappa0, -1, pd.kappa0);
+      points(d.dkappa, g.dkappa, -2, pd.dkappa);
+      points(d.kappa1, g.kappa0 + L * g.dkappa, -1, pd.kappa1);
       return g;
     }
 
@@ -229,7 +251,8 @@ namespace clothoids {
       res.status = g.status;
       return res;
     }
-    res.derivatives = g.derivatives;
+    res.derivatives       = g.derivatives;
+    res.point_derivatives = g.point_derivatives;
     return res;
   }
 
@@ -258,7 +281,8 @@ namespace clothoids {
       res.status = g.status;
       return res;
     }
-    res.derivatives = g.derivatives;
+    res.derivatives       = g.derivatives;
+    res.point_derivatives = g.point_derivatives;
 
     // psi is linear in (phi0, phi1, A), so the second partial derivatives of Z_0 are -Z[psi_a psi_b]. Differentiating
     // the first order system with respect to p_k, and using i L Z[psi'_j] = -Z_0 L_j from it, gives

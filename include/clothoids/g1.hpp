@@ -45,12 +45,32 @@ namespace clothoids {
     AngleSensitivity kappa1;  ///< Final curvature, kappa0 + length dkappa.
   };
 
+  /// @brief Partial derivatives of one quantity with respect to the coordinates of the two end points.
+  struct PointSensitivity {
+    real_type d_x0{ 0 };  ///< Derivative with respect to x0.
+    real_type d_y0{ 0 };  ///< Derivative with respect to y0.
+    real_type d_x1{ 0 };  ///< Derivative with respect to x1.
+    real_type d_y1{ 0 };  ///< Derivative with respect to y1.
+  };
+
+  /// @brief Derivatives of the G1 solution with respect to the end points (x0, y0) and (x1, y1), at fixed end angles.
+  ///
+  /// The solution depends on the points only through the chord, so the derivatives with respect to the initial point
+  /// are the opposite of those with respect to the final point.
+  struct G1PointDerivatives {
+    PointSensitivity length;  ///< Length.
+    PointSensitivity kappa0;  ///< Initial curvature.
+    PointSensitivity dkappa;  ///< Curvature derivative.
+    PointSensitivity kappa1;  ///< Final curvature, kappa0 + length dkappa.
+  };
+
   /// @brief Result of build_G1_D(): the solution and its derivatives.
   struct G1ResultD {
     Status status{ Status::not_converged };  ///< Outcome of the solver.
     int iterations{ 0 };                     ///< Newton steps taken.
     ClothoidCurve curve{};                   ///< The clothoid, valid when ok().
-    G1Derivatives derivatives{};             ///< Derivatives of the clothoid, valid when ok().
+    G1Derivatives derivatives{};             ///< Derivatives with respect to the end angles, valid when ok().
+    G1PointDerivatives point_derivatives{};  ///< Derivatives with respect to the end points, valid when ok().
 
     /// @brief True when status is Status::ok.
     [[nodiscard]] bool ok() const noexcept;
@@ -77,6 +97,7 @@ namespace clothoids {
     int iterations{ 0 };                       ///< Newton steps taken.
     ClothoidCurve curve{};                     ///< The clothoid, valid when ok().
     G1Derivatives derivatives{};               ///< First derivatives of the clothoid, valid when ok().
+    G1PointDerivatives point_derivatives{};    ///< Derivatives with respect to the end points, valid when ok().
     G1SecondDerivatives second_derivatives{};  ///< Second derivatives of the clothoid, valid when ok().
 
     /// @brief True when status is Status::ok.
@@ -101,9 +122,11 @@ namespace clothoids {
                                   real_type theta1,
                                   const G1Options &options = {}) noexcept;
 
-  /// @brief As build_G1(), plus the derivatives of the solution with respect to theta0 and theta1.
+  /// @brief As build_G1(), plus the derivatives of the solution with respect to the end angles and the end points.
   ///
-  /// Used by the G2 spline solvers.
+  /// Used by the G2 spline solvers. The derivatives with respect to the points follow from those with respect to the
+  /// angles: the solution depends on the angles relative to the chord direction phi, and its length scales with the
+  /// chord length r (the curvatures with 1/r, dkappa with 1/r^2).
   /// @param x0 x coordinate of the initial point.
   /// @param y0 y coordinate of the initial point.
   /// @param theta0 Initial tangent angle, in radians.

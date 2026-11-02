@@ -9,10 +9,13 @@ namespace {
   using clothoids::AngleSensitivity;
   using clothoids::AngleSensitivity2;
   using clothoids::G1Derivatives;
+  using clothoids::G1PointDerivatives;
   using clothoids::G1Result;
+  using clothoids::G1ResultD;
   using clothoids::G1ResultDD;
   using clothoids::G1SecondDerivatives;
   using clothoids::Interval;
+  using clothoids::PointSensitivity;
 
   // -- Construction ---------------------------------------------------------------------------------------------------
 
@@ -46,6 +49,51 @@ namespace {
     plhs[0] = new_scalar(r.iterations);
   }
 
+  // The 4 x 2 matrix of the derivatives with respect to the end angles, one row for each of length, kappa0, dkappa,
+  // kappa1.
+  mxArray *angle_derivatives(const G1Derivatives &d) {
+    const AngleSensitivity rows[] = { d.length, d.kappa0, d.dkappa, d.kappa1 };
+    double *D                     = nullptr;
+    mxArray *a                    = new_matrix(4, 2, D);
+    for (std::size_t i = 0; i < 4; ++i) {
+      D[i]     = rows[i].d_theta0;
+      D[4 + i] = rows[i].d_theta1;
+    }
+    return a;
+  }
+
+  // [iter, D, DP]: D is 4 x 2, DP is 4 x 4 (columns x0, y0, x1, y1), one row for each of length, kappa0, dkappa,
+  // kappa1.
+  void do_build_G1_D(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 3, 8, 8);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    const double x0      = get_scalar(prhs[2], "x0");
+    const double y0      = get_scalar(prhs[3], "y0");
+    const double theta0  = get_scalar(prhs[4], "theta0");
+    const double x1      = get_scalar(prhs[5], "x1");
+    const double y1      = get_scalar(prhs[6], "y1");
+    const double theta1  = get_scalar(prhs[7], "theta1");
+    const G1ResultD r    = clothoids::build_G1_D(x0, y0, theta0, x1, y1, theta1);
+    check(r.status);
+    curve   = r.curve;
+    plhs[0] = new_scalar(r.iterations);
+    if (nlhs > 1) {
+      plhs[1] = angle_derivatives(r.derivatives);
+    }
+    if (nlhs > 2) {
+      const G1PointDerivatives &pd  = r.point_derivatives;
+      const PointSensitivity rows[] = { pd.length, pd.kappa0, pd.dkappa, pd.kappa1 };
+      double *DP                    = nullptr;
+      plhs[2]                       = new_matrix(4, 4, DP);
+      for (std::size_t i = 0; i < 4; ++i) {
+        DP[i]      = rows[i].d_x0;
+        DP[4 + i]  = rows[i].d_y0;
+        DP[8 + i]  = rows[i].d_x1;
+        DP[12 + i] = rows[i].d_y1;
+      }
+    }
+  }
+
   // [iter, D, DD]: D is 4 x 2, DD is 4 x 3, one row for each of length, kappa0, dkappa, kappa1.
   void do_build_G1_DD(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 3, 8, 8);
@@ -61,14 +109,7 @@ namespace {
     curve   = r.curve;
     plhs[0] = new_scalar(r.iterations);
     if (nlhs > 1) {
-      const G1Derivatives &d        = r.derivatives;
-      const AngleSensitivity rows[] = { d.length, d.kappa0, d.dkappa, d.kappa1 };
-      double *D                     = nullptr;
-      plhs[1]                       = new_matrix(4, 2, D);
-      for (std::size_t i = 0; i < 4; ++i) {
-        D[i]     = rows[i].d_theta0;
-        D[4 + i] = rows[i].d_theta1;
-      }
+      plhs[1] = angle_derivatives(r.derivatives);
     }
     if (nlhs > 2) {
       const G1SecondDerivatives &dd  = r.second_derivatives;
@@ -136,6 +177,7 @@ namespace {
     { "new", do_new, "C = ClothoidCurve() or C = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L)" },
     { "build", do_build, "C.build(x0, y0, theta0, kappa0, dkappa, L)" },
     { "build_G1", do_build_G1, "iter = C.build_G1(x0, y0, theta0, x1, y1, theta1)" },
+    { "build_G1_D", do_build_G1_D, "[iter, D, DP] = C.build_G1_D(x0, y0, theta0, x1, y1, theta1)" },
     { "build_G1_DD", do_build_G1_DD, "[iter, D, DD] = C.build_G1_DD(x0, y0, theta0, x1, y1, theta1)" },
     { "get_pars", do_get_pars, "[x0, y0, theta0, kappa0, dkappa, L] = C.get_pars()" },
     { "dkappa", do_value<C, &C::dkappa>, "dkappa = C.dkappa()" },

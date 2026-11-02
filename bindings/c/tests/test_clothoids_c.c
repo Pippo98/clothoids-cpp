@@ -23,9 +23,14 @@ static int near(double a, double b, double tol) {
 typedef const char *(*status_name_fn)(int);
 typedef int (*fresnel_fn)(double, double *);
 typedef int (*g1_fn)(double, double, double, double, double, double, double *);
+typedef int (*g1_d_fn)(double, double, double, double, double, double, double *, double *, double *);
 typedef int (*g1_dd_fn)(double, double, double, double, double, double, double *, double *, double *);
 typedef int (*g2_fn)(const double *, const double *, double *);
 typedef int (*angles_fn)(int, const double *, const double *, double, double, double *);
+typedef int (
+    *adjoint_fn)(int, const double *, const double *, const double *, const double *, double *, double *, double *);
+typedef int (
+    *adjoint_cyclic_fn)(int, const double *, const double *, const double *, const double *, double *, double *);
 typedef int (*angles_cyclic_fn)(int, const double *, const double *, double *);
 typedef int (*angles_optimal_fn)(int, const double *, const double *, int, double *);
 typedef int (*list_g2_fn)(int, const double *, const double *, double, double, int, double *, int *);
@@ -93,10 +98,13 @@ int main(int argc, char **argv) {
   status_name_fn status_name;
   fresnel_fn fresnel;
   g1_fn g1;
+  g1_d_fn g1_d;
   g1_dd_fn g1_dd;
   g2_fn g2_3arc;
-  angles_fn angles;
-  angles_cyclic_fn cyclic;
+  angles_fn angles, angles_warm;
+  adjoint_fn adjoint;
+  adjoint_cyclic_fn adjoint_cyclic;
+  angles_cyclic_fn cyclic, cyclic_warm;
   angles_optimal_fn optimal;
   list_g1_fn list_g1;
   list_g1_guess_fn list_g1g;
@@ -117,6 +125,7 @@ int main(int argc, char **argv) {
   LOAD(status_name, "clothoids_status_name");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
+  LOAD(g1_d, "clothoids_build_G1_D");
   LOAD(g1_dd, "clothoids_build_G1_DD");
   LOAD(intersect, "clothoids_intersect");
   LOAD(list_intersect, "clothoids_list_intersect");
@@ -128,6 +137,10 @@ int main(int argc, char **argv) {
   LOAD(list_import, "clothoids_list_import_table");
   LOAD(g2_3arc, "clothoids_G2_3arc");
   LOAD(angles, "clothoids_spline_angles");
+  LOAD(angles_warm, "clothoids_spline_angles_warm");
+  LOAD(cyclic_warm, "clothoids_spline_angles_cyclic_warm");
+  LOAD(adjoint, "clothoids_spline_adjoint");
+  LOAD(adjoint_cyclic, "clothoids_spline_adjoint_cyclic");
   LOAD(cyclic, "clothoids_spline_angles_cyclic");
   LOAD(optimal, "clothoids_spline_angles_optimal");
   LOAD(list_g1, "clothoids_list_G1");
@@ -169,6 +182,20 @@ int main(int argc, char **argv) {
     check(near(d2[1], (dp[0] - dm[0]) / (2 * h), 1e-6), "G1 DD mixed derivative of the length");
   }
 
+  /* G1 with point derivatives: the angle derivatives of G1 DD, and d kappa1 / d y1 (slot 4 * 3 + 3) */
+  double ca[6], a1[8], pd[16];
+  check(g1_d(0, 0, 0.3, 2, 1, -0.4, ca, a1, pd) == CLOTHOIDS_OK && ca[5] == c[5] && a1[3] == d1[3], "G1 D");
+  {
+    const double h = 1e-6;
+    double cp[6], cm[6];
+    g1(0, 0, 0.3, 2, 1 + h, -0.4, cp);
+    g1(0, 0, 0.3, 2, 1 - h, -0.4, cm);
+    const double k1p = cp[3] + cp[4] * cp[5];
+    const double k1m = cm[3] + cm[4] * cm[5];
+    check(near(pd[15], (k1p - k1m) / (2 * h), 1e-6) && pd[13] == -pd[15],
+          "G1 D derivative of kappa1 with respect to y1");
+  }
+
   /* G2 three arcs, evaluated at its end */
   const double p0[4] = { 0, 0, 0.5, 0.2 };
   const double p1[4] = { 6, 2, -1.0, -0.3 };
@@ -185,12 +212,81 @@ int main(int argc, char **argv) {
   const double y[5] = { 0, 1, 0.5, 2, 1 };
   double theta[5];
   check(angles(5, x, y, 0.3, -0.2, theta) == CLOTHOIDS_OK && theta[0] == 0.3 && theta[4] == -0.2, "spline angles");
+  {
+    /* warm start from the solution: the same angles */
+    double tw[5];
+    for (int i = 0; i < 5; ++i) {
+      tw[i] = theta[i];
+    }
+    int same = angles_warm(5, x, y, 0.3, -0.2, tw) == CLOTHOIDS_OK;
+    for (int i = 0; i < 5; ++i) {
+      same = same && near(tw[i], theta[i], 1e-12);
+    }
+    check(same, "spline angles, warm start");
+    tw[2] = NAN;
+    check(angles_warm(5, x, y, 0.3, -0.2, tw) == CLOTHOIDS_INVALID_INPUT, "spline angles, warm start from NaN");
+  }
+  {
+    /* adjoint of the total length: dJ/dL = 1 for every segment, against a central difference in y[2] */
+    double g[16] = { 0 }, dx[5], dy[5], dth[2];
+    for (int j = 0; j < 4; ++j) {
+      g[4 * j] = 1;
+    }
+    check(adjoint(5, x, y, theta, g, dx, dy, dth) == CLOTHOIDS_OK, "spline adjoint");
+    const double h = 1e-6;
+    double total[2];
+    for (int s = 0; s < 2; ++s) {
+      double yy[5] = { 0, 1, 0.5, 2, 1 }, th[5], seg[6];
+      yy[2] += s == 0 ? h : -h;
+      angles(5, x, yy, 0.3, -0.2, th);
+      total[s] = 0;
+      for (int j = 0; j < 4; ++j) {
+        g1(x[j], yy[j], th[j], x[j + 1], yy[j + 1], th[j + 1], seg);
+        total[s] += seg[5];
+      }
+    }
+    check(near(dy[2], (total[0] - total[1]) / (2 * h), 1e-6), "spline adjoint against a finite difference");
+    check(adjoint(1, x, y, theta, g, dx, dy, dth) == CLOTHOIDS_INVALID_INPUT, "spline adjoint with one point");
+  }
   check(optimal(5, x, y, CLOTHOIDS_MIN_JERK2, theta) == CLOTHOIDS_OK, "optimal angles");
   check(optimal(5, x, y, 17, theta) == CLOTHOIDS_INVALID_INPUT, "invalid target");
   const double cx[6] = { 0, 2, 4, 4, 2, 0 };
   const double cy[6] = { 0, 3, 2, 0, -1, 0 };
   double ctheta[6];
   check(cyclic(6, cx, cy, ctheta) == CLOTHOIDS_OK, "cyclic angles");
+  {
+    double tw[6];
+    for (int i = 0; i < 6; ++i) {
+      tw[i] = ctheta[i];
+    }
+    int same = cyclic_warm(6, cx, cy, tw) == CLOTHOIDS_OK;
+    for (int i = 0; i < 6; ++i) {
+      same = same && near(tw[i], ctheta[i], 1e-12);
+    }
+    check(same, "cyclic angles, warm start");
+  }
+  {
+    /* adjoint of the total length of the closed spline, against a central difference in x[2] */
+    double g[20] = { 0 }, dx[6], dy[6];
+    for (int j = 0; j < 5; ++j) {
+      g[4 * j] = 1;
+    }
+    check(adjoint_cyclic(6, cx, cy, ctheta, g, dx, dy) == CLOTHOIDS_OK && dx[0] == dx[5], "cyclic spline adjoint");
+    const double h = 1e-6;
+    double total[2];
+    for (int s = 0; s < 2; ++s) {
+      double xx[6] = { 0, 2, 4, 4, 2, 0 }, th[6], seg[6];
+      xx[2] += s == 0 ? h : -h;
+      cyclic(6, xx, cy, th);
+      total[s] = 0;
+      for (int j = 0; j < 5; ++j) {
+        g1(xx[j], cy[j], th[j], xx[j + 1], cy[j + 1], th[j + 1], seg);
+        total[s] += seg[5];
+      }
+    }
+    check(near(dx[2], (total[0] - total[1]) / (2 * h), 1e-6), "cyclic spline adjoint against a finite difference");
+    check(adjoint_cyclic(2, cx, cy, ctheta, g, dx, dy) == CLOTHOIDS_INVALID_INPUT, "cyclic adjoint with two points");
+  }
 
   /* lists */
   double segs[6 * 8];

@@ -4,6 +4,7 @@
 #include <span>
 #include <vector>
 
+#include "clothoids/clothoid_list.hpp"
 #include "clothoids/g1.hpp"
 #include "clothoids/spline_g2.hpp"
 #include "data/reference_data.hpp"
@@ -219,5 +220,359 @@ TEST_CASE("spline input validation", "[spline]") {
     // the shortest curve is the segment
     CHECK_THAT(t2[0], WithinAbs(std::atan2(1, 3), 1e-6));
     CHECK_THAT(t2[1], WithinAbs(std::atan2(1, 3), 1e-6));
+  }
+}
+
+namespace {
+
+  // Toy functional of the segments (L, kappa0, dkappa, kappa1) for the adjoint tests:
+  //   J = sum_j L_j (1 + K_j^2) + 0.1 sum_j dkappa_j^2 L_j + 0.3 sum_knots K_knot^3,   K_j = (kappa0_j + kappa1_j) / 2,
+  // the curvature of an interior knot taken from the following segment.
+  struct Toy {
+    double J{ 0 };
+    std::vector<clothoids::SegmentGradient> gradient;
+  };
+
+  Toy toy_functional(const std::vector<clothoids::ClothoidCurve> &seg) {
+    Toy t;
+    const std::size_t ns = seg.size();
+    t.gradient.assign(ns, {});
+    for (std::size_t j = 0; j < ns; ++j) {
+      const double L  = seg[j].length();
+      const double dk = seg[j].dkappa();
+      const double K  = 0.5 * (seg[j].kappa_begin() + seg[j].kappa_end());
+      t.J += L * (1 + K * K) + 0.1 * dk * dk * L;
+      t.gradient[j].d_length += 1 + K * K + 0.1 * dk * dk;
+      t.gradient[j].d_kappa0 += L * K;
+      t.gradient[j].d_kappa1 += L * K;
+      t.gradient[j].d_dkappa += 0.2 * dk * L;
+    }
+    for (std::size_t i = 0; i <= ns; ++i) {
+      const double K = i < ns ? seg[i].kappa_begin() : seg[ns - 1].kappa_end();
+      t.J += 0.3 * K * K * K;
+      (i < ns ? t.gradient[i].d_kappa0 : t.gradient[ns - 1].d_kappa1) += 0.9 * K * K;
+    }
+    return t;
+  }
+
+  // The functional on the P1 spline through the points.
+  struct OpenToy {
+    Status status{ Status::ok };
+    std::vector<double> theta;
+    Toy toy;
+  };
+
+  OpenToy open_toy(const std::vector<double> &x, const std::vector<double> &y, double theta_init, double theta_end) {
+    OpenToy o;
+    const std::size_t n = x.size();
+    o.theta.assign(n, 0);
+    std::vector<double> ws(clothoids::spline_workspace_size(n));
+    clothoids::SplineOptions opt;
+    opt.tolerance = 1e-14;
+    o.status      = clothoids::spline_angles_G2(x, y, theta_init, theta_end, o.theta, ws, opt).status;
+    if (o.status != Status::ok) {
+      return o;
+    }
+    std::vector<clothoids::ClothoidCurve> seg;
+    for (std::size_t j = 0; j + 1 < n; ++j) {
+      const auto r = clothoids::build_G1(x[j], y[j], o.theta[j], x[j + 1], y[j + 1], o.theta[j + 1]);
+      if (!r.ok()) {
+        o.status = r.status;
+        return o;
+      }
+      seg.push_back(r.curve);
+    }
+    o.toy = toy_functional(seg);
+    return o;
+  }
+
+  void wiggly_line(std::size_t n, std::vector<double> &x, std::vector<double> &y) {
+    x.clear();
+    y.clear();
+    for (std::size_t k = 0; k < n; ++k) {
+      const double i = static_cast<double>(k);
+      x.push_back(2 * i + 0.3 * std::sin(1.7 * i));
+      y.push_back(1.5 * std::sin(0.6 * i) + 0.2 * std::cos(2.3 * i));
+    }
+  }
+
+}  // namespace
+
+TEST_CASE("open spline adjoint agrees with finite differences", "[spline][adjoint]") {
+  const double theta_init = 0.4;
+  const double theta_end  = -0.2;
+  for (std::size_t n : { 2u, 3u, 4u, 12u }) {
+    INFO("n = " << n);
+    std::vector<double> x, y;
+    wiggly_line(n, x, y);
+    const OpenToy base = open_toy(x, y, theta_init, theta_end);
+    REQUIRE(base.status == Status::ok);
+    std::vector<double> d_x(n), d_y(n), ws(clothoids::spline_workspace_size(n));
+    const auto r = clothoids::spline_adjoint_G2(x, y, base.theta, base.toy.gradient, d_x, d_y, ws);
+    REQUIRE(r.ok());
+
+    constexpr double h = 1e-6;
+    auto J             = [](const OpenToy &o) {
+      REQUIRE(o.status == Status::ok);
+      return o.toy.J;
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+      INFO("point " << i);
+      std::vector<double> xp = x, xm = x, yp = y, ym = y;
+      xp[i] += h;
+      xm[i] -= h;
+      yp[i] += h;
+      ym[i] -= h;
+      const double fx = (J(open_toy(xp, y, theta_init, theta_end)) - J(open_toy(xm, y, theta_init, theta_end))) /
+                        (2 * h);
+      const double fy = (J(open_toy(x, yp, theta_init, theta_end)) - J(open_toy(x, ym, theta_init, theta_end))) /
+                        (2 * h);
+      CHECK_THAT(d_x[i], WithinAbs(fx, 1e-7));
+      CHECK_THAT(d_y[i], WithinAbs(fy, 1e-7));
+    }
+    const double fa = (J(open_toy(x, y, theta_init + h, theta_end)) - J(open_toy(x, y, theta_init - h, theta_end))) /
+                      (2 * h);
+    const double fb = (J(open_toy(x, y, theta_init, theta_end + h)) - J(open_toy(x, y, theta_init, theta_end - h))) /
+                      (2 * h);
+    CHECK_THAT(r.d_theta_init, WithinAbs(fa, 1e-7));
+    CHECK_THAT(r.d_theta_end, WithinAbs(fb, 1e-7));
+  }
+}
+
+TEST_CASE("open spline adjoint input validation", "[spline][adjoint]") {
+  std::vector<double> x, y;
+  wiggly_line(6, x, y);
+  const OpenToy base = open_toy(x, y, 0.4, -0.2);
+  REQUIRE(base.status == Status::ok);
+  std::vector<double> d_x(6), d_y(6), ws(clothoids::spline_workspace_size(6));
+  const auto &g = base.toy.gradient;
+
+  // angles that are not a G2 solution
+  std::vector<double> guess(6);
+  clothoids::guess_spline_angles(x, y, guess);
+  CHECK(clothoids::spline_adjoint_G2(x, y, guess, g, d_x, d_y, ws).status == Status::not_converged);
+  // sizes
+  CHECK(clothoids::spline_adjoint_G2(x, y, base.theta, std::span(g).first(4), d_x, d_y, ws).status ==
+        Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2(x, y, base.theta, g, std::span(d_x).first(5), d_y, ws).status ==
+        Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2(std::span(x).first(1),
+                                     std::span(y).first(1),
+                                     std::span(base.theta).first(1),
+                                     {},
+                                     std::span(d_x).first(1),
+                                     std::span(d_y).first(1),
+                                     ws)
+            .status == Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2(x, y, base.theta, g, d_x, d_y, std::span(ws).first(ws.size() - 1)).status ==
+        Status::capacity_exceeded);
+  // coincident points
+  std::vector<double> xc = x, yc = y;
+  xc[3] = xc[2];
+  yc[3] = yc[2];
+  CHECK(clothoids::spline_adjoint_G2(xc, yc, base.theta, g, d_x, d_y, ws).status == Status::invalid_input);
+}
+
+namespace {
+
+  // The toy functional on the closed P2 spline through the points.
+  OpenToy cyclic_toy(const std::vector<double> &x, const std::vector<double> &y) {
+    OpenToy o;
+    const std::size_t n = x.size();
+    o.theta.assign(n, 0);
+    std::vector<double> ws(clothoids::spline_workspace_size(n));
+    clothoids::SplineOptions opt;
+    opt.tolerance = 1e-14;
+    o.status      = clothoids::spline_angles_G2_cyclic(x, y, o.theta, ws, opt).status;
+    if (o.status != Status::ok) {
+      return o;
+    }
+    std::vector<clothoids::ClothoidCurve> seg;
+    for (std::size_t j = 0; j + 1 < n; ++j) {
+      const auto r = clothoids::build_G1(x[j], y[j], o.theta[j], x[j + 1], y[j + 1], o.theta[j + 1]);
+      if (!r.ok()) {
+        o.status = r.status;
+        return o;
+      }
+      seg.push_back(r.curve);
+    }
+    o.toy = toy_functional(seg);
+    return o;
+  }
+
+  // A wiggly closed loop of n points, the last one equal to the first one.
+  void wiggly_loop(std::size_t n, std::vector<double> &x, std::vector<double> &y) {
+    x.clear();
+    y.clear();
+    const std::size_t m = n - 1;
+    for (std::size_t k = 0; k < m; ++k) {
+      const double t = 2 * M_PI * static_cast<double>(k) / static_cast<double>(m) + 0.1;
+      const double r = 3 + 0.4 * std::sin(3 * t + 0.5);
+      x.push_back(r * std::cos(t) + 0.2 * static_cast<double>(k % 2));
+      y.push_back(0.7 * r * std::sin(t));
+    }
+    x.push_back(x[0]);
+    y.push_back(y[0]);
+  }
+
+}  // namespace
+
+TEST_CASE("cyclic spline adjoint agrees with finite differences", "[spline][adjoint]") {
+  for (std::size_t n : { 3u, 4u, 5u, 13u }) {
+    INFO("n = " << n);
+    std::vector<double> x, y;
+    wiggly_loop(n, x, y);
+    const OpenToy base = cyclic_toy(x, y);
+    REQUIRE(base.status == Status::ok);
+    std::vector<double> d_x(n), d_y(n), ws(clothoids::spline_workspace_size(n));
+    const auto r = clothoids::spline_adjoint_G2_cyclic(x, y, base.theta, base.toy.gradient, d_x, d_y, ws);
+    REQUIRE(r.ok());
+    CHECK(r.d_theta_init == 0);
+    CHECK(r.d_theta_end == 0);
+    CHECK(d_x[0] == d_x[n - 1]);
+    CHECK(d_y[0] == d_y[n - 1]);
+
+    constexpr double h = 1e-6;
+    auto J             = [](const OpenToy &o) {
+      REQUIRE(o.status == Status::ok);
+      return o.toy.J;
+    };
+    // move point i; the closing point with both its copies
+    auto moved = [&](std::vector<double> v, std::size_t i, double dv) {
+      v[i] += dv;
+      if (i == 0) {
+        v[n - 1] += dv;
+      }
+      return v;
+    };
+    for (std::size_t i = 0; i + 1 < n; ++i) {
+      INFO("point " << i);
+      const double fx = (J(cyclic_toy(moved(x, i, h), y)) - J(cyclic_toy(moved(x, i, -h), y))) / (2 * h);
+      const double fy = (J(cyclic_toy(x, moved(y, i, h))) - J(cyclic_toy(x, moved(y, i, -h)))) / (2 * h);
+      CHECK_THAT(d_x[i], WithinAbs(fx, 1e-7));
+      CHECK_THAT(d_y[i], WithinAbs(fy, 1e-7));
+    }
+  }
+}
+
+TEST_CASE("cyclic spline adjoint input validation", "[spline][adjoint]") {
+  std::vector<double> x, y;
+  wiggly_loop(7, x, y);
+  const OpenToy base = cyclic_toy(x, y);
+  REQUIRE(base.status == Status::ok);
+  std::vector<double> d_x(7), d_y(7), ws(clothoids::spline_workspace_size(7));
+  const auto &g = base.toy.gradient;
+
+  std::vector<double> guess(7);
+  clothoids::guess_spline_angles(x, y, guess);
+  CHECK(clothoids::spline_adjoint_G2_cyclic(x, y, guess, g, d_x, d_y, ws).status == Status::not_converged);
+  // the polygon is not closed
+  std::vector<double> xo = x;
+  xo[6] += 0.5;
+  CHECK(clothoids::spline_adjoint_G2_cyclic(xo, y, base.theta, g, d_x, d_y, ws).status == Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2_cyclic(x, y, base.theta, std::span(g).first(5), d_x, d_y, ws).status ==
+        Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2_cyclic(std::span(x).first(2),
+                                            std::span(y).first(2),
+                                            std::span(base.theta).first(2),
+                                            std::span(g).first(1),
+                                            std::span(d_x).first(2),
+                                            std::span(d_y).first(2),
+                                            ws)
+            .status == Status::invalid_input);
+  CHECK(clothoids::spline_adjoint_G2_cyclic(x, y, base.theta, g, d_x, d_y, std::span(ws).first(ws.size() - 1)).status ==
+        Status::capacity_exceeded);
+}
+
+TEST_CASE("warm start", "[spline][warm]") {
+  std::vector<double> x, y;
+  wiggly_line(30, x, y);
+  const std::size_t n = x.size();
+  std::vector<double> ws(clothoids::spline_workspace_size(n));
+  clothoids::SplineOptions cold;
+  clothoids::SplineOptions warm;
+  warm.warm_start = true;
+
+  SECTION("P1: from the previous solution after moving the points") {
+    std::vector<double> theta(n);
+    REQUIRE(clothoids::spline_angles_G2(x, y, 0.4, -0.2, theta, ws, cold).ok());
+    // the solution itself: one Newton step
+    std::vector<double> same = theta;
+    const auto r0            = clothoids::spline_angles_G2(x, y, 0.4, -0.2, same, ws, warm);
+    REQUIRE(r0.ok());
+    CHECK(r0.iterations == 1);
+    for (std::size_t i = 0; i < n; ++i) {
+      CHECK_THAT(same[i], WithinAbs(theta[i], 1e-12));
+    }
+    // offsets of a typical optimizer step
+    std::vector<double> yp = y;
+    for (std::size_t i = 0; i < n; ++i) {
+      yp[i] += 0.05 * std::sin(0.9 * static_cast<double>(i));
+    }
+    std::vector<double> t_cold(n), t_warm = theta;
+    const auto rc = clothoids::spline_angles_G2(x, yp, 0.4, -0.2, t_cold, ws, cold);
+    const auto rw = clothoids::spline_angles_G2(x, yp, 0.4, -0.2, t_warm, ws, warm);
+    REQUIRE(rc.ok());
+    REQUIRE(rw.ok());
+    CHECK(rw.iterations < rc.iterations);
+    CHECK(t_warm[0] == 0.4);
+    CHECK(t_warm[n - 1] == -0.2);
+    for (std::size_t i = 0; i < n; ++i) {
+      CHECK_THAT(t_warm[i], WithinAbs(t_cold[i], 1e-9));
+    }
+  }
+
+  SECTION("P2: from the previous solution after moving the points") {
+    std::vector<double> cx, cy;
+    wiggly_loop(25, cx, cy);
+    const std::size_t nc = cx.size();
+    std::vector<double> theta(nc);
+    REQUIRE(clothoids::spline_angles_G2_cyclic(cx, cy, theta, ws, cold).ok());
+    std::vector<double> cxp = cx;
+    for (std::size_t i = 0; i + 1 < nc; ++i) {
+      cxp[i] += 1e-3 * std::cos(1.3 * static_cast<double>(i));
+    }
+    cxp[nc - 1] = cxp[0];
+    std::vector<double> t_cold(nc), t_warm = theta;
+    const auto rc = clothoids::spline_angles_G2_cyclic(cxp, cy, t_cold, ws, cold);
+    const auto rw = clothoids::spline_angles_G2_cyclic(cxp, cy, t_warm, ws, warm);
+    REQUIRE(rc.ok());
+    REQUIRE(rw.ok());
+    CHECK(rw.iterations < rc.iterations);
+    for (std::size_t i = 0; i < nc; ++i) {
+      CHECK_THAT(t_warm[i], WithinAbs(t_cold[i], 1e-9));
+    }
+  }
+
+  SECTION("P4 .. P9: from the solution itself") {
+    for (SplineTarget target : targets) {
+      INFO(clothoids::to_string(target));
+      std::vector<double> theta(n);
+      const auto rc = clothoids::spline_angles_G2_optimal(x, y, target, theta, ws, cold);
+      REQUIRE(rc.ok());
+      std::vector<double> t_warm = theta;
+      const auto rw              = clothoids::spline_angles_G2_optimal(x, y, target, t_warm, ws, warm);
+      REQUIRE(rw.ok());
+      CHECK(rw.iterations <= rc.iterations);
+      for (std::size_t i = 0; i < n; ++i) {
+        CHECK_THAT(t_warm[i], WithinAbs(theta[i], 1e-6));
+      }
+    }
+  }
+
+  SECTION("a guess that is not finite") {
+    std::vector<double> theta(n, 0.0);
+    theta[3] = NAN;
+    CHECK(clothoids::spline_angles_G2(x, y, 0.4, -0.2, theta, ws, warm).status == Status::invalid_input);
+  }
+
+  SECTION("the list builders ignore it") {
+    clothoids::ClothoidList a, b;
+    REQUIRE(a.build_G2(x, y, 0.4, -0.2, cold) == Status::ok);
+    REQUIRE(b.build_G2(x, y, 0.4, -0.2, warm) == Status::ok);
+    REQUIRE(a.num_segments() == b.num_segments());
+    for (std::size_t j = 0; j < a.num_segments(); ++j) {
+      CHECK(a.segment(j).theta_begin() == b.segment(j).theta_begin());
+    }
   }
 }

@@ -137,6 +137,33 @@ CLOTHOIDS_C_API int clothoids_build_G1(double x0,
                                        double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
+ * @brief As clothoids_build_G1(), plus the derivatives of the clothoid with respect to the end angles and the end
+ *        points, see clothoids::build_G1_D().
+ *
+ * The derivatives are given for the length, the initial curvature, the curvature derivative and the final curvature,
+ * in this order.
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final tangent angle, in radians.
+ * @param[out] clothoid The clothoid.
+ * @param[out] derivatives For each of the four quantities, the derivatives with respect to theta0 and theta1.
+ * @param[out] point_derivatives For each of the four quantities, the derivatives with respect to x0, y0, x1 and y1.
+ * @return The status of clothoids::build_G1_D().
+ */
+CLOTHOIDS_C_API int clothoids_build_G1_D(double x0,
+                                         double y0,
+                                         double theta0,
+                                         double x1,
+                                         double y1,
+                                         double theta1,
+                                         double clothoid[6],
+                                         double derivatives[8],
+                                         double point_derivatives[16]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
  * @brief As clothoids_build_G1(), plus the first and second derivatives of the clothoid with respect to the end
  *        angles, see clothoids::build_G1_DD().
  *
@@ -231,6 +258,35 @@ CLOTHOIDS_C_API int clothoids_spline_angles_cyclic(int npts, const double x[], c
     CLOTHOIDS_C_NOEXCEPT;
 
 /**
+ * @brief As clothoids_spline_angles(), starting from the angles in theta (warm start, see
+ * clothoids::SplineOptions::warm_start), for instance the solution for nearby points.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta_init Angle at the first point.
+ * @param theta_end Angle at the last point.
+ * @param[in,out] theta Initial guess of the angles on entry, the angles on exit, npts values.
+ * @return The status of clothoids::spline_angles_G2().
+ */
+CLOTHOIDS_C_API int clothoids_spline_angles_warm(int npts,
+                                                 const double x[],
+                                                 const double y[],
+                                                 double theta_init,
+                                                 double theta_end,
+                                                 double theta[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief As clothoids_spline_angles_cyclic(), starting from the angles in theta (warm start).
+ * @param npts Number of points, at least 3; the last point must coincide with the first one.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param[in,out] theta Initial guess of the angles on entry, the angles on exit, npts values.
+ * @return The status of clothoids::spline_angles_G2_cyclic().
+ */
+CLOTHOIDS_C_API int clothoids_spline_angles_cyclic_warm(int npts, const double x[], const double y[], double theta[])
+    CLOTHOIDS_C_NOEXCEPT;
+
+/**
  * @brief Targets P4 .. P9: angles whose two free end angles minimize a functional, see
  * clothoids::spline_angles_G2_optimal().
  * @param npts Number of points, at least 2.
@@ -245,6 +301,53 @@ CLOTHOIDS_C_API int clothoids_spline_angles_optimal(int npts,
                                                     const double y[],
                                                     int target,
                                                     double theta[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Adjoint of target P1: gradient of a functional J with respect to the points, see
+ * clothoids::spline_adjoint_G2().
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta Angles of clothoids_spline_angles() at the points, npts values.
+ * @param gradient Partial derivatives of J with respect to the length, the initial curvature, the curvature
+ *        derivative and the final curvature of each segment, in this order: 4 (npts - 1) values.
+ * @param[out] d_x Derivatives of J with respect to x, npts values.
+ * @param[out] d_y Derivatives of J with respect to y, npts values.
+ * @param[out] d_theta_ends Derivatives of J with respect to the initial and the final angle.
+ * @return The status of clothoids::spline_adjoint_G2().
+ */
+CLOTHOIDS_C_API int clothoids_spline_adjoint(int npts,
+                                             const double x[],
+                                             const double y[],
+                                             const double theta[],
+                                             const double gradient[],
+                                             double d_x[],
+                                             double d_y[],
+                                             double d_theta_ends[2]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Adjoint of target P2: gradient of a functional J with respect to the points of the closed spline, see
+ * clothoids::spline_adjoint_G2_cyclic().
+ *
+ * The first and the last point are the same point: d_x[0] = d_x[npts - 1] (likewise d_y) is the derivative when it
+ * moves with both its copies.
+ * @param npts Number of points, at least 3; the last point must coincide with the first one.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta Angles of clothoids_spline_angles_cyclic() at the points, npts values.
+ * @param gradient Partial derivatives of J with respect to the length, the initial curvature, the curvature
+ *        derivative and the final curvature of each segment, in this order: 4 (npts - 1) values.
+ * @param[out] d_x Derivatives of J with respect to x, npts values.
+ * @param[out] d_y Derivatives of J with respect to y, npts values.
+ * @return The status of clothoids::spline_adjoint_G2_cyclic().
+ */
+CLOTHOIDS_C_API int clothoids_spline_adjoint_cyclic(int npts,
+                                                    const double x[],
+                                                    const double y[],
+                                                    const double theta[],
+                                                    const double gradient[],
+                                                    double d_x[],
+                                                    double d_y[]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 

@@ -210,21 +210,50 @@ classdef ClothoidList < CurveBase
   % -- Static methods: spline angles, serialization --------------------------------------------------------------------
 
   methods (Static)
-    function [theta, iter] = spline_angles_G2(x, y, theta0, theta1)
+    function [theta, iter] = spline_angles_G2(x, y, theta0, theta1, guess)
       % [theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1) are the angles at the points of the G2
-      % spline with end angles theta0 and theta1 (see build_G2), and the number of Newton steps.
-      [theta, iter] = ClothoidListMexWrapper('spline_angles_G2', x, y, theta0, theta1);
+      % spline with end angles theta0 and theta1 (see build_G2), and the number of Newton steps. With guess (one angle
+      % per point, e.g. the solution for nearby points) the Newton method starts from it (warm start).
+      if nargin > 4
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2', x, y, theta0, theta1, guess);
+      else
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2', x, y, theta0, theta1);
+      end
     end
 
-    function [theta, iter] = spline_angles_G2_cyclic(x, y)
-      % [theta, iter] = ClothoidList.spline_angles_G2_cyclic(x, y) are the angles of the periodic G2 spline.
-      [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_cyclic', x, y);
+    function [theta, iter] = spline_angles_G2_cyclic(x, y, guess)
+      % [theta, iter] = ClothoidList.spline_angles_G2_cyclic(x, y) are the angles of the periodic G2 spline; guess is
+      % an optional warm start, as in spline_angles_G2.
+      if nargin > 2
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_cyclic', x, y, guess);
+      else
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_cyclic', x, y);
+      end
     end
 
-    function [theta, iter] = spline_angles_G2_optimal(x, y, target)
+    function [theta, iter] = spline_angles_G2_optimal(x, y, target, guess)
       % [theta, iter] = ClothoidList.spline_angles_G2_optimal(x, y, target) are the angles of the G2 spline that
-      % minimizes target (see build_G2_optimal).
-      [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_optimal', x, y, char(target));
+      % minimizes target (see build_G2_optimal); guess is an optional warm start, as in spline_angles_G2.
+      if nargin > 3
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_optimal', x, y, char(target), guess);
+      else
+        [theta, iter] = ClothoidListMexWrapper('spline_angles_G2_optimal', x, y, char(target));
+      end
+    end
+
+    function [dx, dy, dtheta] = spline_adjoint_G2(x, y, theta, G)
+      % [dx, dy, dtheta] = ClothoidList.spline_adjoint_G2(x, y, theta, G) is the gradient of a functional J of the G2
+      % spline with angles theta (from spline_angles_G2) with respect to the points, the interior angles following the
+      % points. G is (n - 1) x 4: row j holds the derivatives of J with respect to the length, kappa0, dkappa and the
+      % final curvature of segment j. dtheta = [dJ/dtheta0, dJ/dtheta1] at fixed points.
+      [dx, dy, dtheta] = ClothoidListMexWrapper('spline_adjoint_G2', x, y, theta, G);
+    end
+
+    function [dx, dy] = spline_adjoint_G2_cyclic(x, y, theta, G)
+      % [dx, dy] = ClothoidList.spline_adjoint_G2_cyclic(x, y, theta, G) is spline_adjoint_G2 for the closed spline
+      % with angles theta from spline_angles_G2_cyclic; all the angles follow the points. The first and the last point
+      % are one point: dx(1) = dx(end) is the derivative when it moves with both its copies (likewise dy).
+      [dx, dy] = ClothoidListMexWrapper('spline_adjoint_G2_cyclic', x, y, theta, G);
     end
 
     function theta = guess_spline_angles(x, y)

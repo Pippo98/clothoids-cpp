@@ -69,6 +69,15 @@ class TestCurve(unittest.TestCase):
         p = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 + h).derivatives.length.d_theta0
         m = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 - h).derivatives.length.d_theta0
         self.assertAlmostEqual(dd.second_derivatives.length.d_theta0_theta1, (p - m) / (2 * h), places=6)
+        # derivative of the final curvature with respect to y1, against a central difference
+        def kappa1(y1):
+            c = cl.build_G1(0, 0, 0.3, 2, y1, -0.4).curve
+            return c.kappa_end
+        h = 1e-6
+        pd = d.point_derivatives.kappa1
+        self.assertAlmostEqual(pd.d_y1, (kappa1(1 + h) - kappa1(1 - h)) / (2 * h), places=6)
+        self.assertEqual(pd.d_y0, -pd.d_y1)
+        self.assertEqual(dd.point_derivatives.kappa1.d_y1, pd.d_y1)
         self.assertEqual(cl.build_G1(1, 1, 0, 1, 1, 0).status, cl.Status.invalid_input)
 
 
@@ -110,6 +119,61 @@ class TestSpline(unittest.TestCase):
         self.assertEqual(len(cl.guess_spline_angles(self.x, self.y)), 5)
         with self.assertRaises(ValueError):
             cl.spline_angles_G2([0, 1], [0], 0, 0)
+
+    def test_warm_start(self):
+        r = cl.spline_angles_G2(self.x, self.y, 0.3, -0.2)
+        w = cl.spline_angles_G2(self.x, self.y, 0.3, -0.2, guess=r.theta)
+        self.assertTrue(w.ok)
+        self.assertEqual(w.iterations, 1)
+        for a, b in zip(w.theta, r.theta):
+            self.assertAlmostEqual(a, b, places=12)
+        with self.assertRaises(ValueError):
+            cl.spline_angles_G2(self.x, self.y, 0.3, -0.2, guess=[0.0])
+        cx = [0.0, 2.0, 4.0, 4.0, 2.0, 0.0]
+        cy = [0.0, 3.0, 2.0, 0.0, -1.0, 0.0]
+        c = cl.spline_angles_G2_cyclic(cx, cy)
+        self.assertEqual(cl.spline_angles_G2_cyclic(cx, cy, guess=c.theta).iterations, 1)
+        o = cl.spline_angles_G2_optimal(self.x, self.y, cl.SplineTarget.min_kappa2)
+        self.assertTrue(cl.spline_angles_G2_optimal(self.x, self.y, cl.SplineTarget.min_kappa2, guess=o.theta).ok)
+
+    def test_adjoint(self):
+        # J = total length: dJ/dL = 1 on every segment, against a central difference in y[2]
+        def total_length(y):
+            th = cl.spline_angles_G2(self.x, y, 0.3, -0.2).theta
+            return sum(cl.build_G1(self.x[j], y[j], th[j], self.x[j + 1], y[j + 1], th[j + 1]).curve.length
+                       for j in range(len(y) - 1))
+        th = cl.spline_angles_G2(self.x, self.y, 0.3, -0.2).theta
+        g = [cl.SegmentGradient(d_length=1) for _ in range(len(self.x) - 1)]
+        a = cl.spline_adjoint_G2(self.x, self.y, th, g)
+        self.assertTrue(a.ok)
+        h = 1e-6
+        yp = list(self.y)
+        ym = list(self.y)
+        yp[2] += h
+        ym[2] -= h
+        self.assertAlmostEqual(a.d_y[2], (total_length(yp) - total_length(ym)) / (2 * h), places=6)
+        guess = cl.guess_spline_angles(self.x, self.y)
+        self.assertEqual(cl.spline_adjoint_G2(self.x, self.y, guess, g).status, cl.Status.not_converged)
+
+    def test_adjoint_cyclic(self):
+        cx = [0.0, 2.0, 4.0, 4.0, 2.0, 0.0]
+        cy = [0.0, 3.0, 2.0, 0.0, -1.0, 0.0]
+
+        def total_length(x):
+            th = cl.spline_angles_G2_cyclic(x, cy).theta
+            return sum(cl.build_G1(x[j], cy[j], th[j], x[j + 1], cy[j + 1], th[j + 1]).curve.length
+                       for j in range(len(x) - 1))
+        th = cl.spline_angles_G2_cyclic(cx, cy).theta
+        g = [cl.SegmentGradient(d_length=1) for _ in range(len(cx) - 1)]
+        a = cl.spline_adjoint_G2_cyclic(cx, cy, th, g)
+        self.assertTrue(a.ok)
+        self.assertEqual(a.d_x[0], a.d_x[-1])
+        h = 1e-6
+        xp = list(cx)
+        xm = list(cx)
+        xp[2] += h
+        xm[2] -= h
+        self.assertAlmostEqual(a.d_x[2], (total_length(xp) - total_length(xm)) / (2 * h), places=6)
 
     def test_list(self):
         lst = cl.ClothoidList()

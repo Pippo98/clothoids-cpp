@@ -24,6 +24,12 @@ namespace clothoids {
       return std::hypot(x1 - x0, y1 - y0) <= 1e-10 * scale;
     }
 
+    // The angles of the builders live in their workspace and are no guess: never a warm start.
+    SplineOptions cold_start(SplineOptions options) noexcept {
+      options.warm_start = false;
+      return options;
+    }
+
     // Angles at the points followed by the workspace of the spline solver.
     Status split_workspace(std::size_t npts,
                            std::span<real_type> workspace,
@@ -275,7 +281,7 @@ namespace clothoids {
     if (Status st = split_workspace(x.size(), workspace, theta, ws); st != Status::ok) {
       return st;
     }
-    const SplineResult r = spline_angles_G2(x, y, theta_init, theta_end, theta, ws, options);
+    const SplineResult r = spline_angles_G2(x, y, theta_init, theta_end, theta, ws, cold_start(options));
     if (!r.ok()) {
       clear();
       return r.status;
@@ -313,7 +319,7 @@ namespace clothoids {
     if (Status st = split_workspace(n, workspace, theta, ws); st != Status::ok) {
       return st;
     }
-    const SplineResult r = spline_angles_G2(x, y, theta_init, theta_end, theta, ws, options);
+    const SplineResult r = spline_angles_G2(x, y, theta_init, theta_end, theta, ws, cold_start(options));
     if (!r.ok()) {
       return r.status;
     }
@@ -363,7 +369,7 @@ namespace clothoids {
     if (Status st = split_workspace(n, workspace, theta, ws); st != Status::ok) {
       return st;
     }
-    const SplineResult r = spline_angles_G2_cyclic(x, y, theta, ws, options);
+    const SplineResult r = spline_angles_G2_cyclic(x, y, theta, ws, cold_start(options));
     if (!r.ok()) {
       clear();
       return r.status;
@@ -385,7 +391,7 @@ namespace clothoids {
     if (Status st = split_workspace(x.size(), workspace, theta, ws); st != Status::ok) {
       return st;
     }
-    const SplineResult r = spline_angles_G2_optimal(x, y, target, theta, ws, options);
+    const SplineResult r = spline_angles_G2_optimal(x, y, target, theta, ws, cold_start(options));
     if (!r.ok()) {
       clear();
       return r.status;

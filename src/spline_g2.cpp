@@ -123,6 +123,32 @@ namespace clothoids {
       return std::sqrt(s);
     }
 
+    // Jacobian of the P1 equations F_j = k1[j] - k0[j+1] with respect to theta[1..n-2] (tridiagonal), factorized.
+    bool factorize_open_jacobian(const Segments &s, detail::TridiagonalLU &tri) noexcept {
+      const std::size_t m = tri.d.size();
+      for (std::size_t j = 0; j < m; ++j) {
+        tri.d[j] = s.k1_1[j] - s.k0_0[j + 1];
+        if (j > 0) {
+          tri.dl[j - 1] = s.k1_0[j];
+        }
+        if (j + 1 < m) {
+          tri.du[j] = -s.k0_1[j + 1];
+        }
+      }
+      return tri.factorize();
+    }
+
+    // Total derivatives of J with respect to the end angles of P1 (the points fixed): g0, gn are the partial ones and
+    // lambda solves J^T lambda = dJ/dtheta[1..n-2], so dJ/da = g0 - lambda^T dF/da, likewise for the final angle.
+    void open_end_angle_gradients(const Segments &s,
+                                  std::span<const real_type> lambda,
+                                  real_type &g0,
+                                  real_type &gn) noexcept {
+      const std::size_t m = lambda.size();
+      g0 -= lambda[0] * s.k1_0[0];      // F_0 = k1[0] - k0[1]
+      gn += lambda[m - 1] * s.k0_1[m];  // F_{m-1} = k1[m-1] - k0[m]
+    }
+
     // P1: unknowns u_i = theta[i+1], i = 0..n-3.
     class OpenSystem {
      public:
@@ -156,17 +182,7 @@ namespace clothoids {
       }
 
       bool factorize() noexcept {
-        const std::size_t m = size();
-        for (std::size_t j = 0; j < m; ++j) {
-          m_tri.d[j] = m_seg.k1_1[j] - m_seg.k0_0[j + 1];
-          if (j > 0) {
-            m_tri.dl[j - 1] = m_seg.k1_0[j];
-          }
-          if (j + 1 < m) {
-            m_tri.du[j] = -m_seg.k0_1[j + 1];
-          }
-        }
-        return m_tri.factorize();
+        return factorize_open_jacobian(m_seg, m_tri);
       }
 
       void solve(std::span<real_type> b) const noexcept {
@@ -185,62 +201,33 @@ namespace clothoids {
       detail::TridiagonalLU m_tri;
     };
 
-    // P2: unknowns u_i = theta[i], i = 0..n-2, and theta[n-1] = theta[0] + 2 pi winding. Equation j is the curvature
-    // jump at point j (point 0 = point n-1).
-    class CyclicSystem {
+    // Jacobian of the P2 equations F_j = k1[j-1] - k0[j] (indices modulo m = n - 1) with respect to theta[0..m-1]:
+    // tridiagonal plus the corners. For m > 2 it is factorized as the bordered matrix [T b; c^T d], T tridiagonal of
+    // size m-1, with z = T^-1 b and the Schur complement s = d - c^T z.
+    class CyclicJacobian {
      public:
-      CyclicSystem(std::span<const real_type> x,
-                   std::span<const real_type> y,
-                   std::span<real_type> theta,
-                   real_type winding,
-                   const Workspace &w) noexcept
-          : m_x(x),
-            m_y(y),
-            m_theta(theta),
-            m_winding(winding),
-            m_seg(w.seg),
-            m_z(w.z),
-            m_tri(detail::make_tridiagonal(w.tri, x.size() - 2)) {}
+      CyclicJacobian(std::span<real_type> tri, std::span<real_type> z, std::size_t m) noexcept
+          : m_m(m),
+            m_z(z),
+            m_tri(detail::make_tridiagonal(tri, m - 1)) {}
 
-      [[nodiscard]] std::size_t size() const noexcept {
-        return m_x.size() - 1;
-      }
-
-      void scatter(std::span<const real_type> u) const noexcept {
-        std::copy(u.begin(), u.end(), m_theta.begin());
-        m_theta[size()] = u[0] + two_pi * m_winding;
-      }
-
-      bool residual(std::span<const real_type> u, std::span<real_type> F, bool derivatives) const noexcept {
-        scatter(u);
-        if (!eval_segments(m_x, m_y, m_theta, m_seg, derivatives)) {
-          return false;
-        }
-        const std::size_t m = size();
-        F[0]                = m_seg.k1[m - 1] - m_seg.k0[0];
-        for (std::size_t j = 1; j < m; ++j) {
-          F[j] = m_seg.k1[j - 1] - m_seg.k0[j];
-        }
-        return all_finite(F);
-      }
-
-      bool factorize() noexcept {
-        const std::size_t m = size();
+      bool factorize(const Segments &s) noexcept {
+        const std::size_t m = m_m;
         // Row j: sub (column j-1), diag (column j), super (column j+1), the columns taken modulo m.
         auto sub = [&](std::size_t j) noexcept {
-          return m_seg.k1_0[(j + m - 1) % m];
+          return s.k1_0[(j + m - 1) % m];
         };
         auto diag = [&](std::size_t j) noexcept {
-          return m_seg.k1_1[(j + m - 1) % m] - m_seg.k0_0[j];
+          return s.k1_1[(j + m - 1) % m] - s.k0_0[j];
         };
         auto super = [&](std::size_t j) noexcept {
-          return -m_seg.k0_1[j];
+          return -s.k0_1[j];
         };
         if (m == 2) {
-          const real_type A[2][2] = { { diag(0), sub(0) + super(0) }, { sub(1) + super(1), diag(1) } };
-          return m_dense.factorize(A);
+          const real_type A[2][2]  = { { diag(0), sub(0) + super(0) }, { sub(1) + super(1), diag(1) } };
+          const real_type At[2][2] = { { A[0][0], A[1][0] }, { A[0][1], A[1][1] } };
+          return m_dense.factorize(A) && m_dense_t.factorize(At);
         }
-        // Bordered system [T b; c^T d] with T tridiagonal of size m-1.
         const std::size_t mt = m - 1;
         for (std::size_t j = 0; j < mt; ++j) {
           m_tri.d[j] = diag(j);
@@ -266,16 +253,11 @@ namespace clothoids {
       }
 
       void solve(std::span<real_type> b) const noexcept {
-        const std::size_t m = size();
-        if (m == 2) {
-          const real_type rhs[2] = { b[0], b[1] };
-          real_type sol[2];
-          static_cast<void>(m_dense.solve(rhs, sol));
-          b[0] = sol[0];
-          b[1] = sol[1];
+        if (m_m == 2) {
+          solve_dense(m_dense, b);
           return;
         }
-        const std::size_t mt = m - 1;
+        const std::size_t mt = m_m - 1;
         m_tri.solve(b.first(mt));
         const real_type xl = (b[mt] - m_c_first * b[0] - m_c_last * b[mt - 1]) / m_schur;
         for (std::size_t i = 0; i < mt; ++i) {
@@ -284,21 +266,100 @@ namespace clothoids {
         b[mt] = xl;
       }
 
+      // A^T x = b: with b^T T^-T = z^T, x_last = (b_last - z^T b_1) / s and x_1 = T^-T (b_1 - c x_last).
+      void solve_transposed(std::span<real_type> b) const noexcept {
+        if (m_m == 2) {
+          solve_dense(m_dense_t, b);
+          return;
+        }
+        const std::size_t mt = m_m - 1;
+        real_type zb         = 0;
+        for (std::size_t i = 0; i < mt; ++i) {
+          zb += m_z[i] * b[i];
+        }
+        const real_type xl = (b[mt] - zb) / m_schur;
+        b[0] -= m_c_first * xl;
+        b[mt - 1] -= m_c_last * xl;
+        m_tri.solve_transposed(b.first(mt));
+        b[mt] = xl;
+      }
+
+     private:
+      static void solve_dense(const detail::Solve2x2 &A, std::span<real_type> b) noexcept {
+        const real_type rhs[2] = { b[0], b[1] };
+        real_type sol[2];
+        static_cast<void>(A.solve(rhs, sol));
+        b[0] = sol[0];
+        b[1] = sol[1];
+      }
+
+      std::size_t m_m;
+      std::span<real_type> m_z;
+      detail::TridiagonalLU m_tri;
+      detail::Solve2x2 m_dense;
+      detail::Solve2x2 m_dense_t;
+      real_type m_c_first{ 0 };
+      real_type m_c_last{ 0 };
+      real_type m_schur{ 0 };
+    };
+
+    // P2: unknowns u_i = theta[i], i = 0..n-2, and theta[n-1] = theta[0] + 2 pi winding. Equation j is the curvature
+    // jump at point j (point 0 = point n-1).
+    class CyclicSystem {
+     public:
+      CyclicSystem(std::span<const real_type> x,
+                   std::span<const real_type> y,
+                   std::span<real_type> theta,
+                   real_type winding,
+                   const Workspace &w) noexcept
+          : m_x(x),
+            m_y(y),
+            m_theta(theta),
+            m_winding(winding),
+            m_seg(w.seg),
+            m_jac(w.tri, w.z, x.size() - 1) {}
+
+      [[nodiscard]] std::size_t size() const noexcept {
+        return m_x.size() - 1;
+      }
+
+      void scatter(std::span<const real_type> u) const noexcept {
+        std::copy(u.begin(), u.end(), m_theta.begin());
+        m_theta[size()] = u[0] + two_pi * m_winding;
+      }
+
+      bool residual(std::span<const real_type> u, std::span<real_type> F, bool derivatives) const noexcept {
+        scatter(u);
+        if (!eval_segments(m_x, m_y, m_theta, m_seg, derivatives)) {
+          return false;
+        }
+        const std::size_t m = size();
+        F[0]                = m_seg.k1[m - 1] - m_seg.k0[0];
+        for (std::size_t j = 1; j < m; ++j) {
+          F[j] = m_seg.k1[j - 1] - m_seg.k0[j];
+        }
+        return all_finite(F);
+      }
+
+      bool factorize() noexcept {
+        return m_jac.factorize(m_seg);
+      }
+
+      void solve(std::span<real_type> b) const noexcept {
+        m_jac.solve(b);
+      }
+
      private:
       std::span<const real_type> m_x;
       std::span<const real_type> m_y;
       std::span<real_type> m_theta;
       real_type m_winding;
       Segments m_seg;
-      std::span<real_type> m_z;
-      detail::TridiagonalLU m_tri;
-      detail::Solve2x2 m_dense;
-      real_type m_c_first{ 0 };
-      real_type m_c_last{ 0 };
-      real_type m_schur{ 0 };
+      CyclicJacobian m_jac;
     };
 
-    // Damped Newton method of the original library. u holds the guess on entry and the solution on exit.
+    // Damped Newton method of the original library, except that the iteration that finds the residual below the
+    // tolerance takes the full Newton step without a line search. u holds the guess on entry and the solution on exit.
     template <class System>
     SplineResult damped_newton(System &sys,
                                std::span<real_type> u,
@@ -330,6 +391,20 @@ namespace clothoids {
         const real_type norm_d0 = norm2(d0) / nnorm;
         const real_type norm_f0 = norm1(F0) / nnorm;
 
+        if (norm_f0 < opt.tolerance) {
+          // Converged: the full Newton step, with no line search. At this residual neither acceptance test of the line
+          // search can hold, and it would backtrack to min_damping for nothing (up to 9 trial evaluations). The step
+          // is taken only when the clothoids at the new angles exist; otherwise u, already a solution, is kept.
+          converged = true;
+          for (std::size_t i = 0; i < m; ++i) {
+            u1[i] = u[i] - d0[i];
+          }
+          if (sys.residual(u1, F1, false)) {
+            std::copy(u1.begin(), u1.end(), u.begin());
+          }
+          break;
+        }
+
         real_type alpha = 1 / 0.75;
         bool trial_ok   = false;
         do {
@@ -349,12 +424,8 @@ namespace clothoids {
         // TOFIX: as in the original, once alpha reaches min_damping the last trial step is taken even if it reduces
         // neither the residual nor the Newton correction.
 
-        converged = norm_f0 < opt.tolerance;
         if (!trial_ok) {
-          // no admissible step: keep u (a solution if converged)
-          if (!converged) {
-            res.status = Status::not_converged;
-          }
+          res.status = Status::not_converged;  // no admissible step
           break;
         }
         std::copy(u1.begin(), u1.end(), u.begin());
@@ -364,6 +435,18 @@ namespace clothoids {
         res.status = Status::ok;
       }
       return res;
+    }
+
+    // Initial angles: the guess of guess_spline_angles(), or theta itself for a warm start (then it must be finite).
+    bool initial_angles(std::span<const real_type> x,
+                        std::span<const real_type> y,
+                        std::span<real_type> theta,
+                        const SplineOptions &opt) noexcept {
+      if (opt.warm_start) {
+        return all_finite(theta);
+      }
+      guess_spline_angles(x, y, theta);
+      return true;
     }
 
     Status check_input(std::span<const real_type> x,
@@ -508,8 +591,7 @@ namespace clothoids {
           auto lambda = m_w.lambda.first(m);
           std::copy(grad.begin() + 1, grad.begin() + 1 + static_cast<std::ptrdiff_t>(m), lambda.begin());
           m_sys.solve_transposed(lambda);
-          v.ga -= lambda[0] * m_w.seg.k1_0[0];
-          v.gb += lambda[m - 1] * m_w.seg.k0_1[n - 2];
+          open_end_angle_gradients(m_w.seg, lambda, v.ga, v.gb);
         }
         v.ok = std::isfinite(v.f) && std::isfinite(v.ga) && std::isfinite(v.gb);
         return v;
@@ -806,6 +888,103 @@ namespace clothoids {
       bool m_first_update{ true };
     };
 
+    // -- Spline adjoints ----------------------------------------------------------------------------------------------
+
+    // Derivatives of k0 and k1 of each segment with respect to its final point (those with respect to the initial
+    // point are the opposite), kept in the Newton buffers, which the adjoints do not use.
+    struct PointPartials {
+      std::span<real_type> k0_x1, k0_y1, k1_x1, k1_y1;
+    };
+
+    PointPartials make_point_partials(const Workspace &w, std::size_t ns) noexcept {
+      return { w.u.first(ns), w.u1.first(ns), w.F0.first(ns), w.d0.first(ns) };
+    }
+
+    // Explicit dependence of J on the angles and the points, through the segments: g_theta (n values) and d_x, d_y
+    // (overwritten). Fills the segments with what the Jacobians need, and pp.
+    Status explicit_gradient(std::span<const real_type> x,
+                             std::span<const real_type> y,
+                             std::span<const real_type> theta,
+                             std::span<const SegmentGradient> gradient,
+                             const Segments &s,
+                             const PointPartials &pp,
+                             std::span<real_type> g_theta,
+                             std::span<real_type> d_x,
+                             std::span<real_type> d_y) noexcept {
+      std::fill(g_theta.begin(), g_theta.end(), real_type{ 0 });
+      std::fill(d_x.begin(), d_x.end(), real_type{ 0 });
+      std::fill(d_y.begin(), d_y.end(), real_type{ 0 });
+      for (std::size_t j = 0; j < gradient.size(); ++j) {
+        const G1ResultD r = build_G1_D(x[j], y[j], theta[j], x[j + 1], y[j + 1], theta[j + 1]);
+        if (!r.ok()) {
+          return r.status;
+        }
+        const G1Derivatives &d       = r.derivatives;
+        const G1PointDerivatives &pd = r.point_derivatives;
+        s.L[j]                       = r.curve.length();
+        s.k0[j]                      = r.curve.kappa_begin();
+        s.dk[j]                      = r.curve.dkappa();
+        s.k1[j]                      = r.curve.kappa_end();
+        s.k0_0[j]                    = d.kappa0.d_theta0;
+        s.k0_1[j]                    = d.kappa0.d_theta1;
+        s.k1_0[j]                    = d.kappa1.d_theta0;
+        s.k1_1[j]                    = d.kappa1.d_theta1;
+        pp.k0_x1[j]                  = pd.kappa0.d_x1;
+        pp.k0_y1[j]                  = pd.kappa0.d_y1;
+        pp.k1_x1[j]                  = pd.kappa1.d_x1;
+        pp.k1_y1[j]                  = pd.kappa1.d_y1;
+
+        const SegmentGradient &G = gradient[j];
+        g_theta[j] += G.d_length * d.length.d_theta0 + G.d_kappa0 * d.kappa0.d_theta0 + G.d_dkappa * d.dkappa.d_theta0 +
+                      G.d_kappa1 * d.kappa1.d_theta0;
+        g_theta[j + 1] += G.d_length * d.length.d_theta1 + G.d_kappa0 * d.kappa0.d_theta1 +
+                          G.d_dkappa * d.dkappa.d_theta1 + G.d_kappa1 * d.kappa1.d_theta1;
+        const real_type gx = G.d_length * pd.length.d_x1 + G.d_kappa0 * pd.kappa0.d_x1 + G.d_dkappa * pd.dkappa.d_x1 +
+                             G.d_kappa1 * pd.kappa1.d_x1;
+        const real_type gy = G.d_length * pd.length.d_y1 + G.d_kappa0 * pd.kappa0.d_y1 + G.d_dkappa * pd.dkappa.d_y1 +
+                             G.d_kappa1 * pd.kappa1.d_y1;
+        d_x[j] -= gx;
+        d_y[j] -= gy;
+        d_x[j + 1] += gx;
+        d_y[j + 1] += gy;
+      }
+      return Status::ok;
+    }
+
+    // d -= lambda_j dF_j/dP for the equation F_j = k1[p] - k0[q]: k1 of segment p depends on P_p and P_{p+1}, k0 of
+    // segment q on P_q and P_{q+1}.
+    void subtract_jump_gradient(const PointPartials &pp,
+                                real_type lambda,
+                                std::size_t p,
+                                std::size_t q,
+                                std::span<real_type> d_x,
+                                std::span<real_type> d_y) noexcept {
+      d_x[p] += lambda * pp.k1_x1[p];
+      d_y[p] += lambda * pp.k1_y1[p];
+      d_x[p + 1] -= lambda * pp.k1_x1[p];
+      d_y[p + 1] -= lambda * pp.k1_y1[p];
+      d_x[q] -= lambda * pp.k0_x1[q];
+      d_y[q] -= lambda * pp.k0_y1[q];
+      d_x[q + 1] += lambda * pp.k0_x1[q];
+      d_y[q + 1] += lambda * pp.k0_y1[q];
+    }
+
+    // Mean absolute curvature jump of the equations F_j = k1[p(j)] - k0[q(j)], the measure of the Newton method.
+    template <class Jump>
+    bool is_G2(std::size_t m, std::size_t n, real_type tolerance, Jump jump) noexcept {
+      real_type sum = 0;
+      for (std::size_t j = 0; j < m; ++j) {
+        sum += std::abs(jump(j));
+      }
+      return sum / static_cast<real_type>(n) <= tolerance;
+    }
+
+    bool adjoint_finite(std::span<const real_type> d_x,
+                        std::span<const real_type> d_y,
+                        const SplineAdjointResult &r) noexcept {
+      return all_finite(d_x) && all_finite(d_y) && std::isfinite(r.d_theta_init) && std::isfinite(r.d_theta_end);
+    }
+
   }  // namespace
 
   // -- Targets and results --------------------------------------------------------------------------------------------
@@ -855,7 +1034,10 @@ namespace clothoids {
     }
     const std::size_t n = x.size();
     const Workspace w   = make_workspace(workspace, n);
-    guess_spline_angles(x, y, theta);
+    if (!initial_angles(x, y, theta, options)) {
+      res.status = Status::invalid_input;
+      return res;
+    }
     theta[0]     = theta_init;
     theta[n - 1] = theta_end;
     if (n == 2) {
@@ -882,7 +1064,10 @@ namespace clothoids {
     }
     const std::size_t n = x.size();
     const Workspace w   = make_workspace(workspace, n);
-    guess_spline_angles(x, y, theta);
+    if (!initial_angles(x, y, theta, options)) {
+      res.status = Status::invalid_input;
+      return res;
+    }
     // the end angle is the initial one plus the turning of the guess
     const real_type winding = std::round((theta[n - 1] - theta[0]) / two_pi);
     CyclicSystem sys(x, y, theta, winding, w);
@@ -906,7 +1091,13 @@ namespace clothoids {
     }
     const std::size_t n = x.size();
     const Workspace w   = make_workspace(workspace, n);
-    guess_spline_angles(x, y, theta);
+    if (!initial_angles(x, y, theta, options)) {
+      res.status = Status::invalid_input;
+      return res;
+    }
+    // the box of the free end angles is centred on the first and last chord, also for a warm start
+    const real_type chord0 = unwrap_angle(std::atan2(y[1] - y[0], x[1] - x[0]), theta[0]);
+    const real_type chord1 = unwrap_angle(std::atan2(y[n - 1] - y[n - 2], x[n - 1] - x[n - 2]), theta[n - 1]);
 
     ReducedProblem P(x, y, target, theta, w, options);
     {
@@ -917,14 +1108,140 @@ namespace clothoids {
     // The G1 clothoid of a segment depends continuously on the end angles only within pi of the chord direction: as in
     // the original, the free angles are kept within 0.99 pi of the initial guess (that is of the first and last chord).
     constexpr real_type max_offset = 0.99 * pi;
-    const real_type lo[2]{ theta[0] - max_offset, theta[n - 1] - max_offset };
-    const real_type hi[2]{ theta[0] + max_offset, theta[n - 1] + max_offset };
-    real_type z[2]{ theta[0], theta[n - 1] };
+    const real_type lo[2]{ chord0 - max_offset, chord1 - max_offset };
+    const real_type hi[2]{ chord0 + max_offset, chord1 + max_offset };
+    real_type z[2]{ std::clamp(theta[0], lo[0], hi[0]), std::clamp(theta[n - 1], lo[1], hi[1]) };
     EndAngleMinimizer minimizer(P, lo, hi, options);
     res = minimizer.run(z);
     P.finalize();
     theta[0]     = z[0];
     theta[n - 1] = z[1];
+    return res;
+  }
+
+  // -- Spline adjoints ------------------------------------------------------------------------------------------------
+
+  bool SplineAdjointResult::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  SplineAdjointResult spline_adjoint_G2(std::span<const real_type> x,
+                                        std::span<const real_type> y,
+                                        std::span<const real_type> theta,
+                                        std::span<const SegmentGradient> gradient,
+                                        std::span<real_type> d_x,
+                                        std::span<real_type> d_y,
+                                        std::span<real_type> workspace,
+                                        const SplineOptions &options) noexcept {
+    SplineAdjointResult res;
+    res.status = check_input(x, y, theta, workspace, 2);
+    if (res.status != Status::ok) {
+      return res;
+    }
+    const std::size_t n = x.size();
+    if (gradient.size() != n - 1 || d_x.size() != n || d_y.size() != n) {
+      res.status = Status::invalid_input;
+      return res;
+    }
+    const Workspace w      = make_workspace(workspace, n);
+    const Segments &s      = w.seg;
+    const PointPartials pp = make_point_partials(w, n - 1);
+    auto g_theta           = w.grad.first(n);
+    res.status             = explicit_gradient(x, y, theta, gradient, s, pp, g_theta, d_x, d_y);
+    if (res.status != Status::ok) {
+      return res;
+    }
+    res.d_theta_init = g_theta[0];
+    res.d_theta_end  = g_theta[n - 1];
+    if (n == 2) {
+      return res;  // no interior angles
+    }
+
+    // F_k = k1[k] - k0[k+1], k = 0..n-3, unknowns theta[1..n-2]
+    const std::size_t m = n - 2;
+    if (!is_G2(m, n, options.tolerance, [&](std::size_t k) noexcept {
+          return s.k1[k] - s.k0[k + 1];
+        })) {
+      res.status = Status::not_converged;
+      return res;
+    }
+    detail::TridiagonalLU tri = detail::make_tridiagonal(w.tri, m);
+    if (!factorize_open_jacobian(s, tri)) {
+      res.status = Status::singular;
+      return res;
+    }
+    // J_theta^T lambda = dJ/dtheta[1..n-2], then dJ/dP -= lambda^T dF/dP
+    auto lambda = w.lambda.first(m);
+    std::copy(g_theta.begin() + 1, g_theta.begin() + 1 + static_cast<std::ptrdiff_t>(m), lambda.begin());
+    tri.solve_transposed(lambda);
+    for (std::size_t k = 0; k < m; ++k) {
+      subtract_jump_gradient(pp, lambda[k], k, k + 1, d_x, d_y);
+    }
+    open_end_angle_gradients(s, lambda, res.d_theta_init, res.d_theta_end);
+    if (!adjoint_finite(d_x, d_y, res)) {
+      res.status = Status::singular;
+    }
+    return res;
+  }
+
+  SplineAdjointResult spline_adjoint_G2_cyclic(std::span<const real_type> x,
+                                               std::span<const real_type> y,
+                                               std::span<const real_type> theta,
+                                               std::span<const SegmentGradient> gradient,
+                                               std::span<real_type> d_x,
+                                               std::span<real_type> d_y,
+                                               std::span<real_type> workspace,
+                                               const SplineOptions &options) noexcept {
+    SplineAdjointResult res;
+    res.status = check_input(x, y, theta, workspace, 3);
+    if (res.status != Status::ok) {
+      return res;
+    }
+    const std::size_t n   = x.size();
+    const std::size_t m   = n - 1;  // unknowns theta[0..n-2], segments 0..n-2
+    const real_type scale = 1 + std::max({ std::abs(x[0]), std::abs(y[0]), std::abs(x[m]), std::abs(y[m]) });
+    if (gradient.size() != m || d_x.size() != n || d_y.size() != n ||
+        !(std::hypot(x[m] - x[0], y[m] - y[0]) <= 1e-10 * scale)) {
+      res.status = Status::invalid_input;
+      return res;
+    }
+    const Workspace w      = make_workspace(workspace, n);
+    const Segments &s      = w.seg;
+    const PointPartials pp = make_point_partials(w, m);
+    auto g_theta           = w.grad.first(n);
+    res.status             = explicit_gradient(x, y, theta, gradient, s, pp, g_theta, d_x, d_y);
+    if (res.status != Status::ok) {
+      return res;
+    }
+
+    // F_j = k1[j-1] - k0[j], indices modulo m; theta[n-1] is theta[0] plus a whole turn
+    auto prev = [m](std::size_t j) noexcept {
+      return (j + m - 1) % m;
+    };
+    if (!is_G2(m, n, options.tolerance, [&](std::size_t j) noexcept {
+          return s.k1[prev(j)] - s.k0[j];
+        })) {
+      res.status = Status::not_converged;
+      return res;
+    }
+    CyclicJacobian jac(w.tri, w.z, m);
+    if (!jac.factorize(s)) {
+      res.status = Status::singular;
+      return res;
+    }
+    auto lambda = w.lambda.first(m);
+    std::copy(g_theta.begin(), g_theta.begin() + static_cast<std::ptrdiff_t>(m), lambda.begin());
+    lambda[0] += g_theta[m];
+    jac.solve_transposed(lambda);
+    for (std::size_t j = 0; j < m; ++j) {
+      subtract_jump_gradient(pp, lambda[j], prev(j), j, d_x, d_y);
+    }
+    // the closing point moves with both its copies: the same derivative at both ends
+    d_x[0] = d_x[m] = d_x[0] + d_x[m];
+    d_y[0] = d_y[m] = d_y[0] + d_y[m];
+    if (!adjoint_finite(d_x, d_y, res)) {
+      res.status = Status::singular;
+    }
     return res;
   }
 

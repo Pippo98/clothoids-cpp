@@ -22,4 +22,4 @@ Examples
     > dG[1], ddG[1];
 
 See Also
-    Clothoids, G1
+    Clothoids, G1, G1_D

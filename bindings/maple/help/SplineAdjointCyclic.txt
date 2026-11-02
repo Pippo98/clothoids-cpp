@@ -1,0 +1,24 @@
+Clothoids[SplineAdjointCyclic] - Gradient of a functional of the closed G2 clothoid spline with respect to its points
+
+Calling Sequence
+    SplineAdjointCyclic(x, y, theta, G)
+
+Parameters
+    x, y  - lists of real constants; coordinates of the points, at least 3, the last point equal to the first one
+    theta - list of real constants; angles of the spline at the points, as returned by SplineAnglesCyclic
+    G     - list of n - 1 lists [dJ/dL, dJ/dkappa0, dJ/ddkappa, dJ/dkappa1]; partial derivatives of a functional J with respect to the length, the initial curvature, the curvature derivative and the final curvature of each segment
+
+Description
+  - SplineAdjointCyclic returns [dx, dy]: dx[i] and dy[i] are the total derivatives of J with respect to x[i] and y[i] when all the angles follow the points through the curvature continuity conditions.
+  - The first and the last point are one point: dx[1] = dx[n] and dy[1] = dy[n] are the derivatives when it moves with both its copies; use one of them, not their sum.
+  - Angles that are not a G2 solution raise the error "SplineAdjointCyclic failed: not_converged"; a polygon that is not closed raises "SplineAdjointCyclic failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > x, y := [0, 2, 4, 4, 2, 0], [0, 3, 2, 0, -1, 0]:
+    > theta := SplineAnglesCyclic(x, y):
+    The gradient of the total length of the closed spline:
+    > dx, dy := op(SplineAdjointCyclic(x, y, theta, [[1, 0, 0, 0] $ 5]));
+
+See Also
+    Clothoids, SplineAnglesCyclic, SplineAdjoint, ListG2Cyclic

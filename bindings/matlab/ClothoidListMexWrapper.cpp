@@ -324,16 +324,24 @@ namespace {
 
   // -- Spline angles --------------------------------------------------------------------------------------------------
 
-  // Angles at the points of prhs[1], prhs[2] computed by solve(points, theta, workspace), and the iterations.
+  // Angles at the points of prhs[1], prhs[2] computed by solve(points, theta, workspace, options), and the
+  // iterations; guess (or nullptr), one angle per point, is a warm start.
   template <typename Solver>
-  void spline_angles(int nlhs, mxArray *plhs[], const mxArray *prhs[], Solver solve) {
-    const Points p      = get_points(prhs, 1);
-    double *theta       = nullptr;
-    plhs[0]             = new_matrix_like(prhs[1], theta);
+  void spline_angles(int nlhs, mxArray *plhs[], const mxArray *prhs[], const mxArray *guess, Solver solve) {
+    const Points p = get_points(prhs, 1);
+    double *theta  = nullptr;
+    plhs[0]        = new_matrix_like(prhs[1], theta);
+    clothoids::SplineOptions options;
+    if (guess != nullptr) {
+      const std::span<const double> g = get_array(guess, "guess");
+      require(g.size() == p.x.size(), "the guess must have one angle per point");
+      std::copy(g.begin(), g.end(), theta);
+      options.warm_start = true;
+    }
     const std::size_t n = clothoids::spline_workspace_size(p.x.size());
     // released by MATLAB when an error is raised
     auto *workspace      = static_cast<double *>(mxMalloc((n > 0 ? n : 1) * sizeof(double)));
-    const SplineResult r = solve(p, std::span<double>(theta, p.x.size()), std::span<double>(workspace, n));
+    const SplineResult r = solve(p, std::span<double>(theta, p.x.size()), std::span<double>(workspace, n), options);
     mxFree(workspace);
     check(r.status);
     if (nlhs > 1) {
@@ -342,27 +350,39 @@ namespace {
   }
 
   void do_spline_angles_G2(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    check_call(nlhs, nrhs, 2, 5, 5);
+    check_call(nlhs, nrhs, 2, 5, 6);
     const double theta0 = get_scalar(prhs[3], "theta0");
     const double theta1 = get_scalar(prhs[4], "theta1");
-    spline_angles(nlhs, plhs, prhs, [=](const Points &p, std::span<double> theta, std::span<double> ws) {
-      return clothoids::spline_angles_G2(p.x, p.y, theta0, theta1, theta, ws);
-    });
+    spline_angles(nlhs,
+                  plhs,
+                  prhs,
+                  nrhs > 5 ? prhs[5] : nullptr,
+                  [=](const Points &p, std::span<double> theta, std::span<double> ws, const auto &opt) {
+                    return clothoids::spline_angles_G2(p.x, p.y, theta0, theta1, theta, ws, opt);
+                  });
   }
 
   void do_spline_angles_G2_cyclic(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    check_call(nlhs, nrhs, 2, 3, 3);
-    spline_angles(nlhs, plhs, prhs, [](const Points &p, std::span<double> theta, std::span<double> ws) {
-      return clothoids::spline_angles_G2_cyclic(p.x, p.y, theta, ws);
-    });
+    check_call(nlhs, nrhs, 2, 3, 4);
+    spline_angles(nlhs,
+                  plhs,
+                  prhs,
+                  nrhs > 3 ? prhs[3] : nullptr,
+                  [](const Points &p, std::span<double> theta, std::span<double> ws, const auto &opt) {
+                    return clothoids::spline_angles_G2_cyclic(p.x, p.y, theta, ws, opt);
+                  });
   }
 
   void do_spline_angles_G2_optimal(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    check_call(nlhs, nrhs, 2, 4, 4);
+    check_call(nlhs, nrhs, 2, 4, 5);
     const SplineTarget target = get_target(prhs[3]);
-    spline_angles(nlhs, plhs, prhs, [=](const Points &p, std::span<double> theta, std::span<double> ws) {
-      return clothoids::spline_angles_G2_optimal(p.x, p.y, target, theta, ws);
-    });
+    spline_angles(nlhs,
+                  plhs,
+                  prhs,
+                  nrhs > 4 ? prhs[4] : nullptr,
+                  [=](const Points &p, std::span<double> theta, std::span<double> ws, const auto &opt) {
+                    return clothoids::spline_angles_G2_optimal(p.x, p.y, target, theta, ws, opt);
+                  });
   }
 
   void do_guess_spline_angles(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
@@ -372,6 +392,63 @@ namespace {
     double *theta = nullptr;
     plhs[0]       = new_matrix_like(prhs[1], theta);
     clothoids::guess_spline_angles(p.x, p.y, std::span<double>(theta, p.x.size()));
+  }
+
+  // [dx, dy, dtheta] = spline_adjoint_G2(x, y, theta, G): G is (n - 1) x 4, one row per segment with the derivatives
+  // of J with respect to the length, kappa0, dkappa and kappa1; dtheta = [d/dtheta0, d/dtheta1].
+  // [dx, dy, dtheta] of one of the spline adjoints: x, y, theta, G in prhs[1..4], G (n - 1) x 4 with one row per
+  // segment.
+  template <typename Adjoint>
+  void spline_adjoint(int nlhs, mxArray *plhs[], const mxArray *prhs[], Adjoint adjoint) {
+    const Points p                   = get_points(prhs, 1);
+    const std::span<const double> th = get_array(prhs[3], "theta");
+    const std::span<const double> G  = get_array(prhs[4], "G");
+    const std::size_t n              = p.x.size();
+    require(n >= 2, "at least 2 points are needed");
+    require(th.size() == n, "theta must have one angle per point");
+    require(mxGetM(prhs[4]) == n - 1 && mxGetN(prhs[4]) == 4, "G must be (n - 1) x 4");
+    const std::size_t nw = clothoids::spline_workspace_size(n);
+    // released by MATLAB when an error is raised; the workspace also holds dy when it is not returned
+    auto *workspace = static_cast<double *>(mxMalloc((nw + n) * sizeof(double)));
+    auto *gradient  = static_cast<clothoids::SegmentGradient *>(mxMalloc((n - 1) * sizeof(clothoids::SegmentGradient)));
+    for (std::size_t j = 0; j + 1 < n; ++j) {
+      gradient[j] = { G[j], G[j + (n - 1)], G[j + 2 * (n - 1)], G[j + 3 * (n - 1)] };
+    }
+    double *dx = nullptr;
+    double *dy = workspace + nw;
+    plhs[0]    = new_matrix_like(prhs[1], dx);
+    if (nlhs > 1) {
+      plhs[1] = new_matrix_like(prhs[1], dy);
+    }
+    const clothoids::SplineAdjointResult r = adjoint(p,
+                                                     th,
+                                                     std::span<const clothoids::SegmentGradient>(gradient, n - 1),
+                                                     std::span<double>(dx, n),
+                                                     std::span<double>(dy, n),
+                                                     std::span<double>(workspace, nw));
+    mxFree(gradient);
+    mxFree(workspace);
+    check(r.status);
+    if (nlhs > 2) {
+      double *dt = nullptr;
+      plhs[2]    = new_matrix(1, 2, dt);
+      dt[0]      = r.d_theta_init;
+      dt[1]      = r.d_theta_end;
+    }
+  }
+
+  void do_spline_adjoint_G2(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 3, 5, 5);
+    spline_adjoint(nlhs, plhs, prhs, [](const Points &p, auto th, auto g, auto dx, auto dy, auto ws) {
+      return clothoids::spline_adjoint_G2(p.x, p.y, th, g, dx, dy, ws);
+    });
+  }
+
+  void do_spline_adjoint_G2_cyclic(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 5, 5);
+    spline_adjoint(nlhs, plhs, prhs, [](const Points &p, auto th, auto g, auto dx, auto dy, auto ws) {
+      return clothoids::spline_adjoint_G2_cyclic(p.x, p.y, th, g, dx, dy, ws);
+    });
   }
 
   // -- Closest point in a range --------------------------------------------------------------------------------------
@@ -458,13 +535,19 @@ namespace {
       do_closest_point_in_s_range,
       "[x, y, s, t, iflag, dst, segment] = list.closest_point_in_s_range(qx, qy, s_begin, s_end [, offset [, 'ISO' "
       "or 'SAE']])" },
-    { "spline_angles_G2", do_spline_angles_G2, "[theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1)" },
+    { "spline_angles_G2",
+      do_spline_angles_G2,
+      "[theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1[, guess])" },
     { "spline_angles_G2_cyclic",
       do_spline_angles_G2_cyclic,
-      "[theta, iter] = ClothoidList.spline_angles_G2_cyclic(x, y)" },
+      "[theta, iter] = ClothoidList.spline_angles_G2_cyclic(x, y[, guess])" },
     { "spline_angles_G2_optimal",
       do_spline_angles_G2_optimal,
-      "[theta, iter] = ClothoidList.spline_angles_G2_optimal(x, y, target)" },
+      "[theta, iter] = ClothoidList.spline_angles_G2_optimal(x, y, target[, guess])" },
+    { "spline_adjoint_G2", do_spline_adjoint_G2, "[dx, dy, dtheta] = ClothoidList.spline_adjoint_G2(x, y, theta, G)" },
+    { "spline_adjoint_G2_cyclic",
+      do_spline_adjoint_G2_cyclic,
+      "[dx, dy] = ClothoidList.spline_adjoint_G2_cyclic(x, y, theta, G)" },
     { "guess_spline_angles", do_guess_spline_angles, "theta = ClothoidList.guess_spline_angles(x, y)" },
   };
 

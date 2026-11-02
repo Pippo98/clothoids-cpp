@@ -12,6 +12,7 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -102,6 +103,21 @@ namespace {
     int iterations{ 0 };
     Points theta;
   };
+
+  // Result of the spline adjoints, with the gradients with respect to the points.
+  struct SplineAdjoint {
+    Status status{ Status::ok };
+    Points d_x;
+    Points d_y;
+    double d_theta_init{ 0 };
+    double d_theta_end{ 0 };
+  };
+
+  // The options with SplineOptions::warm_start set when there is a guess.
+  SplineOptions warm(SplineOptions opt, const std::optional<Points> &guess) {
+    opt.warm_start = guess.has_value();
+    return opt;
+  }
 
   void check_sizes(const Points &x, const Points &y) {
     if (x.size() != y.size()) {
@@ -491,11 +507,22 @@ PYBIND11_MODULE(clothoids, m) {
       .def_readonly("kappa0", &G1Derivatives::kappa0)
       .def_readonly("dkappa", &G1Derivatives::dkappa)
       .def_readonly("kappa1", &G1Derivatives::kappa1);
+  py::class_<PointSensitivity>(m, "PointSensitivity")
+      .def_readonly("d_x0", &PointSensitivity::d_x0)
+      .def_readonly("d_y0", &PointSensitivity::d_y0)
+      .def_readonly("d_x1", &PointSensitivity::d_x1)
+      .def_readonly("d_y1", &PointSensitivity::d_y1);
+  py::class_<G1PointDerivatives>(m, "G1PointDerivatives")
+      .def_readonly("length", &G1PointDerivatives::length)
+      .def_readonly("kappa0", &G1PointDerivatives::kappa0)
+      .def_readonly("dkappa", &G1PointDerivatives::dkappa)
+      .def_readonly("kappa1", &G1PointDerivatives::kappa1);
   py::class_<G1ResultD>(m, "G1ResultD")
       .def_readonly("status", &G1ResultD::status)
       .def_readonly("iterations", &G1ResultD::iterations)
       .def_readonly("curve", &G1ResultD::curve)
       .def_readonly("derivatives", &G1ResultD::derivatives)
+      .def_readonly("point_derivatives", &G1ResultD::point_derivatives)
       .def_property_readonly("ok", &G1ResultD::ok);
   py::class_<AngleSensitivity2>(m, "AngleSensitivity2")
       .def_readonly("d_theta0_theta0", &AngleSensitivity2::d_theta0_theta0)
@@ -511,6 +538,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def_readonly("iterations", &G1ResultDD::iterations)
       .def_readonly("curve", &G1ResultDD::curve)
       .def_readonly("derivatives", &G1ResultDD::derivatives)
+      .def_readonly("point_derivatives", &G1ResultDD::point_derivatives)
       .def_readonly("second_derivatives", &G1ResultDD::second_derivatives)
       .def_property_readonly("ok", &G1ResultDD::ok);
 
@@ -650,11 +678,17 @@ PYBIND11_MODULE(clothoids, m) {
         return a.status == Status::ok;
       });
 
-  // Run one of the spline solvers with a workspace allocated here.
-  auto spline = [](const Points &x, const Points &y, auto &&solve) {
+  // Run one of the spline solvers with a workspace allocated here; a guess (one angle per point) is a warm start.
+  auto spline = [](const Points &x, const Points &y, const std::optional<Points> &guess, auto &&solve) {
     check_sizes(x, y);
     SplineAngles r;
     r.theta.resize(x.size());
+    if (guess) {
+      if (guess->size() != x.size()) {
+        throw std::invalid_argument("the guess must have one angle per point");
+      }
+      r.theta = *guess;
+    }
     std::vector<double> ws(spline_workspace_size(x.size()));
     const SplineResult res = solve(std::span<double>(r.theta), ws);
     r.status               = res.status;
@@ -677,36 +711,116 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("y"));
   m.def(
       "spline_angles_G2",
-      [spline](const Points &x, const Points &y, double theta_init, double theta_end, const SplineOptions &opt) {
-        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
-          return spline_angles_G2(x, y, theta_init, theta_end, th, ws, opt);
+      [spline](const Points &x,
+               const Points &y,
+               double theta_init,
+               double theta_end,
+               const SplineOptions &opt,
+               const std::optional<Points> &guess) {
+        return spline(x, y, guess, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2(x, y, theta_init, theta_end, th, ws, warm(opt, guess));
         });
       },
       py::arg("x"),
       py::arg("y"),
       py::arg("theta_init"),
       py::arg("theta_end"),
-      py::arg("options") = SplineOptions{});
+      py::arg("options") = SplineOptions{},
+      py::arg("guess")   = py::none());
   m.def(
       "spline_angles_G2_cyclic",
-      [spline](const Points &x, const Points &y, const SplineOptions &opt) {
-        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
-          return spline_angles_G2_cyclic(x, y, th, ws, opt);
+      [spline](const Points &x, const Points &y, const SplineOptions &opt, const std::optional<Points> &guess) {
+        return spline(x, y, guess, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2_cyclic(x, y, th, ws, warm(opt, guess));
         });
       },
       py::arg("x"),
       py::arg("y"),
-      py::arg("options") = SplineOptions{});
+      py::arg("options") = SplineOptions{},
+      py::arg("guess")   = py::none());
   m.def(
       "spline_angles_G2_optimal",
-      [spline](const Points &x, const Points &y, SplineTarget target, const SplineOptions &opt) {
-        return spline(x, y, [&](std::span<double> th, std::span<double> ws) {
-          return spline_angles_G2_optimal(x, y, target, th, ws, opt);
+      [spline](const Points &x,
+               const Points &y,
+               SplineTarget target,
+               const SplineOptions &opt,
+               const std::optional<Points> &guess) {
+        return spline(x, y, guess, [&](std::span<double> th, std::span<double> ws) {
+          return spline_angles_G2_optimal(x, y, target, th, ws, warm(opt, guess));
         });
       },
       py::arg("x"),
       py::arg("y"),
       py::arg("target"),
+      py::arg("options") = SplineOptions{},
+      py::arg("guess")   = py::none());
+
+  py::class_<SegmentGradient>(m, "SegmentGradient")
+      .def(py::init([](double d_length, double d_kappa0, double d_dkappa, double d_kappa1) {
+             return SegmentGradient{ d_length, d_kappa0, d_dkappa, d_kappa1 };
+           }),
+           py::arg("d_length") = 0.0,
+           py::arg("d_kappa0") = 0.0,
+           py::arg("d_dkappa") = 0.0,
+           py::arg("d_kappa1") = 0.0)
+      .def_readwrite("d_length", &SegmentGradient::d_length)
+      .def_readwrite("d_kappa0", &SegmentGradient::d_kappa0)
+      .def_readwrite("d_dkappa", &SegmentGradient::d_dkappa)
+      .def_readwrite("d_kappa1", &SegmentGradient::d_kappa1);
+  py::class_<SplineAdjoint>(m, "SplineAdjoint")
+      .def_readonly("status", &SplineAdjoint::status)
+      .def_readonly("d_x", &SplineAdjoint::d_x)
+      .def_readonly("d_y", &SplineAdjoint::d_y)
+      .def_readonly("d_theta_init", &SplineAdjoint::d_theta_init)
+      .def_readonly("d_theta_end", &SplineAdjoint::d_theta_end)
+      .def_property_readonly("ok", [](const SplineAdjoint &a) {
+        return a.status == Status::ok;
+      });
+  // Run one of the spline adjoints with the outputs and a workspace allocated here.
+  auto adjoint = [](const Points &x, auto &&solve) {
+    SplineAdjoint r;
+    r.d_x.resize(x.size());
+    r.d_y.resize(x.size());
+    std::vector<double> ws(spline_workspace_size(x.size()));
+    const SplineAdjointResult res = solve(r.d_x, r.d_y, ws);
+    r.status                      = res.status;
+    r.d_theta_init                = res.d_theta_init;
+    r.d_theta_end                 = res.d_theta_end;
+    return r;
+  };
+  m.def(
+      "spline_adjoint_G2",
+      [adjoint](const Points &x,
+                const Points &y,
+                const Points &theta,
+                const std::vector<SegmentGradient> &gradient,
+                const SplineOptions &opt) {
+        check_sizes(x, y);
+        return adjoint(x, [&](std::span<double> dx, std::span<double> dy, std::span<double> ws) {
+          return spline_adjoint_G2(x, y, theta, gradient, dx, dy, ws, opt);
+        });
+      },
+      py::arg("x"),
+      py::arg("y"),
+      py::arg("theta"),
+      py::arg("gradient"),
+      py::arg("options") = SplineOptions{});
+  m.def(
+      "spline_adjoint_G2_cyclic",
+      [adjoint](const Points &x,
+                const Points &y,
+                const Points &theta,
+                const std::vector<SegmentGradient> &gradient,
+                const SplineOptions &opt) {
+        check_sizes(x, y);
+        return adjoint(x, [&](std::span<double> dx, std::span<double> dy, std::span<double> ws) {
+          return spline_adjoint_G2_cyclic(x, y, theta, gradient, dx, dy, ws, opt);
+        });
+      },
+      py::arg("x"),
+      py::arg("y"),
+      py::arg("theta"),
+      py::arg("gradient"),
       py::arg("options") = SplineOptions{});
 
   // -- ClothoidList ---------------------------------------------------------------------------------------------------

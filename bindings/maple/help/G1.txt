@@ -20,4 +20,4 @@ Examples
     > ListEval([c], [c[6]]);
 
 See Also
-    Clothoids, G1_DD, G2_3arc, ListG1, ListEval
+    Clothoids, G1_D, G1_DD, G2_3arc, ListG1, ListEval

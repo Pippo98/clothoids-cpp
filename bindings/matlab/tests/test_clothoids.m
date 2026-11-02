@@ -107,6 +107,17 @@ E = ClothoidCurve();
 [~, Dp] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 + h);
 [~, Dm] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 - h);
 tc.verifyEqual(DD(1, 2), (Dp(1, 1) - Dm(1, 1)) / (2 * h), 'AbsTol', 1e-6);
+% point derivatives: the angle derivatives of build_G1_DD, and d kappa1 / d y1 against a finite difference
+[~, D1, DP] = C.build_G1_D(0, 0, 0, 1, 1, pi / 2);
+tc.verifyEqual(D1, D);
+tc.verifyEqual(size(DP), [4 4]);
+tc.verifyEqual(DP(:, 1:2), -DP(:, 3:4));
+h = 1e-6;
+E.build_G1(0, 0, 0, 1, 1 + h, pi / 2);
+kp = E.kappa_end();
+E.build_G1(0, 0, 0, 1, 1 - h, pi / 2);
+km = E.kappa_end();
+tc.verifyEqual(DP(4, 4), (kp - km) / (2 * h), 'AbsTol', 1e-6);
 end
 
 function testCurveTransformations(tc)
@@ -174,11 +185,37 @@ tc.verifyEqual(theta([1 end]), [0.3 -0.2]);
 L = ClothoidList();
 L.build_G1(x, y, theta);
 tc.verifyLessThan(curvature_jump(L.segments()), 1e-8);
+% warm start from the solution: one Newton step, the same angles
+[tw, iw] = ClothoidList.spline_angles_G2(x, y, 0.3, -0.2, theta);
+tc.verifyEqual(iw, 1);
+tc.verifyEqual(tw, theta, 'AbsTol', 1e-12);
+tc.verifyError(@() ClothoidList.spline_angles_G2(x, y, 0.3, -0.2, [0 0]), 'clothoids:invalid_input');
+% adjoint of the total length (dJ/dL = 1) against a central difference in y(3)
+G = [ones(4, 1) zeros(4, 3)];
+[dx, dy, dtheta] = ClothoidList.spline_adjoint_G2(x, y, theta, G);
+tc.verifySize(dx, [1 5]);
+tc.verifySize(dtheta, [1 2]);
+h = 1e-6;
+yp = y;
+yp(3) = yp(3) + h;
+ym = y;
+ym(3) = ym(3) - h;
+tc.verifyEqual(dy(3), (spline_length(x, yp) - spline_length(x, ym)) / (2 * h), 'AbsTol', 1e-6);
+tc.verifyError(@() ClothoidList.spline_adjoint_G2(x, y, ClothoidList.guess_spline_angles(x, y), G), ...
+               'clothoids:not_converged');
 theta = ClothoidList.spline_angles_G2_optimal(x', y', "min_kappa2");  % a string target, column vectors
 tc.verifySize(theta, [5 1]);
 xc = [0 2 4 4 2 0];
 yc = [0 3 2 0 -1 0];
 theta = ClothoidList.spline_angles_G2_cyclic(xc, yc);
+% cyclic adjoint of the total length against a central difference in xc(3)
+[dx, dy] = ClothoidList.spline_adjoint_G2_cyclic(xc, yc, theta, [ones(5, 1) zeros(5, 3)]);
+tc.verifyEqual([dx(1) dy(1)], [dx(end) dy(end)]);
+xp = xc;
+xp(3) = xp(3) + h;
+xm = xc;
+xm(3) = xm(3) - h;
+tc.verifyEqual(dx(3), (cyclic_length(xp, yc) - cyclic_length(xm, yc)) / (2 * h), 'AbsTol', 1e-6);
 tc.verifyEqual(mod(theta(end) - theta(1), 2 * pi), 0, 'AbsTol', 1e-10);
 tc.verifySize(ClothoidList.guess_spline_angles(x, y), [1 5]);
 end
@@ -434,4 +471,18 @@ example = fullfile(fileparts(mfilename('fullpath')), '..', 'clothoids_example.m'
 f = figure('Visible', 'off');
 tc.addTeardown(@() close(f));
 evalc('run(example)');
+end
+
+function L = spline_length(x, y)
+% Length of the G2 spline through x, y with end angles 0.3 and -0.2.
+C = ClothoidList();
+C.build_G1(x, y, ClothoidList.spline_angles_G2(x, y, 0.3, -0.2));
+L = C.length();
+end
+
+function L = cyclic_length(x, y)
+% Length of the closed G2 spline through x, y.
+C = ClothoidList();
+C.build_G1(x, y, ClothoidList.spline_angles_G2_cyclic(x, y));
+L = C.length();
 end

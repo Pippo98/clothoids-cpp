@@ -22,9 +22,10 @@
 Clothoids := module()
   description "G2 clothoids: Hermite interpolation, splines, evaluation and closest points";
   option package;
-  export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_DD, G2_3arc,
-         G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
-         SplineAnglesOptimal, ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
+  export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
+         G2_3arc, G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
+         SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
+         ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
          ListClosestPointInRange, ListClosestPointInSRange, Intersect,
          ListIntersect, Collision, ListCollision, ListSave, ListLoad,
@@ -97,6 +98,13 @@ Clothoids := module()
       'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
+    ext["G1_D"] := define_external('clothoids_build_G1_D',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_clothoid'::ARRAY(datatype = float[8]),
+      'arg_derivatives'::ARRAY(datatype = float[8]),
+      'arg_point_derivatives'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
     ext["G1_DD"] := define_external('clothoids_build_G1_DD',
       'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
       'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
@@ -120,6 +128,29 @@ Clothoids := module()
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_theta_init'::float[8],
       'arg_theta_end'::float[8], 'arg_theta'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["spline_adjoint"] := define_external('clothoids_spline_adjoint',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_theta'::ARRAY(datatype = float[8]),
+      'arg_gradient'::ARRAY(datatype = float[8]),
+      'arg_d_x'::ARRAY(datatype = float[8]), 'arg_d_y'::ARRAY(datatype = float[8]),
+      'arg_d_theta_ends'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["spline_adjoint_cyclic"] := define_external('clothoids_spline_adjoint_cyclic',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_theta'::ARRAY(datatype = float[8]),
+      'arg_gradient'::ARRAY(datatype = float[8]),
+      'arg_d_x'::ARRAY(datatype = float[8]), 'arg_d_y'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["spline_angles_warm"] := define_external('clothoids_spline_angles_warm',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_theta_init'::float[8],
+      'arg_theta_end'::float[8], 'arg_theta'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["spline_angles_cyclic_warm"] := define_external(
+      'clothoids_spline_angles_cyclic_warm', 'arg_npts'::integer[4],
+      'arg_x'::ARRAY(datatype = float[8]), 'arg_y'::ARRAY(datatype = float[8]),
+      'arg_theta'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["spline_angles_cyclic"] := define_external(
       'clothoids_spline_angles_cyclic', 'arg_npts'::integer[4],
@@ -410,7 +441,23 @@ Clothoids := module()
   end proc;
 
   # G1 Hermite interpolation with the derivatives of the clothoid with respect
-  # to the end angles.
+  # to the end angles and the end points.
+  G1_D := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+               y1::realcons, theta1::realcons)
+    description "G1 Hermite interpolation with the derivatives with respect to the end angles and the end points";
+    local c, d, dp, i;
+    Init();
+    c := Array(1 .. 6, datatype = float[8]);
+    d := Array(1 .. 8, datatype = float[8]);
+    dp := Array(1 .. 16, datatype = float[8]);
+    Check(ext["G1_D"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                      evalf(y1), evalf(theta1), c, d, dp), "G1_D");
+    [convert(c, list), [seq([d[2 * i - 1], d[2 * i]], i = 1 .. 4)],
+     [seq([dp[4 * i - 3], dp[4 * i - 2], dp[4 * i - 1], dp[4 * i]], i = 1 .. 4)]]
+  end proc;
+
+  # G1 Hermite interpolation with the first and second derivatives of the
+  # clothoid with respect to the end angles.
   G1_DD := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
                 y1::realcons, theta1::realcons)
     description "G1 Hermite interpolation with the first and second derivatives with respect to the end angles";
@@ -455,25 +502,80 @@ Clothoids := module()
 
   # Angles of the G2 spline through the points (x[i], y[i]).
   SplineAngles := proc(x::list(realcons), y::list(realcons),
-                       theta_init::realcons, theta_end::realcons)
+                       theta_init::realcons, theta_end::realcons,
+                       guess::list(realcons) := [])
     description "angles of the G2 clothoid spline through points, with assigned end angles";
     local n, theta;
     Init();
-    n     := nops(x);
-    theta := Array(1 .. n, datatype = float[8]);
-    Check(ext["spline_angles"](n, Floats(x), Floats(y), evalf(theta_init),
-                               evalf(theta_end), theta), "SplineAngles");
+    n := nops(x);
+    if guess = [] then
+      theta := Array(1 .. n, datatype = float[8]);
+      Check(ext["spline_angles"](n, Floats(x), Floats(y), evalf(theta_init),
+                                 evalf(theta_end), theta), "SplineAngles");
+    else
+      if nops(guess) <> n then
+        error "SplineAngles: the guess must have one angle per point"
+      end if;
+      theta := Floats(guess);
+      Check(ext["spline_angles_warm"](n, Floats(x), Floats(y), evalf(theta_init),
+                                      evalf(theta_end), theta), "SplineAngles");
+    end if;
     convert(theta, list)
   end proc;
 
-  SplineAnglesCyclic := proc(x::list(realcons), y::list(realcons))
+  SplineAdjoint := proc(x::list(realcons), y::list(realcons),
+                        theta::list(realcons), G::list(list(realcons)))
+    description "gradient of a functional of the G2 spline through points with respect to the points";
+    local n, dx, dy, dt;
+    Init();
+    n := nops(x);
+    if nops(G) <> n - 1 or ormap(g -> nops(g) <> 4, G) then
+      error "SplineAdjoint: G must have n - 1 rows of 4 derivatives"
+    end if;
+    dx := Array(1 .. max(1, n), datatype = float[8]);
+    dy := Array(1 .. max(1, n), datatype = float[8]);
+    dt := Array(1 .. 2, datatype = float[8]);
+    Check(ext["spline_adjoint"](n, Floats(x), Floats(y), Floats(theta),
+                                Floats(map(op, G)), dx, dy, dt),
+          "SplineAdjoint");
+    [convert(dx, list), convert(dy, list), convert(dt, list)]
+  end proc;
+
+  SplineAdjointCyclic := proc(x::list(realcons), y::list(realcons),
+                              theta::list(realcons), G::list(list(realcons)))
+    description "gradient of a functional of the closed G2 spline through points with respect to the points";
+    local n, dx, dy;
+    Init();
+    n := nops(x);
+    if nops(G) <> n - 1 or ormap(g -> nops(g) <> 4, G) then
+      error "SplineAdjointCyclic: G must have n - 1 rows of 4 derivatives"
+    end if;
+    dx := Array(1 .. max(1, n), datatype = float[8]);
+    dy := Array(1 .. max(1, n), datatype = float[8]);
+    Check(ext["spline_adjoint_cyclic"](n, Floats(x), Floats(y), Floats(theta),
+                                       Floats(map(op, G)), dx, dy),
+          "SplineAdjointCyclic");
+    [convert(dx, list), convert(dy, list)]
+  end proc;
+
+  SplineAnglesCyclic := proc(x::list(realcons), y::list(realcons),
+                             guess::list(realcons) := [])
     description "angles of the closed G2 clothoid spline through points";
     local n, theta;
     Init();
-    n     := nops(x);
-    theta := Array(1 .. n, datatype = float[8]);
-    Check(ext["spline_angles_cyclic"](n, Floats(x), Floats(y), theta),
-          "SplineAnglesCyclic");
+    n := nops(x);
+    if guess = [] then
+      theta := Array(1 .. n, datatype = float[8]);
+      Check(ext["spline_angles_cyclic"](n, Floats(x), Floats(y), theta),
+            "SplineAnglesCyclic");
+    else
+      if nops(guess) <> n then
+        error "SplineAnglesCyclic: the guess must have one angle per point"
+      end if;
+      theta := Floats(guess);
+      Check(ext["spline_angles_cyclic_warm"](n, Floats(x), Floats(y), theta),
+            "SplineAnglesCyclic");
+    end if;
     convert(theta, list)
   end proc;
 

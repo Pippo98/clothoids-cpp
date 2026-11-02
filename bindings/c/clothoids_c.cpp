@@ -237,6 +237,25 @@ namespace {
     return code(solve(std::span<double>(theta, size(npts)), std::span<double>(ws.get(), n)).status);
   }
 
+  // Run a spline adjoint with the segment gradients unpacked from 4 (npts - 1) values and a workspace allocated here.
+  template <class Adjoint>
+  int spline_adjoint(int npts, const double *gradient, Adjoint &&adjoint) noexcept {
+    if (npts < 2) {
+      return code(Status::invalid_input);
+    }
+    const std::size_t n  = size(npts);
+    const std::size_t nw = spline_workspace_size(n);
+    const std::unique_ptr<double[]> ws(new (std::nothrow) double[nw]());
+    const std::unique_ptr<SegmentGradient[]> g(new (std::nothrow) SegmentGradient[n - 1]);
+    if (!ws || !g) {
+      return code(Status::out_of_memory);
+    }
+    for (std::size_t j = 0; j + 1 < n; ++j) {
+      g[j] = SegmentGradient{ gradient[4 * j], gradient[4 * j + 1], gradient[4 * j + 2], gradient[4 * j + 3] };
+    }
+    return code(adjoint(n, std::span<const SegmentGradient>(g.get(), n - 1), std::span<double>(ws.get(), nw)));
+  }
+
   SplineTarget target(int t) noexcept {
     return static_cast<SplineTarget>(t);
   }
@@ -301,6 +320,36 @@ int clothoids_build_G1(double x0,
   return code(r.status);
 }
 
+int clothoids_build_G1_D(double x0,
+                         double y0,
+                         double theta0,
+                         double x1,
+                         double y1,
+                         double theta1,
+                         double clothoid[6],
+                         double derivatives[8],
+                         double point_derivatives[16]) noexcept {
+  const G1ResultD r = build_G1_D(x0, y0, theta0, x1, y1, theta1);
+  if (r.ok()) {
+    write(r.curve, clothoid);
+    const G1Derivatives &d       = r.derivatives;
+    const G1PointDerivatives &pd = r.point_derivatives;
+    std::size_t i                = 0;
+    for (const AngleSensitivity &q : { d.length, d.kappa0, d.dkappa, d.kappa1 }) {
+      derivatives[i++] = q.d_theta0;
+      derivatives[i++] = q.d_theta1;
+    }
+    i = 0;
+    for (const PointSensitivity &q : { pd.length, pd.kappa0, pd.dkappa, pd.kappa1 }) {
+      point_derivatives[i++] = q.d_x0;
+      point_derivatives[i++] = q.d_y0;
+      point_derivatives[i++] = q.d_x1;
+      point_derivatives[i++] = q.d_y1;
+    }
+  }
+  return code(r.status);
+}
+
 int clothoids_build_G1_DD(double x0,
                           double y0,
                           double theta0,
@@ -359,12 +408,63 @@ int clothoids_spline_angles_cyclic(int npts, const double x[], const double y[],
   });
 }
 
+int clothoids_spline_angles_warm(int npts,
+                                 const double x[],
+                                 const double y[],
+                                 double theta_init,
+                                 double theta_end,
+                                 double theta[]) noexcept {
+  SplineOptions opt;
+  opt.warm_start = true;
+  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
+    return spline_angles_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end, th, ws, opt);
+  });
+}
+
+int clothoids_spline_angles_cyclic_warm(int npts, const double x[], const double y[], double theta[]) noexcept {
+  SplineOptions opt;
+  opt.warm_start = true;
+  return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
+    return spline_angles_G2_cyclic({ x, size(npts) }, { y, size(npts) }, th, ws, opt);
+  });
+}
+
 int clothoids_spline_angles_optimal(int npts, const double x[], const double y[], int t, double theta[]) noexcept {
   if (!valid_target(t)) {
     return CLOTHOIDS_INVALID_INPUT;
   }
   return spline(npts, theta, [&](std::span<double> th, std::span<double> ws) noexcept {
     return spline_angles_G2_optimal({ x, size(npts) }, { y, size(npts) }, target(t), th, ws);
+  });
+}
+
+int clothoids_spline_adjoint(int npts,
+                             const double x[],
+                             const double y[],
+                             const double theta[],
+                             const double gradient[],
+                             double d_x[],
+                             double d_y[],
+                             double d_theta_ends[2]) noexcept {
+  return spline_adjoint(npts, gradient, [&](std::size_t n, auto g, auto ws) noexcept {
+    const SplineAdjointResult r = spline_adjoint_G2({ x, n }, { y, n }, { theta, n }, g, { d_x, n }, { d_y, n }, ws);
+    if (r.ok()) {
+      d_theta_ends[0] = r.d_theta_init;
+      d_theta_ends[1] = r.d_theta_end;
+    }
+    return r.status;
+  });
+}
+
+int clothoids_spline_adjoint_cyclic(int npts,
+                                    const double x[],
+                                    const double y[],
+                                    const double theta[],
+                                    const double gradient[],
+                                    double d_x[],
+                                    double d_y[]) noexcept {
+  return spline_adjoint(npts, gradient, [&](std::size_t n, auto g, auto ws) noexcept {
+    return spline_adjoint_G2_cyclic({ x, n }, { y, n }, { theta, n }, g, { d_x, n }, { d_y, n }, ws).status;
   });
 }
 

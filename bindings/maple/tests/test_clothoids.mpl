@@ -155,6 +155,15 @@ Expect(abs(ddG[1][2] - (dGp[1][1] - dGm[1][1]) / (2 * h)) < 1e-6,
 Expect(ErrorOf(() -> G1_DD(1, 1, 0, 1, 1, 0)) = "G1_DD failed: invalid_input",
        "G1_DD between coincident points"):
 
+c3, dG1, dP := op(G1_D(0, 0, 0.3, 2, 1, -0.4)):
+Expect(NearList(c3, c, 1e-15) and dG1 = dG, "G1_D gives the clothoid and the angle derivatives of G1_DD"):
+h := 1e-6:
+k1 := proc(y1) local q; q := G1(0, 0, 0.3, 2, y1, -0.4); q[4] + q[5] * q[6] end proc:
+Expect(abs(dP[4][4] - (k1(1 + h) - k1(1 - h)) / (2 * h)) < 1e-6 and dP[4][2] = -dP[4][4],
+       "G1_D: derivative of the final curvature with respect to y1"):
+Expect(ErrorOf(() -> G1_D(1, 1, 0, 1, 1, 0)) = "G1_D failed: invalid_input",
+       "G1_D between coincident points"):
+
 for problem in [[G2_3arc, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
                 [G2_2arc, [0, 0, 0, 0.1], [4, 1, 0.3, -0.1], 2],
                 [G2_CLC, [-1, 0, -1, 2], [1, 0, 0.3, 0.4], 3]] do
@@ -187,9 +196,27 @@ end proc:
 theta := SplineAngles(x, y, 0.3, -0.2):
 Expect(nops(theta) = 5 and theta[1] = 0.3 and theta[5] = -0.2,
        "SplineAngles keeps the end angles"):
+Expect(NearList(SplineAngles(x, y, 0.3, -0.2, theta), theta, 1e-12),
+       "SplineAngles with a warm start from the solution"):
+Expect(ErrorOf(() -> SplineAngles(x, y, 0.3, -0.2, [0])) =
+       "SplineAngles: the guess must have one angle per point",
+       "SplineAngles with a guess of the wrong size"):
 S := ListG2(x, y, 0.3, -0.2):
 Expect(Through(S, x, y, theta) and Joints(S) < 1e-9,
        "ListG2 is G2 through the points, with the angles of SplineAngles"):
+
+# adjoint of the total length (dJ/dL = 1) against a central difference in y[3]
+dx, dy, dt := op(SplineAdjoint(x, y, theta, [[1, 0, 0, 0] $ 4])):
+h := 1e-6:
+yp := subsop(3 = y[3] + h, y):
+ym := subsop(3 = y[3] - h, y):
+Expect(nops(dx) = 5 and nops(dt) = 2 and
+       abs(dy[3] - (ListLength(ListG2(x, yp, 0.3, -0.2)) -
+                    ListLength(ListG2(x, ym, 0.3, -0.2))) / (2 * h)) < 1e-6,
+       "SplineAdjoint: derivative of the length against a finite difference"):
+Expect(ErrorOf(() -> SplineAdjoint(x, y, theta, [[1, 0, 0, 0]])) =
+       "SplineAdjoint: G must have n - 1 rows of 4 derivatives",
+       "SplineAdjoint with too few rows"):
 
 K := ListG2Kappa(x, y, 0.3, 0.1, -0.2, -0.1):
 e := Quadrature(K[-1], K[-1][6]):
@@ -213,6 +240,8 @@ Expect(ErrorOf(() -> ListG2Optimal(x, y, "min_fuel")) =
 cx := [0, 2, 4, 4, 2, 0]:
 cy := [0, 3, 2, 0, -1, 0]:
 theta := SplineAnglesCyclic(cx, cy):
+Expect(NearList(SplineAnglesCyclic(cx, cy, theta), theta, 1e-12),
+       "SplineAnglesCyclic with a warm start from the solution"):
 C := ListG2Cyclic(cx, cy):
 Expect(nops(C) = 5 and NearList(map(c -> c[3], C), theta[1 .. 5], 1e-12) and
        Joints(C, closed = true) < 1e-9,
@@ -220,6 +249,16 @@ Expect(nops(C) = 5 and NearList(map(c -> c[3], C), theta[1 .. 5], 1e-12) and
 Expect(NearList(State(C, ListLength(C) + 0.5, closed = true), State(C, 0.5),
                 1e-12),
        "ListEval wraps the abscissae of a closed list"):
+
+# cyclic adjoint of the total length against a central difference in cx[3]
+dx, dy := op(SplineAdjointCyclic(cx, cy, theta, [[1, 0, 0, 0] $ 5])):
+h := 1e-6:
+xp := subsop(3 = cx[3] + h, cx):
+xm := subsop(3 = cx[3] - h, cx):
+Expect(dx[1] = dx[6] and
+       abs(dx[3] - (ListLength(ListG2Cyclic(xp, cy)) -
+                    ListLength(ListG2Cyclic(xm, cy))) / (2 * h)) < 1e-6,
+       "SplineAdjointCyclic: derivative of the length against a finite difference"):
 
 theta := SplineAngles(x, y, 0.3, -0.2):
 Expect(Through(ListG1(x, y, theta), x, y, theta),

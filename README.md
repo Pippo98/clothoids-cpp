@@ -6,11 +6,14 @@ A small, fast C++20 library for G2 clothoid curves:
 
 - Fresnel integrals and their generalized moments;
 - `ClothoidCurve`, a clothoid arc (segments and circle arcs included);
-- G1 Hermite interpolation (`build_G1`, with first and second derivatives);
+- G1 Hermite interpolation (`build_G1`, with first and second derivatives with respect to the end angles and first
+  derivatives with respect to the end points);
 - G2 Hermite interpolation: three-arc, two-arc and clothoid-segment-clothoid
   solvers;
 - G2 clothoid splines through points: assigned end angles (P1), periodic (P2)
-  and optimal end angles for six functionals (P4..P9);
+  and optimal end angles for six functionals (P4..P9), and the adjoints of P1 and P2: the gradient of a functional of
+  the spline with respect to its points (`spline_adjoint_G2`, `spline_adjoint_G2_cyclic`); a warm start from given
+  angles (`SplineOptions::warm_start`);
 - `ClothoidList`, a sequence of clothoids evaluated by arc length, and
   `FixedClothoidList`, the same on caller-provided (e.g. static) memory;
 - closest point of a curve or of a list, or of their offset curves, to a
@@ -151,7 +154,7 @@ More in [`examples/`](examples).
 | `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, intersections, bounding box, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
-| `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9) |
+| `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9), `spline_adjoint_G2`, `spline_adjoint_G2_cyclic` |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries, intersections |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
 | `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
@@ -345,7 +348,7 @@ clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);
 ```
 
 The spline functions take their scratch memory as a span:
-`spline_workspace_size(n)` reals for `spline_angles_*`,
+`spline_workspace_size(n)` reals for `spline_angles_*` and `spline_adjoint_*`,
 `list_workspace_size(n)` for the list builders (about 28 doubles per point);
 the `_v<N>` forms are the same numbers as constant expressions. The spatial
 index takes `list_index_size(n)` boxes (`2 bit_ceil(n)`, 64 bytes per segment

@@ -76,6 +76,68 @@ TEST_CASE("G1 derivatives agree with finite differences", "[g1]") {
   }
 }
 
+TEST_CASE("G1 point derivatives agree with finite differences", "[g1]") {
+  // chords of length 1e-3 .. 50 in several directions
+  struct Chord {
+    double x0, y0, x1, y1;
+  };
+  for (const Chord &ch :
+       { Chord{ -1, 0.5, 2, 1 }, Chord{ 0, 0, 1e-3, -6e-4 }, Chord{ 3, 1, -40, 30 }, Chord{ 1, 2, 1, -1 } }) {
+    const double r   = std::hypot(ch.x1 - ch.x0, ch.y1 - ch.y0);
+    const double h   = 1e-6 * r;
+    const double phi = std::atan2(ch.y1 - ch.y0, ch.x1 - ch.x0);
+    for (double th0 : { -2.0, -0.3, 0.0, 1.1 }) {
+      for (double th1 : { -1.4, 0.2, 2.5 }) {
+        INFO("chord (" << ch.x0 << "," << ch.y0 << ") -> (" << ch.x1 << "," << ch.y1 << ") theta0 = " << th0
+                       << " theta1 = " << th1);
+        const double a = phi + th0;  // angles relative to the chord as in the angle test
+        const double b = phi + th1;
+        const auto d   = build_G1_D(ch.x0, ch.y0, a, ch.x1, ch.y1, b);
+        REQUIRE(d.ok());
+        const auto dd = clothoids::build_G1_DD(ch.x0, ch.y0, a, ch.x1, ch.y1, b);
+        REQUIRE(dd.ok());
+        const clothoids::G1PointDerivatives &P = d.point_derivatives;
+        // derivative of every quantity with respect to coordinate k (x0, y0, x1, y1) by central differences
+        for (int k = 0; k < 4; ++k) {
+          double p[4] = { ch.x0, ch.y0, ch.x1, ch.y1 };
+          double m[4] = { ch.x0, ch.y0, ch.x1, ch.y1 };
+          p[k] += h;
+          m[k] -= h;
+          const auto cp = build_G1(p[0], p[1], a, p[2], p[3], b);
+          const auto cm = build_G1(m[0], m[1], a, m[2], m[3], b);
+          REQUIRE(cp.ok());
+          REQUIRE(cm.ok());
+          auto pick = [k](const clothoids::PointSensitivity &s) {
+            return k == 0 ? s.d_x0 : k == 1 ? s.d_y0 : k == 2 ? s.d_x1 : s.d_y1;
+          };
+          auto fd = [&](auto get) {
+            return (get(cp.curve) - get(cm.curve)) / (2 * h);
+          };
+          const double dL  = fd([](const auto &c) {
+            return c.length();
+          });
+          const double dk0 = fd([](const auto &c) {
+            return c.kappa_begin();
+          });
+          const double ddk = fd([](const auto &c) {
+            return c.dkappa();
+          });
+          const double dk1 = fd([](const auto &c) {
+            return c.kappa_end();
+          });
+          INFO("coordinate " << k);
+          CHECK(test::scaled_error(pick(P.length), dL) < 1e-6);
+          CHECK(test::scaled_error(pick(P.kappa0), dk0) < 1e-6);
+          CHECK(test::scaled_error(pick(P.dkappa), ddk) < 1e-6);
+          CHECK(test::scaled_error(pick(P.kappa1), dk1) < 1e-6);
+          CHECK(pick(dd.point_derivatives.length) == pick(P.length));
+          CHECK(pick(dd.point_derivatives.dkappa) == pick(P.dkappa));
+        }
+      }
+    }
+  }
+}
+
 TEST_CASE("G1 second derivatives match the original library", "[g1]") {
   int solved = 0;
   for (const auto &row : reference::g1_dd) {

@@ -2,15 +2,18 @@ Clothoids[SplineAngles] - Angles of the G2 clothoid spline through points, with 
 
 Calling Sequence
     SplineAngles(x, y, theta_init, theta_end)
+    SplineAngles(x, y, theta_init, theta_end, guess)
 
 Parameters
     x, y       - lists of real constants; coordinates of the points, at least 2
     theta_init - real constant; angle of the tangent at the first point
     theta_end  - real constant; angle of the tangent at the last point
+    guess      - (optional) list of real constants; initial guess of the angles
 
 Description
   - SplineAngles returns the angles of the tangent at the points (x[i], y[i]) for which the clothoids between consecutive points join with continuous curvature, with the given end angles (target P1 of Bertolazzi and Frego, "Interpolating clothoid splines with curvature continuity").
   - ListG2 returns the spline itself.
+  - With guess, a list with one angle per point (for instance the angles of nearby points), the Newton method starts from it instead of its own initial guess (warm start).
 
 Examples
     > with(Clothoids):
@@ -19,4 +22,4 @@ Examples
     > S := ListG1([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], theta):
 
 See Also
-    Clothoids, ListG2, SplineAnglesCyclic, SplineAnglesOptimal, ListG1
+    Clothoids, ListG2, SplineAnglesCyclic, SplineAnglesOptimal, SplineAdjoint, ListG1

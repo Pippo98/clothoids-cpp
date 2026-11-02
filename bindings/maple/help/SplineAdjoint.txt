@@ -1,0 +1,24 @@
+Clothoids[SplineAdjoint] - Gradient of a functional of the G2 clothoid spline with respect to its points
+
+Calling Sequence
+    SplineAdjoint(x, y, theta, G)
+
+Parameters
+    x, y  - lists of real constants; coordinates of the points, at least 2
+    theta - list of real constants; angles of the spline at the points, as returned by SplineAngles
+    G     - list of n - 1 lists [dJ/dL, dJ/dkappa0, dJ/ddkappa, dJ/dkappa1]; partial derivatives of a functional J with respect to the length, the initial curvature, the curvature derivative and the final curvature of each segment
+
+Description
+  - SplineAdjoint returns [dx, dy, dtheta]: dx[i] and dy[i] are the total derivatives of J with respect to x[i] and y[i] when the interior angles follow the points through the curvature continuity conditions, the end angles fixed; dtheta is [dJ/dtheta_init, dJ/dtheta_end] at fixed points.
+  - The derivatives come from one transposed linear solve (adjoint method), at the cost of about one Newton step of SplineAngles.
+  - Angles that are not a G2 solution raise the error "SplineAdjoint failed: not_converged".
+
+Examples
+    > with(Clothoids):
+    > x, y := [0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1]:
+    > theta := SplineAngles(x, y, 0.3, -0.2):
+    The gradient of the total length of the spline:
+    > dx, dy, dtheta := op(SplineAdjoint(x, y, theta, [[1, 0, 0, 0] $ 4]));
+
+See Also
+    Clothoids, SplineAngles, SplineAdjointCyclic, ListG2
