@@ -391,6 +391,71 @@ FileTools:-Remove(file):
 Expect(ErrorOf(() -> ListLoad(file)) = "ListLoad failed: io_error",
        "ListLoad of a missing file"):
 
+# -- Parts, breakpoints and offset curves of lists ------------------------------
+
+S := ListG2(x, y, 0.3, -0.2):
+len := ListLength(S):
+T := ListTrim(S, 0.5, len - 0.5):
+Expect(nops(T) = nops(S) and Near(ListLength(T), len - 1, 1e-12) and
+       NearList(State(T, 1.0), State(S, 1.5), 1e-12),
+       "ListTrim of an open list"):
+Expect(ErrorOf(() -> ListTrim(S, 2, 1)) = "ListTrim failed: invalid_input",
+       "ListTrim of a reversed range"):
+Expect(nops(ListTrim(C, 0.2, 0.1, closed = true)) = nops(C) + 1 and
+       Near(ListLength(ListTrim(C, 0.2, 0.1, closed = true)),
+            ListLength(C) - 0.1, 1e-12),
+       "ListTrim across the closing point"):
+
+P := ListFromCurvature(0, 0, 0, [0, 1, 3], [0, 1, -1]):
+Expect(nops(P) = 2 and Joints(P) < 1e-12 and
+       NearList(State(P, 3)[3 .. 4], [0.5, -1], 1e-14),
+       "ListFromCurvature: continuous, the angle is the integral of the curvature"):
+Expect(NearList(Quadrature(P[1], 1)[1 .. 2], State(P, 1)[1 .. 2], 1e-12),
+       "ListFromCurvature against the quadrature"):
+Expect(ErrorOf(() -> ListFromCurvature(0, 0, 0, [0, 1], [0])) =
+       "s and kappa must have the same length", "ListFromCurvature lengths"):
+
+s := [0, seq(add(S[j][6], j = 1 .. k), k = 1 .. nops(S))]:
+E := ListEval(S, s):
+R := ListFromNodes(E[1], E[2], s, E[3], E[4]):
+Expect(nops(R) = nops(S) and
+       max(seq(seq(abs(R[k][j] - S[k][j]), j = 1 .. 6), k = 1 .. nops(S))) < 1e-12,
+       "ListFromNodes gives back the list of its breakpoints"):
+
+g := ListJointGaps(S):
+Expect(nops(g) = nops(S) and
+       max(seq(seq(abs(g[k][j]), j = 1 .. 4), k = 1 .. nops(S) - 1)) < 1e-9 and
+       NearList(g[-1][1 .. 2], [x[1] - x[-1], y[1] - y[-1]], 1e-12),
+       "ListJointGaps of a G2 spline: only the closing gap"):
+Expect(max(map(abs, ListJointGaps(C)[-1])) < 1e-9,
+       "ListJointGaps of a closed spline"):
+
+# the half circle of radius 2 offset by 1: towards the center a half circle of
+# radius 1, away from it one of radius 3
+half := [[2, 0, Pi / 2, 0.5, 0, 2 * Pi]]:
+Expect(Near(ListLength(half, offset = 1), evalf(Pi), 1e-14) and
+       Near(ListLength(half, offset = 1, convention = "SAE"), evalf(3 * Pi),
+            1e-13),
+       "ListLength of an offset curve"):
+Expect(NearList(ListBoundingBox(half), [-2, 0, 2, 2], 1e-14) and
+       NearList(ListBoundingBox(half, offset = 1), [-1, 0, 1, 1], 1e-14),
+       "ListBoundingBox of a half circle and of its offset curve"):
+
+s := ListSample(half, 0.1, infinity):
+Expect(s[1] = 0 and Near(s[-1], evalf(2 * Pi), 1e-14) and
+       max(seq(s[i + 1] - s[i], i = 1 .. nops(s) - 1)) <= 0.2 * (1 + 1e-12),
+       "ListSample: the turn of a circle of radius 2 bounds the steps"):
+s := ListSample(half, infinity, 0.25, offset = 1):
+Expect(max(seq(s[i + 1] - s[i], i = 1 .. nops(s) - 1)) <= 0.5 * (1 + 1e-12),
+       "ListSample: the length of the offset curve bounds the steps"):
+s := ListSample(S, 0.01, 0.01):
+Expect(nops(s) > 100 and
+       `subset`({op(map(v -> round(v * 10^9), [0, seq(add(S[j][6], j = 1 .. k), k = 1 .. nops(S))]))},
+                {op(map(v -> round(v * 10^9), s))}),
+       "ListSample: more than one call, the breakpoints among the abscissae"):
+Expect(ErrorOf(() -> ListSample(S, 0, 1)) = "ListSample failed: invalid_input",
+       "ListSample: bound not positive"):
+
 # -- Documentation -------------------------------------------------------------
 
 # every command has a description, shown by Describe(Clothoids)

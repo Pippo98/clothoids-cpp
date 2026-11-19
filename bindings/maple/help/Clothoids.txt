@@ -16,7 +16,8 @@ List of Clothoids Commands
     Fresnel integrals        Fresnel, GeneralizedFresnel
     Hermite interpolation    G1, G1_D, G1_DD, G2_3arc, G2_2arc, G2_CLC
     Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic
-    Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListEval, ListLength
+    Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListFromCurvature, ListFromNodes
+    Evaluation and geometry  ListEval, ListLength, ListBoundingBox, ListSample, ListTrim, ListJointGaps
     Closest points           ClosestPoint, ListClosestPoint, ListClosestPointInRange, ListClosestPointInSRange
     Intersections            Intersect, ListIntersect, Collision, ListCollision
     Files                    ListSave, ListLoad, ListExportTable, ListImportTable

@@ -1,0 +1,28 @@
+Clothoids[ListSample] - Abscissae for drawing a list of clothoids, or its offset curve, as a polyline
+
+Calling Sequence
+    ListSample(P, max_angle, max_length)
+    ListSample(P, max_angle, max_length, offset = d, convention = c)
+
+Parameters
+    P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L], at least one
+    max_angle - positive real constant or infinity; largest turn of the tangent between two consecutive abscissae
+    max_length - positive real constant or infinity; largest length of the (offset) curve between two consecutive abscissae
+    d - (optional) real constant; distance of the offset curve, positive on the left with "ISO", on the right with "SAE"; 0 (the default) for the list itself
+    c - (optional) "ISO" (the default) or "SAE"
+
+Description
+  - ListSample returns increasing abscissae of the list, from 0 to its length, such that between two consecutive ones the tangent turns by at most max_angle and the list, or its offset curve, is at most max_length long. The breakpoints of the list, the inflection points of the clothoids and the cusps of the offset curve are among them. ListEval at these abscissae gives the vertices of the polyline.
+  - A bound that is not positive raises the error "ListSample failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > s := ListSample(S, 0.1, infinity):
+    > nops(s);
+    The vertices of the polyline of the offset curve 0.1 to the left:
+    > P := ListEval(S, ListSample(S, 0.1, 0.25, offset = 0.1), offset = 0.1):
+    > nops(P[1]);
+
+See Also
+    Clothoids, ListEval, ListLength

@@ -185,4 +185,33 @@ namespace reference {
     int nseg;
   };
 
+  // Length of the ISO offset curve of a curve (ClothoidCurve::length_ISO).
+  struct OffsetLengthRow {
+    CurveParams curve;
+    double offset;
+    double length;
+  };
+
+  // Part of an open list between two abscissae inside it, away from its breakpoints (ClothoidList::trim).
+  struct ListTrimRow {
+    const CurveParams *list;
+    int nseg;
+    double s_begin;
+    double s_end;
+    const CurveParams *segments;  // the part
+    int count;
+  };
+
+  // List with a piecewise linear curvature (ClothoidList::build(x0, y0, theta0, s, kappa)).
+  struct CurvatureListRow {
+    double x0;
+    double y0;
+    double theta0;
+    const double *s;
+    const double *kappa;
+    int npts;
+    const CurveParams *segments;
+    int nseg;
+  };
+
 }  // namespace reference

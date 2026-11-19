@@ -84,7 +84,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   y.back() = y.front();
 
   using clothoids::Status;
-  Status st[6];
+  Status st[9];
   double sum = 0;
 
   const std::size_t before = allocations.load();
@@ -112,6 +112,19 @@ TEST_CASE("the static API does not allocate", "[static]") {
   const auto g2 = clothoids::solve_G2_3arc({ 0, 0, 0.3, 0.1 }, { 2, 1, -0.4, 0.2 });
   st[5]         = g2.status;
   sum += clothoids::generalized_fresnel_moments<5>(0.3, 1.2, 0.4).C[4];
+  // offset curves, sampling, parts and joints
+  sum += list.length_ISO(0.2) + list.bounding_box_ISO(-0.3).x_max + list.state_ISO(1.5, 0.2).kappa;
+  std::array<double, 256> samples;
+  const clothoids::SampleResult sampled = list.sample_ISO(0.1, 0.5, samples, 0.1);
+  sum += list.joint_gap(3).kappa;
+  st[6] = sampled.status;
+  std::array<double, 4> s_nodes{ 0, 1, 2, 3 };
+  std::array<double, 4> k_nodes{ 0.1, -0.2, 0.3, 0 };
+  clothoids::ClothoidListBuffer<npts + 3> part_buffer;
+  clothoids::FixedClothoidList part(part_buffer.segments, part_buffer.abscissae, part_buffer.index);
+  st[7] = list.trim(2, 3, part);
+  st[8] = part.build_from_curvature(0, 0, 0, s_nodes, k_nodes) == Status::ok ? part.push_back(list) : Status::singular;
+  st[8] = st[8] == Status::ok ? part.trim(1, 4) : st[8];
   const std::size_t after = allocations.load();
 
   CHECK(after == before);

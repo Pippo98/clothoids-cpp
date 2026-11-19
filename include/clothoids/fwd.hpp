@@ -22,6 +22,7 @@ namespace clothoids {
   struct ClosestPoint;
   struct Intersection;
   struct IntersectionResult;
+  struct SampleResult;
   enum class Status : std::uint8_t;
 
   // fresnel.hpp
@@ -57,6 +58,7 @@ namespace clothoids {
   template <std::size_t N>
   struct ClothoidListBuffer;
   struct SegmentLocation;
+  struct JointGap;
   class ClothoidListBase;
   class ClothoidList;
   class FixedClothoidList;

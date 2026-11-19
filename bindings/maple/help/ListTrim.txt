@@ -1,0 +1,28 @@
+Clothoids[ListTrim] - Part of a list of clothoids between two abscissae
+
+Calling Sequence
+    ListTrim(P, s_begin, s_end)
+    ListTrim(P, s_begin, s_end, closed = b)
+
+Parameters
+    P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L], at least one
+    s_begin - real constant; abscissa of the start of the part
+    s_end - real constant; abscissa of the end of the part
+    b - (optional) true or false; true for a closed list (default false)
+
+Description
+  - ListTrim returns the clothoids of the part of P from the abscissa s_begin to s_end, starting at abscissa 0: the clothoids cut at the ends of the part are trimmed, the others are returned as they are. An empty range gives one clothoid of length 0.
+  - On an open list the range is clipped to [0, ListLength(P)], and s_begin > s_end raises the error "ListTrim failed: invalid_input".
+  - With closed = true the part goes forward from s_begin to s_end, across the closing point, and is the whole loop from s_begin when s_end - s_begin is at least the length; the clothoid where it starts can then be cut in two, and the part has one clothoid more than P.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > T := ListTrim(S, 0.5, 2.5):
+    > nops(T), ListLength(T);
+    Across the closing point of a closed spline:
+    > C := ListG2Cyclic([0, 2, 2, 0, 0], [0, 0, 2, 2, 0]):
+    > ListLength(ListTrim(C, ListLength(C) - 1, 1, closed = true));
+
+See Also
+    Clothoids, ListLength, ListEval

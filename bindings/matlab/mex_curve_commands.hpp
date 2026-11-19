@@ -183,6 +183,20 @@ namespace {
     bool m_sae{ false };
   };
 
+  // The optional offset of prhs[i] and convention ('ISO' or 'SAE') of prhs[i + 1], as an ISO offset.
+  inline double get_offset_ISO(int nrhs, const mxArray *prhs[], int i) {
+    double offset = nrhs > i ? get_scalar(prhs[i], "offset") : 0;
+    if (nrhs > i + 1) {
+      const ShortString convention = get_string(prhs[i + 1], "convention");
+      if (convention.view() == "SAE") {
+        offset = -offset;
+      } else if (convention.view() != "ISO") {
+        raise("argument", "the convention must be 'ISO' or 'SAE'");
+      }
+    }
+    return offset;
+  }
+
   // Outputs x, y, s, t, iflag, dst (and the 1-based segment for a list) of the closest points; iflag is 1 when the
   // projection is orthogonal, -1 otherwise.
   template <typename F>
@@ -313,12 +327,36 @@ namespace {
     }
   }
 
+  // L = obj.length([offset [, convention]]): the length of the curve or of its offset curve.
+  template <typename T>
+  void do_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 2, 4);
+    const T &curve = object<T>(nrhs, prhs);
+    plhs[0]        = new_scalar(nrhs > 2 ? curve.length_ISO(get_offset_ISO(nrhs, prhs, 2)) : curve.length());
+  }
+
   template <typename T>
   void do_bounding_box(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
-    check_call(nlhs, nrhs, 4, 2, 2);
-    const BoundingBox b   = nonempty(object<T>(nrhs, prhs)).bounding_box();
+    check_call(nlhs, nrhs, 4, 2, 4);
+    const T &curve        = nonempty(object<T>(nrhs, prhs));
+    const BoundingBox b   = curve.bounding_box_ISO(get_offset_ISO(nrhs, prhs, 2));
     const double values[] = { b.x_min, b.y_min, b.x_max, b.y_max };
     set_values(nlhs, plhs, values);
+  }
+
+  // s = obj.sample(max_angle, max_length [, offset [, convention]]): a row of abscissae.
+  template <typename T>
+  void do_sample(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 4, 6);
+    const T &curve          = nonempty(object<T>(nrhs, prhs));
+    const double max_angle  = get_scalar(prhs[2], "max_angle");
+    const double max_length = get_scalar(prhs[3], "max_length");
+    require(max_angle > 0 && max_length > 0, "max_angle and max_length must be > 0");
+    const double offset             = get_offset_ISO(nrhs, prhs, 4);
+    const clothoids::SampleResult r = curve.sample_ISO(max_angle, max_length, {}, offset);
+    double *s                       = nullptr;
+    plhs[0]                         = new_matrix(1, r.count, s);
+    check(curve.sample_ISO(max_angle, max_length, std::span<double>(s, r.count), offset).status);
   }
 
   // -- Transformations ------------------------------------------------------------------------------------------------
@@ -501,7 +539,7 @@ namespace {
   constexpr Command curve_commands[] = {
     { "delete", do_delete<T>, "obj.delete()" },
     { "copy", do_copy<T>, "B = A.copy()" },
-    { "length", do_value<T, &T::length, false>, "L = obj.length()" },
+    { "length", do_length<T>, "L = obj.length([offset [, 'ISO' or 'SAE']])" },
     { "x_begin", do_value<T, &T::x_begin>, "x = obj.x_begin()" },
     { "y_begin", do_value<T, &T::y_begin>, "y = obj.y_begin()" },
     { "theta_begin", do_value<T, &T::theta_begin>, "theta = obj.theta_begin()" },
@@ -526,7 +564,10 @@ namespace {
           ? "[x, y, s, t, iflag, dst, segment] = obj.closest_point(qx, qy [, offset [, 'ISO' or 'SAE']])"
           : "[x, y, s, t, iflag, dst] = obj.closest_point(qx, qy [, offset [, 'ISO' or 'SAE']])" },
     { "distance", do_distance<T>, "dst = obj.distance(qx, qy [, offset [, 'ISO' or 'SAE']])" },
-    { "bounding_box", do_bounding_box<T>, "[x_min, y_min, x_max, y_max] = obj.bounding_box()" },
+    { "bounding_box",
+      do_bounding_box<T>,
+      "[x_min, y_min, x_max, y_max] = obj.bounding_box([offset [, 'ISO' or 'SAE']])" },
+    { "sample", do_sample<T>, "s = obj.sample(max_angle, max_length [, offset [, 'ISO' or 'SAE']])" },
     { "intersect",
       do_intersect<T>,
       "[s1, s2, overlap, s1_end, s2_end] = obj.intersect(other [, offset, other_offset [, 'ISO' or 'SAE']])" },

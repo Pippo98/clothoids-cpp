@@ -348,6 +348,72 @@ tc.verifyError(@() L.build_G2_CLC(0, 0, 0, 0, 1, 0, 0, 1), 'clothoids:invalid_in
 tc.verifyEqual(L.segments(), P);
 end
 
+function testListParts(tc)
+x = [0 1 2 3 4];
+y = [0 1 0.5 2 1];
+L = ClothoidList();
+L.build_G2(x, y, 0.3, -0.2);
+len = L.length();
+% trim: the part follows the list
+P = L.copy();
+P.trim(0.5, len - 0.5);
+tc.verifyEqual(P.length(), len - 1, 'AbsTol', 1e-12);
+[px, py] = P.eval(0.7);
+[qx, qy] = L.eval(1.2);
+tc.verifyEqual([px py], [qx qy], 'AbsTol', 1e-12);
+tc.verifyError(@() P.trim(2, 1), 'clothoids:invalid_input');
+C = ClothoidList();
+C.build_G2_cyclic([0 2 4 4 2 0], [0 3 2 0 -1 0]);
+D = C.copy();
+D.trim(C.length() - 1, 1);  % across the closing point
+tc.verifyEqual(D.length(), 2, 'AbsTol', 1e-12);
+tc.verifyFalse(D.is_closed());
+% joints: only the gap that closes the open spline
+[dx, dy, dtheta, dkappa] = L.joint_gaps();
+tc.verifyEqual(size(dx), [L.num_segments() 1]);
+tc.verifyLessThan(max(abs([dx(1:end - 1); dy(1:end - 1); dtheta(1:end - 1); dkappa(1:end - 1)])), 1e-9);
+tc.verifyEqual([dx(end) dy(end)], [x(1) - x(end), y(1) - y(end)], 'AbsTol', 1e-12);
+tc.verifyLessThan(max(abs(C.joint_gaps()), [], 'all'), 1e-9);
+% the breakpoints give the list back
+[s, theta, kappa] = L.get_STK();
+[xb, yb] = L.get_XY();
+tc.verifyEqual([xb(end) yb(end)], [x(end) y(end)], 'AbsTol', 1e-9);
+R = ClothoidList();
+R.build_from_nodes(xb, yb, s, theta, kappa);
+tc.verifyEqual(R.segments(), L.segments(), 'AbsTol', 1e-12);
+F = ClothoidList();
+F.build_from_curvature(0, 0, 0, [0 1 3], [0 1 -1]);
+tc.verifyEqual(F.theta_end(), 0.5, 'AbsTol', 1e-14);
+tc.verifyEqual(F.kappa_end(), -1, 'AbsTol', 1e-14);
+tc.verifyError(@() F.build_from_curvature(0, 0, 0, [0 1 1], [0 1 -1]), 'clothoids:invalid_input');
+% appending and moving
+A = ClothoidList();
+A.push_back_G1(0, 0, 0, 1, 1, pi / 2);
+A.push_back(L);
+tc.verifyEqual(A.num_segments(), 1 + L.num_segments());
+A.change_origin(5, 6);
+tc.verifyEqual([A.x_begin() A.y_begin()], [5 6]);
+end
+
+function testOffsetCurves(tc)
+half = ClothoidCurve(2, 0, pi / 2, 0.5, 0, 2 * pi);  % half circle of radius 2
+tc.verifyEqual(half.length(1), pi, 'AbsTol', 1e-14);
+tc.verifyEqual(half.length(1, 'SAE'), 3 * pi, 'AbsTol', 1e-13);
+tc.verifyEqual(half.bounding_box(1), [-1 0 1 1], 'AbsTol', 1e-14);
+tc.verifyEqual(half.bounding_box(), [-2 0 2 2], 'AbsTol', 1e-14);
+s = half.sample(0.1, Inf);
+tc.verifyEqual([s(1) s(end)], [0 2 * pi], 'AbsTol', 1e-14);
+tc.verifyLessThanOrEqual(max(diff(s)), 0.2 * (1 + 1e-12));
+s = half.sample(Inf, 0.25, 1);
+tc.verifyLessThanOrEqual(max(diff(s)), 0.5 * (1 + 1e-12));
+tc.verifyError(@() half.sample(0, 1), 'clothoids:invalid_input');
+L = ClothoidList();
+L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);
+s = L.sample(0.05, 0.2, 0.1);
+tc.verifyTrue(all(ismember(L.abscissae(), s)));
+tc.verifyEqual(L.length(0.2, 'SAE'), L.length(-0.2));
+end
+
 % -- Evaluation --------------------------------------------------------------------------------------------------------
 
 function testEval(tc)

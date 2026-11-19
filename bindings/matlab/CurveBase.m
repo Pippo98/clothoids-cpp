@@ -43,9 +43,11 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
 
     % -- Initial and final state ---------------------------------------------------------------------------------------
 
-    function L = length(self)
+    function L = length(self, varargin)
       % L = obj.length() is the length of the curve.
-      L = feval(self.mexName, 'length', self.objectHandle);
+      % L = obj.length(offset [, 'ISO' or 'SAE']) is the length of the offset curve: the integral of
+      % |1 - offset kappa(s)|, the two sides of a cusp added.
+      L = feval(self.mexName, 'length', self.objectHandle, varargin{:});
     end
 
     function x = x_begin(self)
@@ -187,11 +189,20 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
       ok = feval(self.mexName, 'collision', self.objectHandle, P, closed, varargin{:});
     end
 
-    function varargout = bounding_box(self)
+    function varargout = bounding_box(self, varargin)
       % [x_min, y_min, x_max, y_max] = obj.bounding_box() is the smallest axis-aligned box containing the curve.
-      % B = obj.bounding_box() returns it as the row [x_min y_min x_max y_max].
+      % obj.bounding_box(offset [, 'ISO' or 'SAE']) is the box of the offset curve.
+      % B = obj.bounding_box(...) returns it as the row [x_min y_min x_max y_max].
       varargout = cell(1, max(nargout, 1));
-      [varargout{:}] = feval(self.mexName, 'bounding_box', self.objectHandle);
+      [varargout{:}] = feval(self.mexName, 'bounding_box', self.objectHandle, varargin{:});
+    end
+
+    function s = sample(self, max_angle, max_length, varargin)
+      % s = obj.sample(max_angle, max_length) are abscissae for drawing the curve as a polyline, increasing from 0 to
+      % the length: between two of them the tangent turns by at most max_angle and the curve is at most max_length
+      % long (either can be Inf). The inflection points and the breakpoints of a list are among them.
+      % obj.sample(max_angle, max_length, offset [, 'ISO' or 'SAE']) samples the offset curve, its cusps included.
+      s = feval(self.mexName, 'sample', self.objectHandle, max_angle, max_length, varargin{:});
     end
 
     % -- Transformations -----------------------------------------------------------------------------------------------

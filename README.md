@@ -15,7 +15,13 @@ A small, fast C++20 library for G2 clothoid curves:
   the spline with respect to its points (`spline_adjoint_G2`, `spline_adjoint_G2_cyclic`); a warm start from given
   angles (`SplineOptions::warm_start`);
 - `ClothoidList`, a sequence of clothoids evaluated by arc length, and
-  `FixedClothoidList`, the same on caller-provided (e.g. static) memory;
+  `FixedClothoidList`, the same on caller-provided (e.g. static) memory; lists
+  built from their curvature or from the states at their breakpoints, joined,
+  cut to a range of abscissae (also across the closing point), and the jumps
+  at their joints;
+- offset curves of curves and lists: points, angle and curvature, length,
+  bounding box, and abscissae for drawing them as polylines with bounded turn
+  and step;
 - closest point of a curve or of a list, or of their offset curves, to a
   point (ISO and SAE conventions), also on a range of a list, through a
   spatial index of the list;
@@ -149,13 +155,13 @@ More in [`examples/`](examples).
 | Header | Content |
 |--------|---------|
 | `clothoids/config.hpp` | `real_type` (double), constants, `CLOTHOIDS_ASSERT` |
-| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Intersection`, `IntersectionResult`, `Status` |
+| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Intersection`, `IntersectionResult`, `SampleResult`, `Status` |
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
-| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE), closest point, intersections, bounding box, integrals, transformations |
+| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE) with their length and box, closest point, intersections, bounding box, sampling, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9), `spline_adjoint_G2`, `spline_adjoint_G2_cyclic` |
-| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, closest point queries, intersections |
+| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, builders, closest point queries, intersections, `trim`, `joint_gap`, sampling |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
 | `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
@@ -299,6 +305,42 @@ functional over the two end angles (projected BFGS, gradient from an adjoint
 tridiagonal solve). The functionals can have several local minima: the solver
 starts from the same guess as the original library.
 
+### Parts, breakpoints and offset curves
+
+```cpp
+clothoids::ClothoidList part;
+st = path.trim(s_begin, s_end, part);           // or path.trim(s_begin, s_end) in place
+st = path.push_back(other);                     // the segments of another list
+const clothoids::JointGap g = path.joint_gap(i); // start of segment i + 1 minus end of segment i
+st = path.build_from_curvature(x0, y0, theta0, s, kappa);  // curvature linear between the breakpoints
+st = path.build_from_nodes(x, y, s, theta, kappa);         // from the states at the breakpoints
+
+const double len               = path.length_ISO(0.5);    // length of the offset curve (also _SAE)
+const clothoids::BoundingBox b = path.bounding_box_ISO(0.5);
+const clothoids::CurveState o  = path.state_ISO(s, 0.5);  // point, angle, curvature kappa / (1 - offset kappa)
+std::array<double, 512> s_draw;
+const clothoids::SampleResult r = path.sample_ISO(0.05, 0.2, s_draw, 0.5);  // turn <= 0.05, step <= 0.2
+```
+
+`trim` keeps the part of a list between two abscissae as an open list from
+abscissa 0: the segments cut at the ends are trimmed, the others are copied
+as they are. On an open list the range is clipped to the list; on a closed
+list it goes forward from `s_begin` to `s_end` across the closing point, and
+a whole loop starting inside a segment cuts that segment in two (one segment
+more than the list, `Status::capacity_exceeded` for a full fixed list).
+`joint_gap(i)` of the last segment is the gap from the end of the list to its
+start, zero for a list that closes with continuous angle and curvature.
+
+The offset length is the integral of `|1 - offset kappa(s)|`, the two sides
+of a cusp of the offset curve added; the box includes the cusps. `sample_ISO`
+gives increasing abscissae from 0 to the length with the breakpoints, the
+inflection points and the cusps among them, such that between two of them the
+tangent turns by at most `max_angle` and the (offset) curve is at most
+`max_length` long (either bound can be infinite): each step reaches a bound
+or the end of a piece, so the count is close to the least possible. It writes
+into a buffer of the caller and returns the number of abscissae also when
+they do not fit, for a second call.
+
 ### Files
 
 ```cpp
@@ -379,6 +421,8 @@ PYTHONPATH=build/bindings/python python3
 ```
 
 ```python
+import math
+
 import clothoids as cl
 
 sol = cl.solve_G2_3arc(cl.CurveState(0, 0, 0.5, 0.2), cl.CurveState(6, 2, -1.0, -0.3))
@@ -387,6 +431,8 @@ assert path.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0) == cl.Status.ok
 xs, ys = path.eval([path.length * k / 100 for k in range(101)])
 p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal
 xs = path.intersect_ISO(cl.ClothoidCurve(1.5, -1, 1.57, 0, 0, 3))  # Intersection objects, also with offsets
+s = path.sample_ISO(0.05, math.inf, 0.2)  # abscissae for drawing the offset curve; also length_ISO, bounding_box_ISO
+path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), build_from_curvature, build_from_nodes
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -412,6 +458,8 @@ L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
 L.plot();
 [x, y, s, t, iflag, dst, segment] = L.closest_point(1.5, 0.2);   % also (qx, qy, offset, 'SAE')
 L.save('path.txt'); L.load('path.txt');                         % also export_table, import_table
+s = L.sample(0.05, Inf, 0.2);                                   % abscissae for drawing; also length(offset), bounding_box(offset)
+L.trim(0.5, 2.0);                                               % also push_back(other), joint_gaps, get_STK, get_XY
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
 
@@ -477,6 +525,8 @@ P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, the
 S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, ListImportTable
+ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, ListFromCurvature, ListFromNodes
+ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision
 ```
 

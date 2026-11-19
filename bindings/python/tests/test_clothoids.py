@@ -340,5 +340,96 @@ class TestFiles(unittest.TestCase):
         self.assertFalse(r.ok)
 
 
+class TestOffsetsAndParts(unittest.TestCase):
+    def setUp(self):
+        self.list = cl.ClothoidList()
+        self.assertEqual(self.list.build_G2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2), cl.Status.ok)
+
+    def test_offset_curve(self):
+        c = cl.ClothoidCurve(2, 0, math.pi / 2, 0.5, 0, math.pi)  # half circle of radius 2
+        self.assertAlmostEqual(c.length_ISO(1), math.pi / 2, places=14)
+        self.assertAlmostEqual(c.length_SAE(1), 3 * math.pi / 2, places=14)
+        st = c.state_ISO(1.0, 1)
+        self.assertAlmostEqual(st.kappa, 1, places=14)  # radius 1
+        self.assertEqual((st.x, st.y), c.eval_ISO(1.0, 1))
+        b = c.bounding_box_ISO(1)
+        self.assertAlmostEqual(b.x_max, 1, places=14)
+        self.assertAlmostEqual(b.y_max, 1, places=14)
+        self.assertEqual(self.list.length_ISO(0), self.list.length)
+        self.assertGreater(self.list.length_SAE(0.2), 0)
+        self.assertLessEqual(self.list.bounding_box_ISO(0.3).x_min, self.list.bounding_box().x_min)
+        self.assertEqual(self.list.state_SAE(1.5, 0.2), self.list.state_ISO(1.5, -0.2))
+
+    def test_sample(self):
+        c = cl.ClothoidCurve(0, 0, 0, 0, 1, 3)
+        s = c.sample_ISO(0.1, math.inf)
+        self.assertEqual((s[0], s[-1]), (0, 3))
+        self.assertTrue(all(c.theta(b) - c.theta(a) <= 0.1 + 1e-12 for a, b in zip(s, s[1:])))
+        self.assertEqual(c.sample_SAE(0.1, 0.5, 0.3), c.sample_ISO(0.1, 0.5, -0.3))
+        s = self.list.sample_ISO(0.05, 0.2, 0.1)
+        self.assertTrue(set(self.list.abscissae) <= set(s))
+        with self.assertRaises(ValueError):
+            c.sample_ISO(0, 1)
+        with self.assertRaises(ValueError):
+            cl.ClothoidList().sample_ISO(0.1, 0.1)
+
+    def test_trim(self):
+        part = cl.ClothoidList()
+        self.assertEqual(self.list.trim(1.3, 3.7, part), cl.Status.ok)
+        self.assertAlmostEqual(part.length, 2.4, places=13)
+        x, y = part.eval(0.5)
+        x1, y1 = self.list.eval(1.8)
+        self.assertAlmostEqual(x, x1, places=12)
+        self.assertAlmostEqual(y, y1, places=12)
+        L = copy.copy(self.list)
+        self.assertEqual(L.trim(1.3, 3.7), cl.Status.ok)
+        self.assertEqual(L.segments, part.segments)
+        self.assertEqual(L.trim(3, 2), cl.Status.invalid_input)
+        closed = cl.ClothoidList()
+        self.assertEqual(closed.build_G2_cyclic([0, 2, 2, 0, 0], [0, 0, 2, 2, 0]), cl.Status.ok)
+        self.assertEqual(closed.trim(closed.length - 1, 1), cl.Status.ok)  # across the closing point
+        self.assertAlmostEqual(closed.length, 2, places=13)
+        self.assertFalse(closed.is_closed)
+
+    def test_append_and_origin(self):
+        L = cl.ClothoidList()
+        self.assertEqual(L.push_back_G1(0, 0, 0, 1, 1, math.pi / 2), cl.Status.ok)
+        self.assertEqual(L.push_back(self.list), cl.Status.ok)
+        self.assertEqual(L.num_segments, 1 + self.list.num_segments)
+        L.change_origin(5, 6)
+        self.assertEqual((L.segment(0).x_begin, L.segment(0).y_begin), (5, 6))
+        c = cl.ClothoidCurve(1, 2, 0, 0, 0, 1)
+        c.change_origin(3, 4)
+        self.assertEqual((c.x_begin, c.y_begin), (3, 4))
+
+    def test_from_breakpoints(self):
+        L = cl.ClothoidList()
+        self.assertEqual(L.build_from_curvature(0, 0, 0, [0, 1, 3], [0, 1, -1]), cl.Status.ok)
+        self.assertEqual(L.num_segments, 2)
+        self.assertAlmostEqual(L.state_end().theta, 0.5, places=14)
+        self.assertEqual(L.build_from_curvature(0, 0, 0, [0, 1, 1], [0, 1, -1]), cl.Status.invalid_input)
+        G = self.list
+        segs = G.segments
+        end = G.state_end()
+        x = [c.x_begin for c in segs] + [end.x]
+        y = [c.y_begin for c in segs] + [end.y]
+        th = [c.theta_begin for c in segs] + [end.theta]
+        k = [c.kappa_begin for c in segs] + [end.kappa]
+        R = cl.ClothoidList()
+        self.assertEqual(R.build_from_nodes(x, y, G.abscissae, th, k), cl.Status.ok)
+        for a, b in zip(R.segments, segs):
+            self.assertAlmostEqual(a.dkappa, b.dkappa, places=12)
+
+    def test_joints(self):
+        g = self.list.joint_gap(0)
+        self.assertAlmostEqual(g.kappa, 0, places=10)
+        closure = self.list.joint_gap(self.list.num_segments - 1)
+        self.assertAlmostEqual(closure.x, -4, places=12)
+        self.assertAlmostEqual(closure.theta, 0.5, places=12)
+        with self.assertRaises(IndexError):
+            self.list.joint_gap(self.list.num_segments)
+        self.assertEqual(self.list.wrap(-1), -1)
+
+
 if __name__ == "__main__":
     unittest.main()

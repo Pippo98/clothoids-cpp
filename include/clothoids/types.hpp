@@ -137,6 +137,18 @@ namespace clothoids {
     [[nodiscard]] bool ok() const noexcept;
   };
 
+  /// @brief Outcome of the sampling of a curve, see ClothoidCurve::sample_ISO().
+  struct SampleResult {
+    /// Status::capacity_exceeded when the output is too small: the first abscissae are written;
+    /// Status::invalid_input when a bound of the steps is not positive, and nothing is written.
+    Status status{ Status::ok };
+    /// Number of abscissae of the sampling, also when they do not fit in the output.
+    std::size_t count{ 0 };
+
+    /// @brief True when status is Status::ok.
+    [[nodiscard]] bool ok() const noexcept;
+  };
+
   /// @}
 
   // -- Inline definitions ---------------------------------------------------------------------------------------------
@@ -160,6 +172,10 @@ namespace clothoids {
   }
 
   inline bool IntersectionResult::ok() const noexcept {
+    return status == Status::ok;
+  }
+
+  inline bool SampleResult::ok() const noexcept {
     return status == Status::ok;
   }
 

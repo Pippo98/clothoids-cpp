@@ -72,6 +72,21 @@ typedef int (*list_collision_fn)(int, const double *, int, int, const double *, 
 typedef int (*list_save_fn)(const char *, int, const double *);
 typedef int (*list_load_fn)(const char *, double, int, double *, int *, int *);
 typedef int (*list_import_fn)(const char *, int, double *, int *, int *);
+typedef int (
+    *list_from_curvature_fn)(double, double, double, int, const double *, const double *, int, double *, int *);
+typedef int (*list_from_nodes_fn)(int,
+                                  const double *,
+                                  const double *,
+                                  const double *,
+                                  const double *,
+                                  const double *,
+                                  int,
+                                  double *,
+                                  int *);
+typedef int (*list_trim_fn)(int, const double *, int, double, double, int, double *, int *);
+typedef int (*list_joint_gaps_fn)(int, const double *, double *);
+typedef int (*list_length_fn)(int, const double *, double, int, double *);
+typedef int (*list_sample_fn)(int, const double *, double, int, double, double, int, double *, int *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -122,6 +137,12 @@ int main(int argc, char **argv) {
   list_save_fn list_save, list_export;
   list_load_fn list_load;
   list_import_fn list_import;
+  list_from_curvature_fn from_curvature;
+  list_from_nodes_fn from_nodes;
+  list_trim_fn list_trim;
+  list_joint_gaps_fn joint_gaps;
+  list_length_fn list_length, list_box;
+  list_sample_fn list_sample;
   LOAD(status_name, "clothoids_status_name");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
@@ -135,6 +156,13 @@ int main(int argc, char **argv) {
   LOAD(list_load, "clothoids_list_load");
   LOAD(list_export, "clothoids_list_export_table");
   LOAD(list_import, "clothoids_list_import_table");
+  LOAD(from_curvature, "clothoids_list_from_curvature");
+  LOAD(from_nodes, "clothoids_list_from_nodes");
+  LOAD(list_trim, "clothoids_list_trim");
+  LOAD(joint_gaps, "clothoids_list_joint_gaps");
+  LOAD(list_length, "clothoids_list_length");
+  LOAD(list_box, "clothoids_list_bounding_box");
+  LOAD(list_sample, "clothoids_list_sample");
   LOAD(g2_3arc, "clothoids_G2_3arc");
   LOAD(angles, "clothoids_spline_angles");
   LOAD(angles_warm, "clothoids_spline_angles_warm");
@@ -369,6 +397,80 @@ int main(int argc, char **argv) {
     check(list_collision(nseg, segs, 0, 1, lx, 0, 0, 0, CLOTHOIDS_ISO, &collide) == CLOTHOIDS_OK, "list collision");
     check(list_intersect(0, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, 4, ix, &count) == CLOTHOIDS_INVALID_INPUT,
           "list intersect of an empty list");
+  }
+
+  /* parts, breakpoints, joints and offset curves of a list */
+  {
+    double total = 0;
+    for (int i = 0; i < nseg; ++i) {
+      total += segs[6 * i + 5];
+    }
+    double part[6 * 9];
+    int npart  = -1;
+    double len = 0;
+    check(list_trim(nseg, segs, 0, 0.5, total - 0.5, 9, part, &npart) == CLOTHOIDS_OK && npart == nseg, "trim");
+    for (int i = 0; i < npart; ++i) {
+      len += part[6 * i + 5];
+    }
+    check(near(len, total - 1, 1e-12), "length of the part");
+    check(list_trim(nseg, segs, 0, 2, 1, 9, part, &npart) == CLOTHOIDS_INVALID_INPUT, "trim of a reversed range");
+    /* both ends on the first segment: the whole loop but a piece of it, one segment more */
+    check(list_trim(nseg, segs, 1, 1, 0.5, 9, part, &npart) == CLOTHOIDS_OK && npart == nseg + 1,
+          "trim across the closing point");
+    check(list_trim(nseg, segs, 0, 0.5, total - 0.5, 1, part, &npart) == CLOTHOIDS_CAPACITY_EXCEEDED && npart == 0,
+          "trim capacity");
+
+    const double sk[3] = { 0, 1, 3 };
+    const double kk[3] = { 0, 1, -1 };
+    double cl[6 * 2];
+    int ncl = -1;
+    check(from_curvature(0, 0, 0, 3, sk, kk, 2, cl, &ncl) == CLOTHOIDS_OK && ncl == 2 && near(cl[4], 1, 0) &&
+              near(cl[6 + 2], 0.5, 1e-15),
+          "list from curvature");
+    check(from_curvature(0, 0, 0, 3, kk, sk, 2, cl, &ncl) == CLOTHOIDS_INVALID_INPUT, "abscissae not increasing");
+
+    double nx[9], ny[9], ns[9], nth[9], nk[9], back[6 * 8];
+    int nback = -1;
+    for (int i = 0; i < nseg; ++i) {
+      nx[i]     = segs[6 * i];
+      ny[i]     = segs[6 * i + 1];
+      nth[i]    = segs[6 * i + 2];
+      nk[i]     = segs[6 * i + 3];
+      ns[i + 1] = (i == 0 ? 0 : ns[i]) + segs[6 * i + 5];
+    }
+    ns[0] = 0;
+    check(list_eval(nseg, segs, 0, 1, &total, 0.0, nx + nseg, ny + nseg, nth + nseg, nk + nseg) == CLOTHOIDS_OK,
+          "end state");
+    check(from_nodes(nseg + 1, nx, ny, ns, nth, nk, 8, back, &nback) == CLOTHOIDS_OK && nback == nseg &&
+              near(back[6 * 2 + 4], segs[6 * 2 + 4], 1e-12),
+          "list from the breakpoints");
+
+    double gaps[4 * 8];
+    check(joint_gaps(nseg, segs, gaps) == CLOTHOIDS_OK && near(gaps[4], 0, 1e-12) && near(gaps[7], 0, 1e-9) &&
+              near(gaps[4 * (nseg - 1)], segs[0] - nx[nseg], 1e-12),
+          "joint gaps");
+
+    double l1 = 0, l2 = 0, b1[4], b2[4];
+    check(list_length(nseg, segs, 0, CLOTHOIDS_ISO, &l1) == CLOTHOIDS_OK && near(l1, total, 1e-12), "length");
+    check(list_length(nseg, segs, 0.2, CLOTHOIDS_ISO, &l1) == CLOTHOIDS_OK &&
+              list_length(nseg, segs, -0.2, CLOTHOIDS_SAE, &l2) == CLOTHOIDS_OK && l1 == l2 && l1 != total,
+          "length of an offset curve");
+    check(list_box(nseg, segs, 0.3, CLOTHOIDS_ISO, b1) == CLOTHOIDS_OK &&
+              list_box(nseg, segs, -0.3, CLOTHOIDS_SAE, b2) == CLOTHOIDS_OK && memcmp(b1, b2, sizeof(b1)) == 0 &&
+              b1[0] < b1[2] && b1[1] < b1[3],
+          "bounding box of an offset curve");
+    check(list_length(0, segs, 0, CLOTHOIDS_ISO, &l1) == CLOTHOIDS_INVALID_INPUT, "length of an empty list");
+
+    static double samples[4096];
+    int count = -1;
+    check(list_sample(nseg, segs, 0.1, CLOTHOIDS_ISO, 0.05, 0.2, 0, NULL, &count) == CLOTHOIDS_CAPACITY_EXCEEDED &&
+              count > nseg && count <= 4096,
+          "sample count");
+    check(list_sample(nseg, segs, 0.1, CLOTHOIDS_ISO, 0.05, 0.2, 4096, samples, &count) == CLOTHOIDS_OK &&
+              samples[0] == 0 && near(samples[count - 1], total, 1e-12),
+          "sample");
+    check(list_sample(nseg, segs, 0.1, CLOTHOIDS_ISO, 0, 0.2, 4096, samples, &count) == CLOTHOIDS_INVALID_INPUT,
+          "sample bound not positive");
   }
 
   /* files: in the working directory of the test */

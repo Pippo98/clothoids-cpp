@@ -1,0 +1,26 @@
+Clothoids[ListFromNodes] - List of clothoids from the states at its breakpoints
+
+Calling Sequence
+    ListFromNodes(x, y, s, theta, kappa)
+
+Parameters
+    x, y - lists of n >= 2 real constants; points at the breakpoints
+    s - list of n increasing real constants; abscissae of the breakpoints
+    theta - list of n real constants; angles at the breakpoints
+    kappa - list of n real constants; curvatures at the breakpoints
+
+Description
+  - ListFromNodes returns n - 1 clothoids: clothoid k starts at (x[k], y[k]) with angle theta[k] and curvature kappa[k], has length s[k + 1] - s[k], and its curvature goes linearly to kappa[k + 1]. It is not checked that it ends at the next breakpoint.
+  - It rebuilds a list from the states at its breakpoints (see ListEval).
+  - Abscissae that do not increase, or lists of different lengths, raise an error.
+
+Examples
+    > with(Clothoids):
+    > S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0, 0):
+    > s := [0, seq(add(S[j][6], j = 1 .. k), k = 1 .. nops(S))]:
+    > E := ListEval(S, s):
+    > R := ListFromNodes(E[1], E[2], s, E[3], E[4]):
+    > max(seq(abs(R[k][5] - S[k][5]), k = 1 .. nops(S)));
+
+See Also
+    Clothoids, ListFromCurvature, ListEval

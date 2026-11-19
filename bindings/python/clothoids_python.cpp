@@ -43,6 +43,22 @@ namespace {
     return out;
   }
 
+  // All the abscissae of sample(out): a second call with the count when the first buffer is too small.
+  template <class F>
+  Points all_samples(F &&sample) {
+    Points out(64);
+    SampleResult r = sample(std::span<double>(out));
+    if (r.status == Status::capacity_exceeded) {
+      out.resize(r.count);
+      r = sample(std::span<double>(out));
+    }
+    if (r.status == Status::invalid_input) {
+      throw std::invalid_argument("max_angle and max_length must be > 0");
+    }
+    out.resize(r.count);
+    return out;
+  }
+
   // The file functions of io.hpp on a path; a file that cannot be opened is Status::io_error.
   template <auto Write>
   Status write_file(const ClothoidList &L, const std::filesystem::path &path) {
@@ -449,6 +465,34 @@ PYBIND11_MODULE(clothoids, m) {
            py::arg("offset")       = 0.0,
            py::arg("other_offset") = 0.0)
       .def("bounding_box", &ClothoidCurve::bounding_box)
+      .def("bounding_box_ISO", &ClothoidCurve::bounding_box_ISO, py::arg("offset"))
+      .def("bounding_box_SAE", &ClothoidCurve::bounding_box_SAE, py::arg("offset"))
+      .def("state_ISO", &ClothoidCurve::state_ISO, py::arg("s"), py::arg("offset"))
+      .def("state_SAE", &ClothoidCurve::state_SAE, py::arg("s"), py::arg("offset"))
+      .def("length_ISO", &ClothoidCurve::length_ISO, py::arg("offset"))
+      .def("length_SAE", &ClothoidCurve::length_SAE, py::arg("offset"))
+      .def(
+          "sample_ISO",
+          [](const ClothoidCurve &c, double max_angle, double max_length, double offset) {
+            return all_samples([&](std::span<double> out) {
+              return c.sample_ISO(max_angle, max_length, out, offset);
+            });
+          },
+          py::arg("max_angle"),
+          py::arg("max_length"),
+          py::arg("offset") = 0.0,
+          "Abscissae for drawing the curve, or its offset curve, as a polyline: the tangent turns by at most "
+          "max_angle and the curve is at most max_length long between two of them (either can be math.inf).")
+      .def(
+          "sample_SAE",
+          [](const ClothoidCurve &c, double max_angle, double max_length, double offset) {
+            return all_samples([&](std::span<double> out) {
+              return c.sample_SAE(max_angle, max_length, out, offset);
+            });
+          },
+          py::arg("max_angle"),
+          py::arg("max_length"),
+          py::arg("offset") = 0.0)
       .def(
           "tangent",
           [](const ClothoidCurve &c, double s) {
@@ -481,6 +525,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def("scale", &ClothoidCurve::scale, py::arg("factor"))
       .def("reverse", &ClothoidCurve::reverse)
       .def("trim", &ClothoidCurve::trim, py::arg("s_begin"), py::arg("s_end"))
+      .def("change_origin", &ClothoidCurve::change_origin, py::arg("x0"), py::arg("y0"))
       .def("change_curvilinear_origin", &ClothoidCurve::change_curvilinear_origin, py::arg("s0"), py::arg("length"))
       .def(py::self == py::self)
       .def("__copy__",
@@ -829,6 +874,17 @@ PYBIND11_MODULE(clothoids, m) {
       .def_readonly("line", &LoadResult::line)
       .def_property_readonly("ok", &LoadResult::ok);
 
+  py::class_<JointGap>(m, "JointGap")
+      .def_readonly("x", &JointGap::x)
+      .def_readonly("y", &JointGap::y)
+      .def_readonly("theta", &JointGap::theta)
+      .def_readonly("kappa", &JointGap::kappa)
+      .def("__repr__", [](const JointGap &g) {
+        std::ostringstream os;
+        os << "JointGap(x=" << g.x << ", y=" << g.y << ", theta=" << g.theta << ", kappa=" << g.kappa << ")";
+        return os.str();
+      });
+
   py::class_<ClothoidList>(m, "ClothoidList")
       .def(py::init<>())
       .def("clear", &ClothoidList::clear)
@@ -888,6 +944,13 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("length"))
       .def(
           "push_back",
+          [](ClothoidList &L, const ClothoidList &other) {
+            return L.push_back(other);
+          },
+          py::arg("other"),
+          "Appends the segments of another list (or of this one).")
+      .def(
+          "push_back",
           [](ClothoidList &L, const G2Solution<2> &s) {
             return L.push_back(s);
           },
@@ -909,6 +972,44 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("x1"),
           py::arg("y1"),
           py::arg("theta1"))
+      .def(
+          "push_back_G1",
+          [](ClothoidList &L, double x0, double y0, double theta0, double x1, double y1, double theta1) {
+            return L.push_back_G1(x0, y0, theta0, x1, y1, theta1);
+          },
+          py::arg("x0"),
+          py::arg("y0"),
+          py::arg("theta0"),
+          py::arg("x1"),
+          py::arg("y1"),
+          py::arg("theta1"))
+      .def(
+          "build_from_curvature",
+          [](ClothoidList &L, double x0, double y0, double theta0, const Points &s, const Points &kappa) {
+            return L.build_from_curvature(x0, y0, theta0, s, kappa);
+          },
+          py::arg("x0"),
+          py::arg("y0"),
+          py::arg("theta0"),
+          py::arg("s"),
+          py::arg("kappa"),
+          "List with the curvature linear between the breakpoints s, kappa[k] at s[k].")
+      .def(
+          "build_from_nodes",
+          [](ClothoidList &L,
+             const Points &x,
+             const Points &y,
+             const Points &s,
+             const Points &theta,
+             const Points &kappa) {
+            return L.build_from_nodes(x, y, s, theta, kappa);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("s"),
+          py::arg("theta"),
+          py::arg("kappa"),
+          "List from the states at its breakpoints, one segment from each breakpoint to the next.")
       .def(
           "build_G1",
           [](ClothoidList &L, const Points &x, const Points &y) {
@@ -1227,6 +1328,65 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("offset") = 0.0)
       .def_property_readonly("has_index", &ClothoidList::has_index)
       .def("bounding_box", &ClothoidList::bounding_box)
+      .def("bounding_box_ISO", &ClothoidList::bounding_box_ISO, py::arg("offset"))
+      .def("bounding_box_SAE", &ClothoidList::bounding_box_SAE, py::arg("offset"))
+      .def("length_ISO", &ClothoidList::length_ISO, py::arg("offset"))
+      .def("length_SAE", &ClothoidList::length_SAE, py::arg("offset"))
+      .def(
+          "state_ISO",
+          [](const ClothoidList &L, double s, double offset) {
+            return nonempty(L).state_ISO(s, offset);
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "state_SAE",
+          [](const ClothoidList &L, double s, double offset) {
+            return nonempty(L).state_SAE(s, offset);
+          },
+          py::arg("s"),
+          py::arg("offset"))
+      .def(
+          "sample_ISO",
+          [](const ClothoidList &L, double max_angle, double max_length, double offset) {
+            nonempty(L);
+            return all_samples([&](std::span<double> out) {
+              return L.sample_ISO(max_angle, max_length, out, offset);
+            });
+          },
+          py::arg("max_angle"),
+          py::arg("max_length"),
+          py::arg("offset") = 0.0,
+          "Abscissae for drawing the list, or its offset curve, as a polyline, see ClothoidCurve.sample_ISO; the "
+          "breakpoints are among them.")
+      .def(
+          "sample_SAE",
+          [](const ClothoidList &L, double max_angle, double max_length, double offset) {
+            nonempty(L);
+            return all_samples([&](std::span<double> out) {
+              return L.sample_SAE(max_angle, max_length, out, offset);
+            });
+          },
+          py::arg("max_angle"),
+          py::arg("max_length"),
+          py::arg("offset") = 0.0)
+      .def(
+          "joint_gap",
+          [](const ClothoidList &L, std::size_t i) {
+            if (i >= L.num_segments()) {
+              throw py::index_error("segment index out of range");
+            }
+            return L.joint_gap(i);
+          },
+          py::arg("i"),
+          "Jumps of position, angle and curvature from the end of segment i to the start of the next one (of the "
+          "first one after the last).")
+      .def(
+          "wrap",
+          [](const ClothoidList &L, double s) {
+            return nonempty(L).wrap(s);
+          },
+          py::arg("s"))
       .def(
           "theta",
           [](const ClothoidList &L, double s) {
@@ -1272,6 +1432,25 @@ PYBIND11_MODULE(clothoids, m) {
       .def("rotate", &ClothoidList::rotate, py::arg("angle"), py::arg("cx"), py::arg("cy"))
       .def("scale", &ClothoidList::scale, py::arg("factor"))
       .def("reverse", &ClothoidList::reverse)
+      .def("change_origin", &ClothoidList::change_origin, py::arg("x0"), py::arg("y0"))
+      .def(
+          "trim",
+          [](ClothoidList &L, double s_begin, double s_end) {
+            return L.trim(s_begin, s_end);
+          },
+          py::arg("s_begin"),
+          py::arg("s_end"),
+          "Keeps the part of the list between two abscissae; on a closed list the part goes forward from s_begin, "
+          "across the closing point.")
+      .def(
+          "trim",
+          [](const ClothoidList &L, double s_begin, double s_end, ClothoidList &out) {
+            return L.trim(s_begin, s_end, out);
+          },
+          py::arg("s_begin"),
+          py::arg("s_end"),
+          py::arg("out"),
+          "Writes the part of the list between two abscissae into out.")
       .def("__copy__",
            [](const ClothoidList &L) {
              return L;

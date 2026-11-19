@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "clothoids/angles.hpp"
 #include "clothoids/fresnel.hpp"
@@ -56,10 +57,36 @@ namespace clothoids {
     return { p.x + offset * n.x, p.y + offset * n.y };
   }
 
+  CurveState ClothoidCurve::state_ISO(real_type s, real_type offset) const noexcept {
+    const Vec2 p      = eval_ISO(s, offset);
+    const real_type k = kappa(s);
+    return { p.x, p.y, theta(s), k / (1 - offset * k) };
+  }
+
+  real_type ClothoidCurve::length_ISO(real_type offset) const noexcept {
+    // The speed of the offset curve is |f(s)|, f(s) = 1 - offset kappa(s), linear in s: the integral of each part
+    // where f has one sign is the area of a trapezoid, of a triangle beside a root.
+    const real_type f0 = 1 - offset * m_kappa0;
+    const real_type f1 = 1 - offset * kappa(m_length);
+    if (f0 * f1 >= 0) {
+      return m_length * std::abs(f0 + f1) / 2;
+    }
+    const real_type s_cusp = m_length * f0 / (f0 - f1);
+    return (s_cusp * std::abs(f0) + (m_length - s_cusp) * std::abs(f1)) / 2;
+  }
+
   // -- Offset curve (SAE) ---------------------------------------------------------------------------------------------
 
   Vec2 ClothoidCurve::eval_SAE(real_type s, real_type offset) const noexcept {
     return eval_ISO(s, -offset);
+  }
+
+  CurveState ClothoidCurve::state_SAE(real_type s, real_type offset) const noexcept {
+    return state_ISO(s, -offset);
+  }
+
+  real_type ClothoidCurve::length_SAE(real_type offset) const noexcept {
+    return length_ISO(-offset);
   }
 
   // -- Closest point --------------------------------------------------------------------------------------------------
@@ -160,37 +187,151 @@ namespace clothoids {
 
   // -- Bounding box ---------------------------------------------------------------------------------------------------
 
+  namespace {
+
+    // Smallest box containing the points point(s) of an arc, or of an offset curve, for s in [0, L]: inside the arc x
+    // and y have their extrema where the angle is a multiple of pi/2, or at a cusp of the offset curve (s_cusp, NaN
+    // when there is none); the angle is monotone between the ends and the inflection point.
+    template <class Point>
+    BoundingBox arc_box(const ClothoidCurve &c, real_type s_cusp, Point &&point) noexcept {
+      BoundingBox box;
+      auto add = [&box](Vec2 p) noexcept {
+        box.x_min = std::min(box.x_min, p.x);
+        box.y_min = std::min(box.y_min, p.y);
+        box.x_max = std::max(box.x_max, p.x);
+        box.y_max = std::max(box.y_max, p.y);
+      };
+      const real_type L = c.length();
+      add(point(0));
+      add(point(L));
+      if (s_cusp > 0 && s_cusp < L) {
+        add(point(s_cusp));
+      }
+      real_type parts[3]{ 0, L, L };
+      if (c.dkappa() != 0) {
+        const real_type s_flex = -c.kappa_begin() / c.dkappa();
+        if (s_flex > 0 && s_flex < L) {
+          parts[1] = s_flex;
+        }
+      }
+      for (int i = 0; i < 2; ++i) {
+        const real_type u    = parts[i];
+        const real_type v    = parts[i + 1];
+        const real_type th_u = c.theta(u);
+        const real_type th_v = c.theta(v);
+        const real_type hi   = std::max(th_u, th_v);
+        for (real_type j = std::floor(std::min(th_u, th_v) / half_pi) + 1; j * half_pi < hi; ++j) {
+          const real_type h = detail::length_to_angle(c.kappa(u), c.dkappa(), j * half_pi - th_u);
+          add(point(std::min(v, u + h)));
+        }
+      }
+      return box;
+    }
+
+  }  // namespace
+
   BoundingBox ClothoidCurve::bounding_box() const noexcept {
-    BoundingBox box;
-    auto add = [&box](Vec2 p) noexcept {
-      box.x_min = std::min(box.x_min, p.x);
-      box.y_min = std::min(box.y_min, p.y);
-      box.x_max = std::max(box.x_max, p.x);
-      box.y_max = std::max(box.y_max, p.y);
+    return arc_box(*this, std::numeric_limits<real_type>::quiet_NaN(), [this](real_type s) noexcept {
+      return s == 0 ? begin_point() : eval(s);
+    });
+  }
+
+  BoundingBox ClothoidCurve::bounding_box_ISO(real_type offset) const noexcept {
+    if (offset == 0) {
+      return bounding_box();
+    }
+    // the cusp, where offset kappa(s) = 1
+    const real_type s_cusp = m_dkappa != 0 ? (1 - offset * m_kappa0) / (offset * m_dkappa)
+                                           : std::numeric_limits<real_type>::quiet_NaN();
+    return arc_box(*this, s_cusp, [this, offset](real_type s) noexcept {
+      return eval_ISO(s, offset);
+    });
+  }
+
+  BoundingBox ClothoidCurve::bounding_box_SAE(real_type offset) const noexcept {
+    return bounding_box_ISO(-offset);
+  }
+
+  // -- Sampling -------------------------------------------------------------------------------------------------------
+
+  namespace {
+
+    // Smallest h > 0 where sigma (a h + b h^2 / 2) = bound, for a function a + b t of sign sigma on the steps of
+    // interest (a can have the other sign by a rounding); infinite when the integral stays below the bound. The root of
+    // q h^2 + p h = bound is 2 bound / (p + sqrt(p^2 + 4 q bound)), here divided by sqrt(bound) above and below, so
+    // that a huge or infinite bound neither overflows nor gives inf / inf.
+    real_type step_to(real_type a, real_type b, real_type sigma, real_type bound) noexcept {
+      const real_type r    = std::sqrt(bound);
+      const real_type p    = std::max(sigma * a, real_type{ 0 }) / r;
+      const real_type q    = sigma * b / 2;
+      const real_type disc = p * p + 4 * q;
+      const real_type den  = p + std::sqrt(std::max(disc, real_type{ 0 }));
+      if (disc < 0 || !(den > 0)) {
+        return std::numeric_limits<real_type>::infinity();
+      }
+      return 2 * r / den;
+    }
+
+    real_type sign(real_type v) noexcept {
+      return v < 0 ? -1 : 1;
+    }
+
+  }  // namespace
+
+  SampleResult ClothoidCurve::sample_ISO(real_type max_angle,
+                                         real_type max_length,
+                                         std::span<real_type> out,
+                                         real_type offset) const noexcept {
+    if (!(max_angle > 0) || !(max_length > 0)) {
+      return { Status::invalid_input, 0 };
+    }
+    std::size_t count = 0;
+    auto emit         = [&](real_type s) noexcept {
+      if (count < out.size()) {
+        out[count] = s;
+      }
+      ++count;
     };
-    add(begin_point());
-    add(end_point());
-    // Inside the arc x and y have their extrema where the angle is a multiple of pi/2; the angle is monotone between
-    // the ends and the inflection point.
-    real_type parts[3]{ 0, m_length, m_length };
+    // Pieces between the ends, the inflection point and the cusp of the offset curve: on each one the angle is
+    // monotone and the speed 1 - offset kappa(s) has one sign, so that the turn and the length from s grow with the
+    // step.
+    real_type cuts[4]{ 0, m_length, m_length, m_length };
+    std::size_t ncuts = 1;
     if (m_dkappa != 0) {
       const real_type s_flex = -m_kappa0 / m_dkappa;
-      if (s_flex > 0 && s_flex < m_length) {
-        parts[1] = s_flex;
+      const real_type s_cusp = offset != 0 ? (1 - offset * m_kappa0) / (offset * m_dkappa) : -1;
+      for (const real_type s : { std::min(s_flex, s_cusp), std::max(s_flex, s_cusp) }) {
+        if (s > cuts[ncuts - 1] && s < m_length) {
+          cuts[ncuts++] = s;
+        }
       }
     }
-    for (int i = 0; i < 2; ++i) {
-      const real_type u    = parts[i];
-      const real_type v    = parts[i + 1];
-      const real_type th_u = theta(u);
-      const real_type th_v = theta(v);
-      const real_type hi   = std::max(th_u, th_v);
-      for (real_type j = std::floor(std::min(th_u, th_v) / half_pi) + 1; j * half_pi < hi; ++j) {
-        const real_type h = detail::length_to_angle(kappa(u), m_dkappa, j * half_pi - th_u);
-        add(eval(std::min(v, u + h)));
+    cuts[ncuts] = m_length;
+    emit(0);
+    for (std::size_t i = 0; i < ncuts; ++i) {
+      const real_type u = cuts[i];
+      const real_type v = cuts[i + 1];
+      // signs of the curvature and of the speed on the piece, from its middle: at an end they can be 0
+      const real_type k_mid       = kappa((u + v) / 2);
+      const real_type sign_turn   = sign(k_mid);
+      const real_type sign_length = sign(1 - offset * k_mid);
+      for (real_type s = u; s < v;) {
+        const real_type k    = kappa(s);
+        const real_type h    = std::min(step_to(k, m_dkappa, sign_turn, max_angle),
+                                        step_to(1 - offset * k, -offset * m_dkappa, sign_length, max_length));
+        const real_type next = s + h;
+        s                    = next < v && next > s ? next : v;  // a step below the resolution of s ends the piece
+        emit(s);
       }
     }
-    return box;
+    return { count > out.size() ? Status::capacity_exceeded : Status::ok, count };
+  }
+
+  SampleResult ClothoidCurve::sample_SAE(real_type max_angle,
+                                         real_type max_length,
+                                         std::span<real_type> out,
+                                         real_type offset) const noexcept {
+    return sample_ISO(max_angle, max_length, out, -offset);
   }
 
   // -- Integral quantities --------------------------------------------------------------------------------------------

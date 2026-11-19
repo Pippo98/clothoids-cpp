@@ -90,6 +90,15 @@ namespace clothoids {
     real_type s{ 0 };        ///< Abscissa on the segment.
   };
 
+  /// @brief Jumps at a joint of a list: the start of a segment minus the end of the previous one, see
+  /// ClothoidListBase::joint_gap().
+  struct JointGap {
+    real_type x{ 0 };      ///< Jump of the x coordinate.
+    real_type y{ 0 };      ///< Jump of the y coordinate.
+    real_type theta{ 0 };  ///< Jump of the angle, modulo 2 pi: in [-pi, pi].
+    real_type kappa{ 0 };  ///< Jump of the curvature.
+  };
+
   /// @brief Sequence of clothoids parametrized by the cumulated arc length: the algorithms of the lists.
   ///
   /// The storage of the segments comes from the derived classes ClothoidList and FixedClothoidList. The builders
@@ -137,6 +146,12 @@ namespace clothoids {
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const G2Solution<3> &sol) noexcept;
 
+    /// @brief Appends the segments of another list, or of this one, or none of them; it is not checked that they
+    /// start where the list ends, and the closure flag is not changed.
+    /// @param other The list whose segments are appended.
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const ClothoidListBase &other) noexcept;
+
     /// @brief Appends the G1 clothoid from the end of the list to (x1, y1) with angle theta1, see build_G1().
     /// @param x1 x coordinate of the final point.
     /// @param y1 y coordinate of the final point.
@@ -144,6 +159,22 @@ namespace clothoids {
     /// @return The status of build_G1(), or that of push_back().
     /// @pre The list is not empty.
     Status push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept;
+
+    /// @brief Appends the G1 clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see build_G1();
+    /// it is not checked that it starts where the list ends.
+    /// @param x0 x coordinate of the initial point.
+    /// @param y0 y coordinate of the initial point.
+    /// @param theta0 Initial tangent angle, in radians.
+    /// @param x1 x coordinate of the final point.
+    /// @param y1 y coordinate of the final point.
+    /// @param theta1 Final tangent angle, in radians.
+    /// @return The status of build_G1(), or that of push_back().
+    Status push_back_G1(real_type x0,
+                        real_type y0,
+                        real_type theta0,
+                        real_type x1,
+                        real_type y1,
+                        real_type theta1) noexcept;
 
     /// @}
 
@@ -234,6 +265,44 @@ namespace clothoids {
 
     /// @}
 
+    /// @name Building from the data at the breakpoints
+    /// @{
+
+    /// @brief G2 list with a piecewise linear curvature: n - 1 segments, the curvature going linearly from kappa[k] to
+    /// kappa[k + 1] on segment k, from abscissa s[k] to s[k + 1].
+    /// @param x0 x coordinate of the initial point.
+    /// @param y0 y coordinate of the initial point.
+    /// @param theta0 Initial tangent angle.
+    /// @param s Abscissae of the n >= 2 breakpoints, increasing; only their differences matter.
+    /// @param kappa Curvatures at the breakpoints, same size as s.
+    /// @return Status::invalid_input when there are less than 2 breakpoints, the sizes differ or the abscissae do not
+    ///         increase, Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the segments;
+    ///         the list is unchanged then.
+    Status build_from_curvature(real_type x0,
+                                real_type y0,
+                                real_type theta0,
+                                std::span<const real_type> s,
+                                std::span<const real_type> kappa) noexcept;
+
+    /// @brief List from the states at its breakpoints: n - 1 segments, segment k starting at (x[k], y[k]) with angle
+    /// theta[k] and curvature kappa[k], of length s[k + 1] - s[k], its curvature going linearly to kappa[k + 1].
+    ///
+    /// The inverse of reading the breakpoints of a list (abscissae() and the initial states of the segments); it is not
+    /// checked that each segment ends at the next breakpoint.
+    /// @param x x coordinates of the n >= 2 breakpoints.
+    /// @param y y coordinates of the breakpoints, same size as x.
+    /// @param s Abscissae of the breakpoints, increasing, same size as x.
+    /// @param theta Angles at the breakpoints, same size as x.
+    /// @param kappa Curvatures at the breakpoints, same size as x.
+    /// @return As build_from_curvature().
+    Status build_from_nodes(std::span<const real_type> x,
+                            std::span<const real_type> y,
+                            std::span<const real_type> s,
+                            std::span<const real_type> theta,
+                            std::span<const real_type> kappa) noexcept;
+
+    /// @}
+
     /// @name Size and segments
     /// @{
 
@@ -275,6 +344,14 @@ namespace clothoids {
     /// @brief Marks the list as open.
     void make_open() noexcept;
 
+    /// @brief Jumps at the joint after a segment: the start of the next segment minus the end of segment i.
+    ///
+    /// After the last segment the next one is the first: joint_gap(num_segments() - 1) is the gap between the end and
+    /// the start of the list, zero for a list that closes with continuous angle and curvature.
+    /// @param i Index of the segment.
+    /// @pre i < num_segments().
+    [[nodiscard]] JointGap joint_gap(std::size_t i) const noexcept;
+
     /// @}
 
     /// @name Segment lookup
@@ -297,6 +374,11 @@ namespace clothoids {
     /// @param hint Index of the first segment to check; a wrong hint is harmless.
     /// @pre The list is not empty.
     [[nodiscard]] SegmentLocation locate(real_type s, std::size_t hint) const noexcept;
+
+    /// @brief An abscissa wrapped to [0, length()) on a closed list, unchanged on an open one.
+    /// @param s Arc length abscissa.
+    /// @pre The list is not empty.
+    [[nodiscard]] real_type wrap(real_type s) const noexcept;
 
     /// @}
 
@@ -420,6 +502,16 @@ namespace clothoids {
     /// @param offset Signed distance from the list, positive on the left.
     [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
 
+    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state_ISO().
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] CurveState state_ISO(real_type s, real_type offset) const noexcept;
+
+    /// @brief Length of the offset curve: the sum of the lengths of the offset curves of the segments, see
+    /// ClothoidCurve::length_ISO(); the gaps at the joints where the angle jumps are not counted. 0 for an empty list.
+    /// @param offset Signed distance from the list, positive on the left.
+    [[nodiscard]] real_type length_ISO(real_type offset) const noexcept;
+
     /// @}
 
     /// @name Offset curve (SAE)
@@ -445,6 +537,15 @@ namespace clothoids {
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the right.
     [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state_ISO().
+    /// @param s Arc length abscissa of the list.
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] CurveState state_SAE(real_type s, real_type offset) const noexcept;
+
+    /// @brief Length of the offset curve, see length_ISO().
+    /// @param offset Signed distance from the list, positive on the right.
+    [[nodiscard]] real_type length_SAE(real_type offset) const noexcept;
 
     /// @}
 
@@ -623,6 +724,44 @@ namespace clothoids {
     /// @brief Smallest axis-aligned box containing the list; empty for an empty list.
     [[nodiscard]] BoundingBox bounding_box() const noexcept;
 
+    /// @brief Smallest axis-aligned box containing the offset curves of the segments, see
+    /// ClothoidCurve::bounding_box_ISO(); empty for an empty list.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    [[nodiscard]] BoundingBox bounding_box_ISO(real_type offset) const noexcept;
+
+    /// @brief As bounding_box_ISO(), with the offset positive on the right.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    [[nodiscard]] BoundingBox bounding_box_SAE(real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Sampling
+    /// Abscissae of the list for drawing it, or an offset curve, as a polyline, see ClothoidCurve::sample_ISO(): from 0
+    /// to length(), with the breakpoints among them. The list must not be empty.
+    /// @{
+
+    /// @brief Abscissae of the offset curve eval_ISO(s, offset).
+    /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
+    /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
+    /// @param out Where the abscissae are written, increasing.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    /// @return As ClothoidCurve::sample_ISO().
+    [[nodiscard]] SampleResult sample_ISO(real_type max_angle,
+                                          real_type max_length,
+                                          std::span<real_type> out,
+                                          real_type offset = 0) const noexcept;
+
+    /// @brief As sample_ISO(), with the offset positive on the right.
+    /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
+    /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
+    /// @param out Where the abscissae are written, increasing.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    /// @return As ClothoidCurve::sample_ISO().
+    [[nodiscard]] SampleResult sample_SAE(real_type max_angle,
+                                          real_type max_length,
+                                          std::span<real_type> out,
+                                          real_type offset = 0) const noexcept;
+
     /// @}
 
     /// @name Transformations
@@ -646,6 +785,31 @@ namespace clothoids {
 
     /// @brief Traverses the list in the opposite direction; theta(s) stays continuous.
     void reverse() noexcept;
+
+    /// @brief Translates the list so that it starts at (x0, y0).
+    /// @param x0 New x coordinate of the initial point.
+    /// @param y0 New y coordinate of the initial point.
+    void change_origin(real_type x0, real_type y0) noexcept;
+
+    /// @brief Keeps the part of the list between two abscissae; the result is an open list starting at abscissa 0.
+    ///
+    /// On an open list the range is clipped to [0, length()]. On a closed list it is the part from s_begin forward to
+    /// s_end, across the closing point if needed, and the whole loop from s_begin when s_end - s_begin >= length():
+    /// then the segment containing s_begin is cut in two, and the result can have one segment more than the list. The
+    /// segments cut at the ends of the range are trimmed (see ClothoidCurve::trim()), the others are kept as they are;
+    /// an empty range gives one segment of length 0.
+    /// @param s_begin Abscissa of the new initial point.
+    /// @param s_end Abscissa of the new final point.
+    /// @return Status::invalid_input for an empty list or s_begin > s_end on an open list, Status::capacity_exceeded or
+    ///         Status::out_of_memory when the storage cannot hold the segments; the list is unchanged then.
+    Status trim(real_type s_begin, real_type s_end) noexcept;
+
+    /// @brief As trim(real_type, real_type), writing the part into another list and leaving this one unchanged.
+    /// @param s_begin Abscissa of the new initial point.
+    /// @param s_end Abscissa of the new final point.
+    /// @param out The list that receives the part, replacing its content; it can be this list.
+    /// @return As trim(real_type, real_type); @p out is unchanged on failure.
+    Status trim(real_type s_begin, real_type s_end, ClothoidListBase &out) const noexcept;
 
     /// @}
 
@@ -680,7 +844,17 @@ namespace clothoids {
     // Make room for nseg segments keeping the content: Status::ok, Status::capacity_exceeded or Status::out_of_memory.
     virtual Status reserve_storage(std::size_t nseg) noexcept = 0;
 
-    [[nodiscard]] real_type wrap(real_type s) const noexcept;
+    // The segments of the part of the list between two abscissae, see trim().
+    struct TrimRange {
+      std::size_t first{ 0 };  // segment of the start
+      std::size_t last{ 0 };   // segment of the end
+      real_type s_first{ 0 };  // abscissa of the start on segment first
+      real_type s_last{ 0 };   // abscissa of the end on segment last
+      bool wrapped{ false };   // the part goes through the closing point: segments first, ..., n - 1, 0, ..., last
+      std::size_t count{ 0 };  // number of segments of the part
+    };
+
+    [[nodiscard]] Status trim_range(real_type s_begin, real_type s_end, TrimRange &range) const noexcept;
     [[nodiscard]] SegmentLocation find(real_type s) const noexcept;
     [[nodiscard]] std::size_t last() const noexcept;
     void adjust_angles() noexcept;
@@ -917,6 +1091,16 @@ namespace clothoids {
     return locate(s);
   }
 
+  inline real_type ClothoidListBase::wrap(real_type s) const noexcept {
+    if (!m_closed) {
+      return s;
+    }
+    CLOTHOIDS_ASSERT(!empty());
+    const real_type L = m_s[m_size];
+    s                 = std::fmod(s, L);
+    return s < 0 ? s + L : s;
+  }
+
   inline real_type ClothoidListBase::x_begin() const noexcept {
     return segment(0).x_begin();
   }
@@ -943,15 +1127,6 @@ namespace clothoids {
 
   inline real_type ClothoidListBase::kappa_end() const noexcept {
     return m_segments[last()].kappa_end();
-  }
-
-  inline real_type ClothoidListBase::wrap(real_type s) const noexcept {
-    if (!m_closed) {
-      return s;
-    }
-    const real_type L = m_s[m_size];
-    s                 = std::fmod(s, L);
-    return s < 0 ? s + L : s;
   }
 
   inline std::size_t ClothoidListBase::last() const noexcept {

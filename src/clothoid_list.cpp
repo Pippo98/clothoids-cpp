@@ -82,6 +82,28 @@ namespace clothoids {
       return r.distance < best.distance || (r.distance == best.distance && r.orthogonal && !best.orthogonal);
     }
 
+    // The part of a segment between two of its abscissae, the segment itself when they are its ends.
+    ClothoidCurve piece(const ClothoidCurve &c, real_type s_begin, real_type s_end) noexcept {
+      const real_type a = std::max(s_begin, real_type{ 0 });
+      const real_type b = std::min(s_end, c.length());
+      if (a <= 0 && b >= c.length()) {
+        return c;
+      }
+      ClothoidCurve r = c;
+      r.trim(a, std::max(a, b));
+      return r;
+    }
+
+    // True when the abscissae increase: s[k] < s[k + 1].
+    bool increasing(std::span<const real_type> s) noexcept {
+      for (std::size_t k = 1; k < s.size(); ++k) {
+        if (!(s[k - 1] < s[k])) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     // Calls build(workspace) with the list_workspace_size(npts) reals of a workspace allocated on the heap.
     template <class Build>
     Status with_workspace(std::size_t npts, Build &&build) noexcept {
@@ -172,11 +194,32 @@ namespace clothoids {
     return push_back(sol.segments[2]);
   }
 
+  Status ClothoidListBase::push_back(const ClothoidListBase &other) noexcept {
+    const std::size_t n = other.m_size;
+    if (const Status st = reserve_storage(m_size + n); st != Status::ok) {
+      return st;
+    }
+    // when other is this list, its first n segments are appended; the storage does not change below
+    for (std::size_t k = 0; k < n; ++k) {
+      push_back(other.m_segments[k]);
+    }
+    return Status::ok;
+  }
+
   Status ClothoidListBase::push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
-    const G1Result r       = clothoids::build_G1(p.x, p.y, e.theta_end(), x1, y1, theta1);
+    return push_back_G1(p.x, p.y, e.theta_end(), x1, y1, theta1);
+  }
+
+  Status ClothoidListBase::push_back_G1(real_type x0,
+                                        real_type y0,
+                                        real_type theta0,
+                                        real_type x1,
+                                        real_type y1,
+                                        real_type theta1) noexcept {
+    const G1Result r = clothoids::build_G1(x0, y0, theta0, x1, y1, theta1);
     if (!r.ok()) {
       return r.status;
     }
@@ -399,6 +442,59 @@ namespace clothoids {
     return build_G1(x, y, theta);
   }
 
+  // -- ClothoidListBase: building from the data at the breakpoints ----------------------------------------------------
+
+  Status ClothoidListBase::build_from_curvature(real_type x0,
+                                                real_type y0,
+                                                real_type theta0,
+                                                std::span<const real_type> s,
+                                                std::span<const real_type> kappa) noexcept {
+    const std::size_t n = s.size();
+    if (n < 2 || kappa.size() != n || !increasing(s)) {
+      return Status::invalid_input;
+    }
+    if (const Status st = reserve_storage(n - 1); st != Status::ok) {
+      return st;
+    }
+    clear();
+    const real_type L = s[1] - s[0];
+    push_back(ClothoidCurve(x0, y0, theta0, kappa[0], (kappa[1] - kappa[0]) / L, L));
+    for (std::size_t k = 1; k + 1 < n; ++k) {
+      const real_type h = s[k + 1] - s[k];
+      push_back(kappa[k], (kappa[k + 1] - kappa[k]) / h, h);
+    }
+    return Status::ok;
+  }
+
+  Status ClothoidListBase::build_from_nodes(std::span<const real_type> x,
+                                            std::span<const real_type> y,
+                                            std::span<const real_type> s,
+                                            std::span<const real_type> theta,
+                                            std::span<const real_type> kappa) noexcept {
+    const std::size_t n = x.size();
+    if (n < 2 || y.size() != n || s.size() != n || theta.size() != n || kappa.size() != n || !increasing(s)) {
+      return Status::invalid_input;
+    }
+    if (const Status st = reserve_storage(n - 1); st != Status::ok) {
+      return st;
+    }
+    clear();
+    for (std::size_t k = 0; k + 1 < n; ++k) {
+      const real_type L = s[k + 1] - s[k];
+      push_back(ClothoidCurve(x[k], y[k], theta[k], kappa[k], (kappa[k + 1] - kappa[k]) / L, L));
+    }
+    return Status::ok;
+  }
+
+  // -- ClothoidListBase: closure --------------------------------------------------------------------------------------
+
+  JointGap ClothoidListBase::joint_gap(std::size_t i) const noexcept {
+    CLOTHOIDS_ASSERT(i < m_size);
+    const CurveState e = m_segments[i].state_end();
+    const CurveState b = m_segments[i + 1 == m_size ? 0 : i + 1].state_begin();
+    return { b.x - e.x, b.y - e.y, remove_2pi(b.theta - e.theta), b.kappa - e.kappa };
+  }
+
   // -- ClothoidListBase: segment lookup -------------------------------------------------------------------------------
 
   std::size_t ClothoidListBase::find_segment(real_type s) const noexcept {
@@ -506,6 +602,19 @@ namespace clothoids {
     return m_segments[l.index].eval_ISO_DDD(l.s, offset);
   }
 
+  CurveState ClothoidListBase::state_ISO(real_type s, real_type offset) const noexcept {
+    const SegmentLocation l = locate(s);
+    return m_segments[l.index].state_ISO(l.s, offset);
+  }
+
+  real_type ClothoidListBase::length_ISO(real_type offset) const noexcept {
+    real_type L = 0;
+    for (const ClothoidCurve &c : segments()) {
+      L += c.length_ISO(offset);
+    }
+    return L;
+  }
+
   // -- ClothoidListBase: offset curve (SAE) ---------------------------------------------------------------------------
 
   Vec2 ClothoidListBase::eval_SAE(real_type s, real_type offset) const noexcept {
@@ -522,6 +631,14 @@ namespace clothoids {
 
   Vec2 ClothoidListBase::eval_SAE_DDD(real_type s, real_type offset) const noexcept {
     return eval_ISO_DDD(s, -offset);
+  }
+
+  CurveState ClothoidListBase::state_SAE(real_type s, real_type offset) const noexcept {
+    return state_ISO(s, -offset);
+  }
+
+  real_type ClothoidListBase::length_SAE(real_type offset) const noexcept {
+    return length_ISO(-offset);
   }
 
   // -- ClothoidListBase: closest point --------------------------------------------------------------------------------
@@ -856,6 +973,53 @@ namespace clothoids {
     return box;
   }
 
+  BoundingBox ClothoidListBase::bounding_box_ISO(real_type offset) const noexcept {
+    if (offset == 0) {
+      return bounding_box();
+    }
+    BoundingBox box;
+    for (const ClothoidCurve &c : segments()) {
+      box = merge(box, c.bounding_box_ISO(offset));
+    }
+    return box;
+  }
+
+  BoundingBox ClothoidListBase::bounding_box_SAE(real_type offset) const noexcept {
+    return bounding_box_ISO(-offset);
+  }
+
+  // -- ClothoidListBase: sampling -------------------------------------------------------------------------------------
+
+  SampleResult ClothoidListBase::sample_ISO(real_type max_angle,
+                                            real_type max_length,
+                                            std::span<real_type> out,
+                                            real_type offset) const noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    // Each segment writes its abscissae over the last one of the previous segment, its abscissa 0, and they are moved
+    // to the abscissae of the list.
+    std::size_t count = 1;
+    for (std::size_t k = 0; k < m_size; ++k) {
+      const ClothoidCurve &c = m_segments[k];
+      const std::size_t pos  = count - 1;
+      const SampleResult r   = c.sample_ISO(max_angle, max_length, out.subspan(std::min(pos, out.size())), offset);
+      if (r.status == Status::invalid_input) {
+        return { r.status, 0 };
+      }
+      for (std::size_t j = pos; j < std::min(pos + r.count, out.size()); ++j) {
+        out[j] = out[j] == c.length() ? m_s[k + 1] : m_s[k] + out[j];
+      }
+      count = pos + r.count;
+    }
+    return { count > out.size() ? Status::capacity_exceeded : Status::ok, count };
+  }
+
+  SampleResult ClothoidListBase::sample_SAE(real_type max_angle,
+                                            real_type max_length,
+                                            std::span<real_type> out,
+                                            real_type offset) const noexcept {
+    return sample_ISO(max_angle, max_length, out, -offset);
+  }
+
   // -- ClothoidListBase: transformations ------------------------------------------------------------------------------
 
   void ClothoidListBase::translate(real_type dx, real_type dy) noexcept {
@@ -908,6 +1072,78 @@ namespace clothoids {
     rebuild_index();
   }
 
+  void ClothoidListBase::change_origin(real_type x0, real_type y0) noexcept {
+    if (!empty()) {
+      translate(x0 - x_begin(), y0 - y_begin());
+    }
+  }
+
+  Status ClothoidListBase::trim(real_type s_begin, real_type s_end) noexcept {
+    TrimRange r;
+    if (const Status st = trim_range(s_begin, s_end, r); st != Status::ok) {
+      return st;
+    }
+    if (const Status st = reserve_storage(r.count); st != Status::ok) {
+      return st;
+    }
+    const std::size_t n = m_size;
+    if (r.wrapped) {
+      // segments first, ..., n - 1, 0, ..., last; the segment first once more at the end when last == first
+      std::rotate(m_segments, m_segments + r.first, m_segments + n);
+      if (r.count > n) {
+        m_segments[n] = m_segments[0];
+      }
+      m_segments[0]           = piece(m_segments[0], r.s_first, m_segments[0].length());
+      m_segments[r.count - 1] = piece(m_segments[r.count - 1], 0, r.s_last);
+    } else {
+      if (r.first > 0) {
+        std::copy(m_segments + r.first, m_segments + r.last + 1, m_segments);
+      }
+      if (r.count == 1) {
+        m_segments[0] = piece(m_segments[0], r.s_first, r.s_last);
+      } else {
+        m_segments[0]           = piece(m_segments[0], r.s_first, m_segments[0].length());
+        m_segments[r.count - 1] = piece(m_segments[r.count - 1], 0, r.s_last);
+      }
+    }
+    m_size   = r.count;
+    m_closed = false;
+    m_s[0]   = 0;
+    update_abscissae();
+    if (r.wrapped) {
+      adjust_angles();  // across the closing point
+    }
+    rebuild_index();
+    return Status::ok;
+  }
+
+  Status ClothoidListBase::trim(real_type s_begin, real_type s_end, ClothoidListBase &out) const noexcept {
+    if (&out == this) {
+      return out.trim(s_begin, s_end);
+    }
+    TrimRange r;
+    if (const Status st = trim_range(s_begin, s_end, r); st != Status::ok) {
+      return st;
+    }
+    if (const Status st = out.reserve_storage(r.count); st != Status::ok) {
+      return st;
+    }
+    out.clear();
+    if (r.count == 1) {
+      out.push_back(piece(m_segments[r.first], r.s_first, r.s_last));
+      return Status::ok;
+    }
+    out.push_back(piece(m_segments[r.first], r.s_first, m_segments[r.first].length()));
+    for (std::size_t j = 1; j + 1 < r.count; ++j) {
+      out.push_back(m_segments[(r.first + j) % m_size]);
+    }
+    out.push_back(piece(m_segments[r.last], 0, r.s_last));
+    if (r.wrapped) {
+      out.adjust_angles();  // across the closing point
+    }
+    return Status::ok;
+  }
+
   // -- ClothoidListBase: storage --------------------------------------------------------------------------------------
 
   void ClothoidListBase::set_storage(ClothoidCurve *segments,
@@ -948,6 +1184,51 @@ namespace clothoids {
   }
 
   // -- ClothoidListBase: helpers --------------------------------------------------------------------------------------
+
+  // The segments of the part of the list from s_begin to s_end, see trim().
+  Status ClothoidListBase::trim_range(real_type s_begin, real_type s_end, TrimRange &range) const noexcept {
+    if (empty() || !(s_begin <= s_end || m_closed) || std::isnan(s_begin) || std::isnan(s_end)) {
+      return Status::invalid_input;
+    }
+    const real_type L = length();
+    real_type a       = 0;  // start, in [0, L]
+    real_type b       = 0;  // end, in [a, L], or in (0, L] when wrapped
+    bool wrapped      = false;
+    if (!m_closed) {
+      a = std::clamp(s_begin, real_type{ 0 }, L);
+      b = std::clamp(s_end, real_type{ 0 }, L);
+    } else {
+      a = wrap(s_begin);
+      if (a >= L) {
+        a = 0;  // wrap() rounded a tiny negative abscissa to L
+      }
+      real_type len = L;
+      if (s_end - s_begin < L) {
+        len = wrap(s_end) - a;
+        if (len < 0) {
+          len += L;
+        }
+      }
+      b = a + len;
+      if (b > L) {
+        b -= L;  // exact
+        wrapped = true;
+      }
+    }
+    const real_type *first = m_s + 1;  // interior breakpoints
+    const real_type *end   = m_s + m_size;
+    // the segment where the part starts, and the one where it ends: at a breakpoint, the one ending there
+    range.first   = find(a).index;
+    range.last    = static_cast<std::size_t>(std::lower_bound(first, end, b) - first);
+    range.wrapped = wrapped;
+    if (!wrapped && range.last < range.first) {
+      range.last = range.first;  // empty part at a breakpoint
+    }
+    range.s_first = a - m_s[range.first];
+    range.s_last  = b - m_s[range.last];
+    range.count   = wrapped ? m_size - range.first + range.last + 1 : range.last - range.first + 1;
+    return Status::ok;
+  }
 
   // Segment index and local abscissa of an abscissa, without wrapping.
   SegmentLocation ClothoidListBase::find(real_type s) const noexcept {

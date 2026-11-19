@@ -203,6 +203,19 @@ namespace clothoids {
     /// @param offset Signed distance from the curve, positive on the left.
     [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
 
+    /// @brief Point, angle and curvature of the offset curve.
+    ///
+    /// The offset curve is parallel to the arc: its angle is theta(s) and its curvature kappa(s) / (1 - offset
+    /// kappa(s)), both taken along the direction of the arc. Past a cusp (offset kappa(s) > 1) the offset curve runs
+    /// backwards and the curvature changes sign; at the cusp it is infinite.
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the left.
+    [[nodiscard]] CurveState state_ISO(real_type s, real_type offset) const noexcept;
+
+    /// @brief Length of the offset curve, int_0^L |1 - offset kappa(s)| ds; the two sides of a cusp are added.
+    /// @param offset Signed distance from the curve, positive on the left.
+    [[nodiscard]] real_type length_ISO(real_type offset) const noexcept;
+
     /// @}
 
     /// @name Offset curve (SAE)
@@ -227,6 +240,15 @@ namespace clothoids {
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the right.
     [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
+
+    /// @brief Point, angle and curvature of the offset curve, see state_ISO().
+    /// @param s Arc length abscissa of the curve.
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] CurveState state_SAE(real_type s, real_type offset) const noexcept;
+
+    /// @brief Length of the offset curve, see length_ISO().
+    /// @param offset Signed distance from the curve, positive on the right.
+    [[nodiscard]] real_type length_SAE(real_type offset) const noexcept;
 
     /// @}
 
@@ -311,6 +333,48 @@ namespace clothoids {
     /// @brief Smallest axis-aligned box containing the arc: its end points and the points where the tangent is
     /// horizontal or vertical.
     [[nodiscard]] BoundingBox bounding_box() const noexcept;
+
+    /// @brief Smallest axis-aligned box containing the offset curve: its end points, its cusps and the points where
+    /// the tangent is horizontal or vertical.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the left.
+    [[nodiscard]] BoundingBox bounding_box_ISO(real_type offset) const noexcept;
+
+    /// @brief As bounding_box_ISO(), with the offset positive on the right.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the right.
+    [[nodiscard]] BoundingBox bounding_box_SAE(real_type offset) const noexcept;
+
+    /// @}
+
+    /// @name Sampling
+    /// Abscissae for drawing the arc, or an offset curve, as a polyline: from 0 to length(), with the inflection point
+    /// and the cusps of the offset curve among them. Between two consecutive abscissae the tangent turns by at most
+    /// max_angle and the (offset) curve is at most max_length long; either bound can be infinite. The abscissae are
+    /// written to @p out; when it is too small only the first ones are written, and the result tells how many there
+    /// are, so that a second call with that room writes them all.
+    /// @{
+
+    /// @brief Abscissae of the offset curve eval_ISO(s, offset).
+    /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
+    /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
+    /// @param out Where the abscissae are written, increasing.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the left.
+    /// @return The number of abscissae; Status::capacity_exceeded when they do not fit in @p out, Status::invalid_input
+    ///         when a bound is not positive.
+    [[nodiscard]] SampleResult sample_ISO(real_type max_angle,
+                                          real_type max_length,
+                                          std::span<real_type> out,
+                                          real_type offset = 0) const noexcept;
+
+    /// @brief As sample_ISO(), with the offset positive on the right.
+    /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
+    /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
+    /// @param out Where the abscissae are written, increasing.
+    /// @param offset Signed distance of the offset curve from the arc, positive on the right.
+    /// @return As sample_ISO().
+    [[nodiscard]] SampleResult sample_SAE(real_type max_angle,
+                                          real_type max_length,
+                                          std::span<real_type> out,
+                                          real_type offset = 0) const noexcept;
 
     /// @}
 

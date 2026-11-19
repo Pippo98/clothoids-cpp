@@ -26,9 +26,10 @@ Clothoids := module()
          G2_3arc, G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
-         ListG2Optimal, ListEval, ListLength, ClosestPoint, ListClosestPoint,
-         ListClosestPointInRange, ListClosestPointInSRange, Intersect,
-         ListIntersect, Collision, ListCollision, ListSave, ListLoad,
+         ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
+         ListBoundingBox, ListSample, ListTrim, ListJointGaps, ClosestPoint,
+         ListClosestPoint, ListClosestPointInRange, ListClosestPointInSRange,
+         Intersect, ListIntersect, Collision, ListCollision, ListSave, ListLoad,
          ListExportTable, ListImportTable;
   local lib, ext, statusNames, targetNames, ModuleLoad, Init, Check, Floats,
         Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput, ReadFile,
@@ -208,6 +209,49 @@ Clothoids := module()
       'arg_xs'::ARRAY(datatype = float[8]), 'arg_ys'::ARRAY(datatype = float[8]),
       'arg_thetas'::ARRAY(datatype = float[8]),
       'arg_kappas'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_from_curvature"] := define_external(
+      'clothoids_list_from_curvature', 'arg_x0'::float[8], 'arg_y0'::float[8],
+      'arg_theta0'::float[8], 'arg_npts'::integer[4],
+      'arg_s'::ARRAY(datatype = float[8]),
+      'arg_kappa'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_from_nodes"] := define_external('clothoids_list_from_nodes',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_s'::ARRAY(datatype = float[8]),
+      'arg_theta'::ARRAY(datatype = float[8]),
+      'arg_kappa'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_trim"] := define_external('clothoids_list_trim',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_closed'::integer[4], 'arg_s_begin'::float[8], 'arg_s_end'::float[8],
+      'arg_capacity'::integer[4], 'arg_part'::ARRAY(datatype = float[8]),
+      'arg_nseg_part'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_joint_gaps"] := define_external('clothoids_list_joint_gaps',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_gaps'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_length"] := define_external('clothoids_list_length',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_length'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_bounding_box"] := define_external('clothoids_list_bounding_box',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_box'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_sample"] := define_external('clothoids_list_sample',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_offset'::float[8], 'arg_convention'::integer[4],
+      'arg_max_angle'::float[8], 'arg_max_length'::float[8],
+      'arg_capacity'::integer[4], 'arg_s'::ARRAY(datatype = float[8]),
+      'arg_count'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["intersect"] := define_external('clothoids_intersect',
       'arg_clothoid1'::ARRAY(datatype = float[8]),
@@ -669,6 +713,49 @@ Clothoids := module()
                                                          nseg))
   end proc;
 
+  # List with the curvature linear between the breakpoints: kappa[k] at the
+  # abscissa s[k].
+  ListFromCurvature := proc(x0::realcons, y0::realcons, theta0::realcons,
+                            s::list(realcons), kappa::list(realcons))
+    description "list of clothoids with a piecewise linear curvature";
+    local n, S, K, a, b, t;
+    Init();
+    n := nops(s);
+    if nops(kappa) <> n then
+      error "s and kappa must have the same length"
+    end if;
+    S := Floats(s);
+    K := Floats(kappa);
+    a := evalf(x0);
+    b := evalf(y0);
+    t := evalf(theta0);
+    ListOutput("ListFromCurvature", max(1, n - 1),
+               (cap, out, nseg) -> ext["list_from_curvature"](a, b, t, n, S, K,
+                                                             cap, out, nseg))
+  end proc;
+
+  # List from the states [x[k], y[k], theta[k], kappa[k]] at its breakpoints,
+  # at the abscissae s[k].
+  ListFromNodes := proc(x::list(realcons), y::list(realcons),
+                        s::list(realcons), theta::list(realcons),
+                        kappa::list(realcons))
+    description "list of clothoids from the states at its breakpoints";
+    local n, X, Y, S, T, K;
+    Init();
+    n := nops(x);
+    if nops(y) <> n or nops(s) <> n or nops(theta) <> n or nops(kappa) <> n then
+      error "x, y, s, theta and kappa must have the same length"
+    end if;
+    X := Floats(x);
+    Y := Floats(y);
+    S := Floats(s);
+    T := Floats(theta);
+    K := Floats(kappa);
+    ListOutput("ListFromNodes", max(1, n - 1),
+               (cap, out, nseg) -> ext["list_from_nodes"](n, X, Y, S, T, K, cap,
+                                                         out, nseg))
+  end proc;
+
   # [xs, ys, thetas, kappas] of the list P at the abscissae s; with offset the
   # points are on the ISO offset curve, closed = true wraps the abscissae.
   ListEval := proc(P::list(list(realcons)), s::list(realcons),
@@ -688,10 +775,92 @@ Clothoids := module()
      convert(th, list)[1 .. ns], convert(k, list)[1 .. ns]]
   end proc;
 
-  ListLength := proc(P::list(list(realcons)))
-    description "length of a list of clothoids";
-    local c;
-    add(c[6], c in P)
+  # Length of the list P, or of its offset curve.
+  ListLength := proc(P::list(list(realcons)),
+                     {offset::realcons := 0, convention::string := "ISO"})
+    description "length of a list of clothoids, or of its offset curve";
+    local c, len;
+    if offset = 0 then
+      return add(c[6], c in P)
+    end if;
+    Init();
+    len := Array(1 .. 1, datatype = float[8]);
+    Check(ext["list_length"](nops(P), Flatten(P), evalf(offset),
+                             ConventionCode(convention), len), "ListLength");
+    len[1]
+  end proc;
+
+  # [x_min, y_min, x_max, y_max] of the list P, or of its offset curve.
+  ListBoundingBox := proc(P::list(list(realcons)),
+                          {offset::realcons := 0, convention::string := "ISO"})
+    description "smallest axis-aligned box containing a list of clothoids, or its offset curve";
+    local box;
+    Init();
+    box := Array(1 .. 4, datatype = float[8]);
+    Check(ext["list_bounding_box"](nops(P), Flatten(P), evalf(offset),
+                                   ConventionCode(convention), box),
+          "ListBoundingBox");
+    convert(box, list)
+  end proc;
+
+  # Abscissae for drawing the list P, or its offset curve, as a polyline: the
+  # tangent turns by at most max_angle and the curve is at most max_length long
+  # between two of them; the breakpoints are among them.
+  ListSample := proc(P::list(list(realcons)), max_angle::realcons,
+                     max_length::realcons,
+                     {offset::realcons := 0, convention::string := "ISO"})
+    description "abscissae for drawing a list of clothoids, or its offset curve, as a polyline";
+    local n, F, c, a, b, capacity, out, count, status;
+    Init();
+    n := nops(P);
+    F := Flatten(P);
+    c := ConventionCode(convention);
+    # define_external takes no infinity: a bound of 1e300 is never reached
+    a := `if`(max_angle = infinity, 1e300, evalf(max_angle));
+    b := `if`(max_length = infinity, 1e300, evalf(max_length));
+    capacity := 64;
+    do
+      out    := Array(1 .. capacity, datatype = float[8]);
+      count  := Array(1 .. 1, datatype = integer[4]);
+      status := ext["list_sample"](n, F, evalf(offset), c, a, b, capacity, out,
+                                   count);
+      if status = 5 and count[1] > capacity then  # capacity_exceeded
+        capacity := count[1]
+      else
+        break
+      end if
+    end do;
+    Check(status, "ListSample");
+    convert(out, list)[1 .. count[1]]
+  end proc;
+
+  # The part of the list P from the abscissa s_begin to s_end; on a closed list
+  # it goes forward from s_begin to s_end, across the closing point.
+  ListTrim := proc(P::list(list(realcons)), s_begin::realcons, s_end::realcons,
+                   {closed::truefalse := false})
+    description "part of a list of clothoids between two abscissae";
+    local n, F, a, b;
+    Init();
+    n := nops(P);
+    F := Flatten(P);
+    a := evalf(s_begin);
+    b := evalf(s_end);
+    ListOutput("ListTrim", n + 1,
+               (cap, out, nseg) -> ext["list_trim"](n, F, `if`(closed, 1, 0), a,
+                                                   b, cap, out, nseg))
+  end proc;
+
+  # Jumps at the joints of the list P: one [dx, dy, dtheta, dkappa] for each
+  # clothoid, from its end to the start of the next one; for the last one, from
+  # the end of the list to its start.
+  ListJointGaps := proc(P::list(list(realcons)))
+    description "jumps of position, angle and curvature at the joints of a list of clothoids";
+    local n, g, i;
+    Init();
+    n := nops(P);
+    g := Array(1 .. 4 * max(1, n), datatype = float[8]);
+    Check(ext["list_joint_gaps"](n, Flatten(P), g), "ListJointGaps");
+    [seq([g[4 * i - 3], g[4 * i - 2], g[4 * i - 1], g[4 * i]], i = 1 .. n)]
   end proc;
 
   # Closest points of the clothoid C, or of its offset curve, to the points

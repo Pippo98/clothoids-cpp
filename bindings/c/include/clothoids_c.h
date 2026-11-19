@@ -501,6 +501,143 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
                                         double theta[],
                                         double kappa[]) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief List with a piecewise linear curvature: npts - 1 clothoids, see
+ * clothoids::ClothoidListBase::build_from_curvature().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle.
+ * @param npts Number of breakpoints, at least 2.
+ * @param s Abscissae of the breakpoints, increasing.
+ * @param kappa Curvatures at the breakpoints.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_from_curvature().
+ */
+CLOTHOIDS_C_API int clothoids_list_from_curvature(double x0,
+                                                  double y0,
+                                                  double theta0,
+                                                  int npts,
+                                                  const double s[],
+                                                  const double kappa[],
+                                                  int capacity,
+                                                  double clothoids[],
+                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief List from the states at its breakpoints: npts - 1 clothoids, see
+ * clothoids::ClothoidListBase::build_from_nodes().
+ * @param npts Number of breakpoints, at least 2.
+ * @param x x coordinates of the breakpoints.
+ * @param y y coordinates of the breakpoints.
+ * @param s Abscissae of the breakpoints, increasing.
+ * @param theta Angles at the breakpoints.
+ * @param kappa Curvatures at the breakpoints.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_from_nodes().
+ */
+CLOTHOIDS_C_API int clothoids_list_from_nodes(int npts,
+                                              const double x[],
+                                              const double y[],
+                                              const double s[],
+                                              const double theta[],
+                                              const double kappa[],
+                                              int capacity,
+                                              double clothoids[],
+                                              int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The part of a list between two abscissae, see clothoids::ClothoidListBase::trim().
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param closed Nonzero for a closed list: then the part goes forward from s_begin to s_end, across the closing point.
+ * @param s_begin Abscissa of the start of the part.
+ * @param s_end Abscissa of the end of the part.
+ * @param capacity Largest number of clothoids that `part` can hold (nseg + 1 is always enough).
+ * @param[out] part The clothoids of the part, 6 doubles each.
+ * @param[out] nseg_part Number of clothoids written.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1 or s_begin > s_end on an open list.
+ */
+CLOTHOIDS_C_API int clothoids_list_trim(int nseg,
+                                        const double clothoids[],
+                                        int closed,
+                                        double s_begin,
+                                        double s_end,
+                                        int capacity,
+                                        double part[],
+                                        int nseg_part[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Jumps at the joints of a list, see clothoids::ClothoidListBase::joint_gap().
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param[out] gaps 4 nseg doubles, dx dy dtheta dkappa for each joint: the start of clothoid i + 1 minus the end of
+ *             clothoid i, the last one from the end of the list to its start (the gap that closes it).
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1.
+ */
+CLOTHOIDS_C_API int clothoids_list_joint_gaps(int nseg, const double clothoids[], double gaps[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Length of a list, or of its offset curve, see clothoids::ClothoidListBase::length_ISO(); a clothoid is a
+ * list of one.
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param offset Distance of the offset curve, positive on the left with #CLOTHOIDS_ISO, on the right with
+ *        #CLOTHOIDS_SAE.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] length The length.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_length(int nseg,
+                                          const double clothoids[],
+                                          double offset,
+                                          int convention,
+                                          double length[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Smallest axis-aligned box containing a list, or its offset curve, see
+ * clothoids::ClothoidListBase::bounding_box_ISO().
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param offset Distance of the offset curve, as in clothoids_list_length().
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[out] box x_min y_min x_max y_max.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_bounding_box(int nseg,
+                                                const double clothoids[],
+                                                double offset,
+                                                int convention,
+                                                double box[4]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Abscissae for drawing a list, or its offset curve, as a polyline, see
+ * clothoids::ClothoidListBase::sample_ISO().
+ * @param nseg Number of clothoids, at least 1.
+ * @param clothoids The clothoids, 6 nseg doubles.
+ * @param offset Distance of the offset curve, as in clothoids_list_length().
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0 (can be infinite).
+ * @param max_length Largest length of the curve between two consecutive abscissae, > 0 (can be infinite).
+ * @param capacity Largest number of abscissae that `s` can hold.
+ * @param[out] s The abscissae, increasing from 0 to the length.
+ * @param[out] count Number of abscissae of the sampling; with #CLOTHOIDS_CAPACITY_EXCEEDED the first `capacity` are
+ *             written.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg < 1, capacity < 0, the convention is unknown or a bound is not positive.
+ */
+CLOTHOIDS_C_API int clothoids_list_sample(int nseg,
+                                          const double clothoids[],
+                                          double offset,
+                                          int convention,
+                                          double max_angle,
+                                          double max_length,
+                                          int capacity,
+                                          double s[],
+                                          int count[1]) CLOTHOIDS_C_NOEXCEPT;
+
 /** @} */
 
 /**

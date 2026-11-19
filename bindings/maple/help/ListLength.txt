@@ -1,17 +1,23 @@
-Clothoids[ListLength] - Length of a list of clothoids
+Clothoids[ListLength] - Length of a list of clothoids, or of its offset curve
 
 Calling Sequence
     ListLength(P)
+    ListLength(P, offset = d, convention = c)
 
 Parameters
     P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L]
+    d - (optional) real constant; distance of the offset curve, positive on the left with "ISO", on the right with "SAE"; 0 (the default) for the list itself
+    c - (optional) "ISO" (the default) or "SAE"
 
 Description
-  - ListLength returns the sum of the lengths L of the clothoids of P.
+  - ListLength(P) returns the sum of the lengths L of the clothoids of P.
+  - With an offset it returns the length of the offset curve: the integral of |1 - d kappa(s)| along each clothoid (with "ISO"), where the two sides of a cusp of the offset curve are added. The gaps between the offset curves of two clothoids whose angles jump at their joint are not counted.
 
 Examples
     > with(Clothoids):
     > ListLength(G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]));
+    The half circle of radius 2 offset by 1 towards its center is a half circle of radius 1:
+    > ListLength([[2, 0, Pi/2, 0.5, 0, 2*Pi]], offset = 1);
 
 See Also
-    Clothoids, ListEval
+    Clothoids, ListEval, ListBoundingBox, ListSample

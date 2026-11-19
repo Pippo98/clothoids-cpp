@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -352,4 +354,361 @@ TEST_CASE("workspace sizes at compile and run time agree", "[list]") {
   CHECK(clothoids::spline_workspace_size_v<1000> == clothoids::spline_workspace_size(1000));
   CHECK(clothoids::list_workspace_size_v<1> == clothoids::list_workspace_size(1));
   CHECK(clothoids::list_workspace_size_v<33> == clothoids::list_workspace_size(33));
+}
+
+namespace {
+
+  // The point of a list, or of a part of it, at an abscissa.
+  void check_same_point(const clothoids::ClothoidListBase &a, double sa, const ClothoidList &b, double sb, double tol) {
+    const Vec2 p = a.eval(sa);
+    const Vec2 q = b.eval(sb);
+    CHECK_THAT(p.x, WithinAbs(q.x, tol));
+    CHECK_THAT(p.y, WithinAbs(q.y, tol));
+  }
+
+  // The part [s_begin, s_begin + len] of L, in the abscissae of L, follows the part P from its start.
+  void check_part(const clothoids::ClothoidListBase &P, const ClothoidList &L, double s_begin, double len) {
+    REQUIRE(!P.empty());
+    CHECK_FALSE(P.is_closed());
+    CHECK_THAT(P.length(), WithinAbs(len, 1e-12 * std::max(1.0, len)));
+    for (int k = 0; k <= 40; ++k) {
+      const double s = len * k / 40.0;
+      check_same_point(P, s, L, s_begin + s, 1e-10);
+      CHECK(test::angle_distance(P.theta(s), L.theta(s_begin + s)) < 1e-10);
+    }
+    // the spatial index follows the segments
+    clothoids::BoundingBox box;
+    for (const ClothoidCurve &c : P.segments()) {
+      const clothoids::BoundingBox b = c.bounding_box();
+      box                            = { std::min(box.x_min, b.x_min),
+                                         std::min(box.y_min, b.y_min),
+                                         std::max(box.x_max, b.x_max),
+                                         std::max(box.y_max, b.y_max) };
+    }
+    CHECK(P.bounding_box() == box);
+  }
+
+}  // namespace
+
+TEST_CASE("trims match the original library", "[list][trim]") {
+  for (const auto &row : reference::list_trims) {
+    ClothoidList L;
+    for (int i = 0; i < row.nseg; ++i) {
+      REQUIRE(L.push_back(test::make_curve(row.list[i])) == Status::ok);
+    }
+    INFO("trim of " << row.nseg << " segments from " << row.s_begin << " to " << row.s_end);
+    ClothoidList P;
+    REQUIRE(L.trim(row.s_begin, row.s_end, P) == Status::ok);
+    REQUIRE(P.num_segments() == static_cast<std::size_t>(row.count));
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      INFO("segment " << i);
+      CHECK(test::curve_distance(P.segment(i), row.segments[i]) < 1e-12);
+    }
+    REQUIRE(L.trim(row.s_begin, row.s_end) == Status::ok);  // in place, the same segments
+    REQUIRE(L.num_segments() == P.num_segments());
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      CHECK(L.segment(i) == P.segment(i));
+    }
+  }
+}
+
+TEST_CASE("trim of an open list", "[list][trim]") {
+  ClothoidList L;
+  REQUIRE(L.build_G2(px, py, 0.3, -0.2) == Status::ok);
+  const double len                = L.length();
+  const std::span<const double> s = L.abscissae();
+  SECTION("inside the list") {
+    ClothoidList P;
+    REQUIRE(L.trim(1.3, 3.7, P) == Status::ok);
+    check_part(P, L, 1.3, 2.4);
+    check_continuity(P, true, 1e-9);
+    // the closest points of the part are those of the range of the list
+    for (const auto &[qx, qy] : { std::pair{ 1.0, 2.0 }, std::pair{ 3.0, -1.0 }, std::pair{ 0.0, 0.0 } }) {
+      const clothoids::ClosestPoint a = P.closest_point_ISO(qx, qy, 0.2);
+      const clothoids::ClosestPoint b = L.closest_point_in_s_range_ISO(qx, qy, 1.3, 3.7, 0.2);
+      CHECK_THAT(a.distance, WithinAbs(b.distance, 1e-10));
+      CHECK_THAT(a.s + 1.3, WithinAbs(b.s, 1e-8));
+    }
+  }
+  SECTION("at the breakpoints the segments are kept as they are") {
+    ClothoidList P;
+    REQUIRE(L.trim(s[1], s[3], P) == Status::ok);
+    REQUIRE(P.num_segments() == 2);
+    CHECK(P.segment(0) == L.segment(1));
+    CHECK(P.segment(1) == L.segment(2));
+  }
+  SECTION("the range is clipped") {
+    ClothoidList P;
+    REQUIRE(L.trim(-1, 100, P) == Status::ok);
+    REQUIRE(P.num_segments() == L.num_segments());
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      CHECK(P.segment(i) == L.segment(i));
+    }
+  }
+  SECTION("an empty range is one segment of length 0") {
+    for (const double a : { 0.0, s[2], 2.2, len }) {
+      ClothoidList P;
+      REQUIRE(L.trim(a, a, P) == Status::ok);
+      REQUIRE(P.num_segments() == 1);
+      CHECK(P.length() == 0);
+      check_same_point(P, 0, L, a, 1e-12);
+    }
+  }
+  SECTION("invalid ranges") {
+    ClothoidList P;
+    REQUIRE(P.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)) == Status::ok);
+    CHECK(L.trim(3, 2, P) == Status::invalid_input);
+    CHECK(L.trim(std::nan(""), 2, P) == Status::invalid_input);
+    CHECK(P.num_segments() == 1);  // unchanged
+    CHECK(ClothoidList().trim(0, 1) == Status::invalid_input);
+  }
+  SECTION("into a fixed capacity list") {
+    clothoids::ClothoidListBuffer<2> buffer;
+    clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae, buffer.index);
+    CHECK(L.trim(0.5, len - 0.5, F) == Status::capacity_exceeded);
+    CHECK(F.empty());
+    REQUIRE(L.trim(s[1] + 0.1, s[2] + 0.1, F) == Status::ok);
+    CHECK(F.num_segments() == 2);
+    ClothoidList P;
+    REQUIRE(L.trim(s[1] + 0.1, s[2] + 0.1, P) == Status::ok);
+    CHECK(F.segment(1) == P.segment(1));
+    CHECK(F.bounding_box() == P.bounding_box());
+  }
+  SECTION("in place") {
+    ClothoidList P = L;
+    REQUIRE(P.trim(1.3, 3.7) == Status::ok);
+    check_part(P, L, 1.3, 2.4);
+    ClothoidList Q;
+    REQUIRE(L.trim(1.3, 3.7, Q) == Status::ok);
+    REQUIRE(P.num_segments() == Q.num_segments());
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      CHECK(P.segment(i) == Q.segment(i));
+    }
+    ClothoidList R = L;
+    REQUIRE(R.trim(1.3, 3.7, R) == Status::ok);  // the output can be the list
+    CHECK(R.num_segments() == P.num_segments());
+  }
+}
+
+TEST_CASE("trim of a closed list", "[list][trim]") {
+  ClothoidList L;
+  REQUIRE(L.build_G2_cyclic(reference::hexa_x, reference::hexa_y) == Status::ok);
+  const double len    = L.length();
+  const std::size_t n = L.num_segments();
+  auto both           = [&](double a, double b, double expected_length) {
+    INFO("trim from " << a << " to " << b);
+    ClothoidList P;
+    REQUIRE(L.trim(a, b, P) == Status::ok);
+    check_part(P, L, a, expected_length);
+    check_continuity(P, true, 1e-9);  // also across the closing point
+    ClothoidList Q = L;
+    REQUIRE(Q.trim(a, b) == Status::ok);
+    REQUIRE(Q.num_segments() == P.num_segments());
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      CHECK(Q.segment(i) == P.segment(i));
+    }
+    return P.num_segments();
+  };
+  both(1.0, 2.5, 1.5);
+  both(len - 1, len + 2, 3);                  // across the closing point
+  both(len - 1, 2, 3);                        // s_begin > s_end goes forward
+  both(-1, 2, 3);
+  CHECK(both(2.5, 2.5 + len, len) == n + 1);  // the whole loop, cut in the middle of a segment
+  CHECK(both(0, len, len) == n);
+  CHECK(both(L.abscissae()[2], L.abscissae()[2] + 5 * len, len) == n);
+
+  SECTION("a fixed list cannot hold one more segment in place") {
+    clothoids::ClothoidListBuffer<16> buffer;
+    clothoids::FixedClothoidList F(std::span(buffer.segments).first(n), buffer.abscissae);
+    REQUIRE(F.assign(L) == Status::ok);
+    CHECK(F.trim(2.5, 2.5 + len) == Status::capacity_exceeded);
+    CHECK(F.is_closed());  // unchanged
+    CHECK(F.num_segments() == n);
+    CHECK(F.trim(len - 1, len + 2) == Status::ok);
+  }
+}
+
+TEST_CASE("appending lists and G1 segments", "[list]") {
+  ClothoidList A;
+  REQUIRE(A.build_G2(px, py, 0.3, -0.2) == Status::ok);
+  ClothoidList B;
+  REQUIRE(B.push_back_G1(A.x_end(), A.y_end(), A.theta_end(), 7, 0, 0) == Status::ok);  // on an empty list
+  REQUIRE(B.push_back_G1(9, 2, 1) == Status::ok);
+  CHECK(B.push_back_G1(0, 0, 0, 0, 0, 0) == Status::invalid_input);
+
+  ClothoidList C = A;
+  REQUIRE(C.push_back(B) == Status::ok);
+  REQUIRE(C.num_segments() == A.num_segments() + B.num_segments());
+  CHECK(C.segment(A.num_segments()) == B.segment(0));
+  CHECK_THAT(C.length(), WithinAbs(A.length() + B.length(), 1e-12));
+  check_continuity(C, false, 1e-9);
+  REQUIRE(C.push_back(C) == Status::ok);  // itself
+  CHECK(C.num_segments() == 2 * (A.num_segments() + B.num_segments()));
+  CHECK(C.segment(A.num_segments() + B.num_segments()) == A.segment(0));
+
+  clothoids::ClothoidListBuffer<5> buffer;
+  clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae, buffer.index);
+  REQUIRE(F.push_back(A) == Status::ok);
+  CHECK(F.push_back(B) == Status::capacity_exceeded);  // all or nothing
+  CHECK(F.num_segments() == A.num_segments());
+
+  ClothoidList T = A;
+  T.change_origin(-3, 5);
+  CHECK(T.x_begin() == -3);
+  CHECK(T.y_begin() == 5);
+  const Vec2 p = T.eval(2.0);
+  const Vec2 q = A.eval(2.0);
+  CHECK_THAT(p.x, WithinAbs(q.x - A.x_begin() - 3, 1e-12));
+  CHECK_THAT(p.y, WithinAbs(q.y - A.y_begin() + 5, 1e-12));
+}
+
+TEST_CASE("lists of piecewise linear curvature match the original library", "[list]") {
+  for (const auto &row : reference::curvature_lists) {
+    const std::size_t n = static_cast<std::size_t>(row.npts);
+    INFO(n << " breakpoints");
+    ClothoidList L;
+    REQUIRE(L.build_from_curvature(row.x0, row.y0, row.theta0, std::span(row.s, n), std::span(row.kappa, n)) ==
+            Status::ok);
+    REQUIRE(L.num_segments() == static_cast<std::size_t>(row.nseg));
+    for (std::size_t i = 0; i < L.num_segments(); ++i) {
+      INFO("segment " << i);
+      CHECK(test::curve_distance(L.segment(i), row.segments[i]) < 1e-12);
+    }
+    check_continuity(L, true, 1e-12);
+    for (std::size_t k = 0; k < n; ++k) {
+      CHECK_THAT(L.kappa(row.s[k] - row.s[0]), WithinAbs(row.kappa[k], 1e-12));
+    }
+  }
+}
+
+TEST_CASE("building a list from the data at its breakpoints", "[list]") {
+  const double s[]     = { 1, 2.5, 3, 5 };
+  const double kappa[] = { 0.2, -0.4, 0.1, 0.3 };
+  ClothoidList L;
+  REQUIRE(L.build_from_curvature(1, 2, 0.5, s, kappa) == Status::ok);
+  REQUIRE(L.num_segments() == 3);
+  CHECK(L.length() == 4);
+  CHECK(L.x_begin() == 1);
+  CHECK(L.theta_begin() == 0.5);
+  // the angle is the integral of the curvature: trapezoids
+  CHECK_THAT(L.theta_end(),
+             WithinAbs(0.5 + (0.2 - 0.4) * 1.5 / 2 + (-0.4 + 0.1) * 0.5 / 2 + (0.1 + 0.3) * 2 / 2, 1e-14));
+  const double bad_s[] = { 1, 2.5, 2.5, 5 };
+  CHECK(L.build_from_curvature(0, 0, 0, bad_s, kappa) == Status::invalid_input);
+  CHECK(L.build_from_curvature(0, 0, 0, std::span(s, 1), std::span(kappa, 1)) == Status::invalid_input);
+  CHECK(L.build_from_curvature(0, 0, 0, s, std::span(kappa, 3)) == Status::invalid_input);
+  CHECK(L.num_segments() == 3);  // unchanged
+
+  // the states at the breakpoints of a list give the list back
+  ClothoidList G;
+  REQUIRE(G.build_G2(px, py, 0.3, -0.2) == Status::ok);
+  const std::size_t n = G.num_segments() + 1;
+  std::vector<double> x(n), y(n), th(n), k(n);
+  for (std::size_t i = 0; i < n; ++i) {
+    const clothoids::CurveState st = i + 1 < n ? G.segment(i).state_begin() : G.state_end();
+    x[i]                           = st.x;
+    y[i]                           = st.y;
+    th[i]                          = st.theta;
+    k[i]                           = st.kappa;
+  }
+  ClothoidList R;
+  REQUIRE(R.build_from_nodes(x, y, G.abscissae(), th, k) == Status::ok);
+  REQUIRE(R.num_segments() == G.num_segments());
+  for (std::size_t i = 0; i < R.num_segments(); ++i) {
+    const ClothoidCurve &a = R.segment(i);
+    const ClothoidCurve &b = G.segment(i);
+    CHECK(a.begin_point() == b.begin_point());
+    CHECK(a.theta_begin() == b.theta_begin());
+    CHECK(a.kappa_begin() == b.kappa_begin());
+    CHECK_THAT(a.dkappa(), WithinAbs(b.dkappa(), 1e-12));
+    CHECK_THAT(a.length(), WithinAbs(b.length(), 1e-14));
+  }
+  CHECK_THAT(R.x_end(), WithinAbs(G.x_end(), 1e-10));
+  x.pop_back();
+  CHECK(R.build_from_nodes(x, y, G.abscissae(), th, k) == Status::invalid_input);
+}
+
+TEST_CASE("jumps at the joints of a list", "[list]") {
+  ClothoidList G;
+  REQUIRE(G.build_G2(px, py, 0.3, -0.2) == Status::ok);
+  for (std::size_t i = 0; i + 1 < G.num_segments(); ++i) {
+    const clothoids::JointGap g = G.joint_gap(i);
+    CHECK_THAT(g.x, WithinAbs(0, 1e-12));
+    CHECK_THAT(g.y, WithinAbs(0, 1e-12));
+    CHECK_THAT(g.theta, WithinAbs(0, 1e-12));
+    CHECK_THAT(g.kappa, WithinAbs(0, 1e-10));
+  }
+  // after the last segment: from the end of the list to its start
+  const clothoids::JointGap closure = G.joint_gap(G.num_segments() - 1);
+  CHECK_THAT(closure.x, WithinAbs(px[0] - px[4], 1e-12));
+  CHECK_THAT(closure.y, WithinAbs(py[0] - py[4], 1e-12));
+  CHECK_THAT(closure.theta, WithinAbs(0.5, 1e-12));
+  ClothoidList C;
+  REQUIRE(C.build_G2_cyclic(reference::hexa_x, reference::hexa_y) == Status::ok);
+  const clothoids::JointGap c = C.joint_gap(C.num_segments() - 1);
+  CHECK_THAT(c.x, WithinAbs(0, 1e-12));
+  CHECK_THAT(c.theta, WithinAbs(0, 1e-9));  // modulo 2 pi
+  CHECK_THAT(c.kappa, WithinAbs(0, 1e-9));
+  // a kink
+  ClothoidList K;
+  REQUIRE(K.push_back(ClothoidCurve(0, 0, 0, 0, 0, 1)) == Status::ok);
+  REQUIRE(K.push_back(ClothoidCurve(1, 0.5, 3.5, 2, 0, 1)) == Status::ok);
+  const clothoids::JointGap k = K.joint_gap(0);
+  CHECK(k.x == 0);
+  CHECK(k.y == 0.5);
+  CHECK_THAT(k.theta, WithinAbs(3.5 - 2 * clothoids::pi, 1e-15));
+  CHECK(k.kappa == 2);
+  // the abscissa wrapped as by the evaluation
+  CHECK(G.wrap(-1) == -1);
+  CHECK_THAT(C.wrap(-1), WithinAbs(C.length() - 1, 1e-12));
+}
+
+TEST_CASE("offset curves of a list", "[list][offset]") {
+  ClothoidList L;
+  REQUIRE(L.build_G2(px, py, 0.3, -0.2) == Status::ok);
+  for (const double offs : { -0.4, 0.15, 0.5 }) {
+    INFO("offset " << offs);
+    double len = 0;
+    for (const ClothoidCurve &c : L.segments()) {
+      len += c.length_ISO(offs);
+    }
+    CHECK(L.length_ISO(offs) == len);
+    CHECK(L.length_SAE(-offs) == len);
+    const clothoids::CurveState st     = L.state_ISO(2.7, offs);
+    const clothoids::SegmentLocation l = L.locate(2.7);
+    CHECK(st == L.segment(l.index).state_ISO(l.s, offs));
+    CHECK(L.state_SAE(2.7, -offs) == st);
+    // the box holds the offset curve
+    const clothoids::BoundingBox box = L.bounding_box_ISO(offs);
+    for (int i = 0; i <= 2000; ++i) {
+      const Vec2 p = L.eval_ISO(L.length() * i / 2000.0, offs);
+      // up to the rounding of the local abscissa, s - abscissae()[i]
+      CHECK((p.x >= box.x_min - 1e-14 && p.x <= box.x_max + 1e-14 && p.y >= box.y_min - 1e-14 &&
+             p.y <= box.y_max + 1e-14));
+    }
+    CHECK(L.bounding_box_SAE(-offs) == box);
+    // the samples hold the breakpoints and keep the bounds
+    const clothoids::SampleResult r0 = L.sample_ISO(0.05, 0.1, {}, offs);
+    REQUIRE(r0.status == Status::capacity_exceeded);
+    std::vector<double> s(r0.count);
+    REQUIRE(L.sample_ISO(0.05, 0.1, s, offs).ok());
+    CHECK(s.front() == 0);
+    CHECK(s.back() == L.length());
+    for (const double b : L.abscissae()) {
+      CHECK(std::find(s.begin(), s.end(), b) != s.end());
+    }
+    for (std::size_t i = 0; i + 1 < s.size(); ++i) {
+      REQUIRE(s[i] < s[i + 1]);
+      CHECK(std::abs(L.theta(s[i + 1] - 1e-12) - L.theta(s[i])) <= 0.05 + 1e-9);
+    }
+    std::vector<double> sae(s.size());
+    REQUIRE(L.sample_SAE(0.05, 0.1, sae, -offs).ok());
+    CHECK(sae == s);
+    std::array<double, 3> few{};
+    CHECK(L.sample_ISO(0.05, 0.1, few, offs).status == Status::capacity_exceeded);
+    CHECK(std::equal(few.begin(), few.end(), s.begin()));
+  }
+  CHECK(L.length_ISO(0) == L.length());
+  CHECK(L.bounding_box_ISO(0) == L.bounding_box());
+  CHECK(L.sample_ISO(-1, 1, {}).status == Status::invalid_input);
 }

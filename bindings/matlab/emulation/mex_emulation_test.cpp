@@ -384,6 +384,48 @@ namespace {
     Result w            = call(CL, 2, { "eval", l, { 1.0, 1.0 + length } });
     check(w.ok() && near(w.at(0, 0), w.at(0, 1), 1e-12), "a closed list wraps the abscissa");
 
+    // parts, joints and offset curves of the closed list; lists from the data at the breakpoints
+    {
+      Array c = take_handle(call(CL, 1, { "copy", l }));
+      check(call(CL, 0, { "trim", c, length - 1, 1.0 }).ok() && near(call(CL, 1, { "length", c }).at(0), 2, 1e-12) &&
+                call(CL, 1, { "is_closed", c }).at(0) == 0,
+            "trim across the closing point");
+      check(call(CL, 0, { "trim", c, 1.0, 0.5 }).error == "clothoids:invalid_input",
+            "trim of a reversed range of an open list");
+      Result gaps = call(CL, 4, { "joint_gaps", l });
+      check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),
+            "joint_gaps");
+      Result G = call(CL, 1, { "joint_gaps", l });
+      check(G.ok() && G.out[0]->m == 5 && G.out[0]->n == 4, "joint_gaps as a matrix");
+      Result sae = call(CL, 1, { "length", l, 0.2, "SAE" });
+      Result iso = call(CL, 1, { "length", l, -0.2 });
+      check(sae.ok() && sae.at(0) == iso.at(0) && sae.at(0) != length, "length of an offset curve");
+      Result b = call(CL, 4, { "bounding_box", l, 0.3 });
+      check(b.ok() && b.at(0) < b.at(2) && b.at(1) < b.at(3), "bounding_box of an offset curve");
+      Result smp = call(CL, 1, { "sample", l, 0.1, 0.5 });
+      check(smp.ok() && smp.out[0]->m == 1 && smp.at(0, 0) == 0 && near(smp.at(0, smp.out[0]->n - 1), length, 1e-12),
+            "sample");
+      check(call(CL, 1, { "sample", l, 0.0, 0.5 }).error == "clothoids:invalid_input", "sample with a zero bound");
+      check(call(CL, 0, { "push_back_list", c, l }).ok() && call(CL, 1, { "num_segments", c }).at(0) > 5,
+            "push_back of a list");
+      check(call(CL, 0, { "push_back_G1", c, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0 }).ok(), "push_back_G1 from a given start");
+      check(call(CL, 0, { "change_origin", c, 3.0, 4.0 }).ok() && call(CL, 1, { "x_begin", c }).at(0) == 3,
+            "change_origin");
+      check(call(CL, 0, { "build_from_curvature", c, 0.0, 0.0, 0.0, { 0, 1, 3 }, { 0, 1, -1 } }).ok() &&
+                near(call(CL, 1, { "theta_end", c }).at(0), 0.5, 1e-14),
+            "build_from_curvature");
+      check(call(CL, 0, { "build_from_curvature", c, 0.0, 0.0, 0.0, { 0, 1, 3 }, { 0, 1 } }).error ==
+                "clothoids:argument",
+            "build_from_curvature: one curvature per abscissa");
+      check(call(CL, 0, { "build_from_nodes", c, { 0, 1 }, { 0, 0 }, { 0, 1 }, { 0, 0 }, { 0, 0 } }).ok() &&
+                call(CL, 1, { "length", c }).at(0) == 1,
+            "build_from_nodes");
+      check(call(CL, 0, { "build_from_nodes", c, { 0, 1 }, { 0, 0 }, { 1, 1 }, { 0, 0 }, { 0, 0 } }).error ==
+                "clothoids:invalid_input",
+            "build_from_nodes: the abscissae must increase");
+      check(call(CL, 0, { "delete", c }).ok(), "delete the part");
+    }
+
     // closest points: 1-based segments, ranges wrapping around the closed list
     Result cp = call(CL, 7, { "closest_point", l, 2.0, 1.0 });
     check(cp.ok() && cp.at(6) >= 1 && cp.at(6) <= 5 && cp.at(4) == 1, "list closest_point");

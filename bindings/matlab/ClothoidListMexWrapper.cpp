@@ -91,9 +91,30 @@ namespace {
     }
   }
 
+  // list.push_back_list(other): the segments of another list (the handle of prhs[2]), or of this one.
+  void do_push_back_list(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 3, 3);
+    ClothoidList &list        = object<ClothoidList>(nrhs, prhs);
+    const ClothoidList &other = objects<ClothoidList>().get(prhs[2]);
+    check(list.push_back(other));
+  }
+
   void do_push_back_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
-    check_call(nlhs, nrhs, 0, 5, 5);
-    ClothoidList &list  = object<ClothoidList>(nrhs, prhs);
+    check_call(nlhs, nrhs, 0, 5, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    if (nrhs == 8) {
+      const double x0     = get_scalar(prhs[2], "x0");
+      const double y0     = get_scalar(prhs[3], "y0");
+      const double theta0 = get_scalar(prhs[4], "theta0");
+      const double x1     = get_scalar(prhs[5], "x1");
+      const double y1     = get_scalar(prhs[6], "y1");
+      const double theta1 = get_scalar(prhs[7], "theta1");
+      check(list.push_back_G1(x0, y0, theta0, x1, y1, theta1));
+      return;
+    }
+    if (nrhs != 5) {
+      raise_usage("wrong number of arguments");
+    }
     const double x1     = get_scalar(prhs[2], "x1");
     const double y1     = get_scalar(prhs[3], "y1");
     const double theta1 = get_scalar(prhs[4], "theta1");
@@ -150,6 +171,39 @@ namespace {
     const Points p            = get_points(prhs, 2);
     const SplineTarget target = get_target(prhs[4]);
     check(list.build_G2_optimal(p.x, p.y, target));
+  }
+
+  // -- Builders from the data at the breakpoints ----------------------------------------------------------------------
+
+  // The array of prhs[i] with the number of elements of the abscissae s.
+  std::span<const double> get_like(const mxArray *a, const char *name, std::size_t n) {
+    const std::span<const double> v = get_array(a, name);
+    if (v.size() != n) {
+      raise("argument", "%s must have the same number of elements as s", name);
+    }
+    return v;
+  }
+
+  void do_build_from_curvature(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 7, 7);
+    ClothoidList &list                  = object<ClothoidList>(nrhs, prhs);
+    const double x0                     = get_scalar(prhs[2], "x0");
+    const double y0                     = get_scalar(prhs[3], "y0");
+    const double theta0                 = get_scalar(prhs[4], "theta0");
+    const std::span<const double> s     = get_array(prhs[5], "s");
+    const std::span<const double> kappa = get_like(prhs[6], "kappa", s.size());
+    check(list.build_from_curvature(x0, y0, theta0, s, kappa));
+  }
+
+  void do_build_from_nodes(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 7, 7);
+    ClothoidList &list                  = object<ClothoidList>(nrhs, prhs);
+    const std::span<const double> s     = get_array(prhs[4], "s");
+    const std::span<const double> x     = get_like(prhs[2], "x", s.size());
+    const std::span<const double> y     = get_like(prhs[3], "y", s.size());
+    const std::span<const double> theta = get_like(prhs[5], "theta", s.size());
+    const std::span<const double> kappa = get_like(prhs[6], "kappa", s.size());
+    check(list.build_from_nodes(x, y, s, theta, kappa));
   }
 
   // -- G2 Hermite builders --------------------------------------------------------------------------------------------
@@ -233,6 +287,34 @@ namespace {
 
   // -- Closure --------------------------------------------------------------------------------------------------------
 
+  // [dx, dy, dtheta, dkappa] = list.joint_gaps(): columns, one row per segment, the last one the gap that closes the
+  // list; a single output is the num_segments x 4 matrix.
+  void do_joint_gaps(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 4, 2, 2);
+    const ClothoidList &list = nonempty(object<ClothoidList>(nrhs, prhs));
+    const std::size_t n      = list.num_segments();
+    double *col[4]{};
+    if (nlhs <= 1) {
+      plhs[0] = new_matrix(n, 4, col[0]);
+      for (std::size_t k = 1; k < 4; ++k) {
+        col[k] = col[0] + k * n;
+      }
+    } else {
+      for (int k = 0; k < nlhs; ++k) {
+        plhs[k] = new_matrix(n, 1, col[k]);
+      }
+    }
+    for (std::size_t i = 0; i < n; ++i) {
+      const clothoids::JointGap g = list.joint_gap(i);
+      const double v[4]           = { g.x, g.y, g.theta, g.kappa };
+      for (std::size_t k = 0; k < 4; ++k) {
+        if (col[k] != nullptr) {
+          col[k][i] = v[k];
+        }
+      }
+    }
+  }
+
   void do_make_closed(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 0, 2, 2);
     object<ClothoidList>(nrhs, prhs).make_closed();
@@ -246,6 +328,26 @@ namespace {
   void do_is_closed(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 1, 2, 2);
     plhs[0] = mxCreateLogicalScalar(object<ClothoidList>(nrhs, prhs).is_closed());
+  }
+
+  // -- Transformations ------------------------------------------------------------------------------------------------
+
+  void do_change_origin(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const double x0    = get_scalar(prhs[2], "x0");
+    const double y0    = get_scalar(prhs[3], "y0");
+    list.change_origin(x0, y0);
+  }
+
+  void do_trim(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    require(!list.empty(), "the list is empty");
+    const double s_begin = get_scalar(prhs[2], "s_begin");
+    const double s_end   = get_scalar(prhs[3], "s_end");
+    require(s_begin <= s_end || list.is_closed(), "s_begin must be <= s_end on an open list");
+    check(list.trim(s_begin, s_end));
   }
 
   // -- Files ----------------------------------------------------------------------------------------------------------
@@ -488,7 +590,12 @@ namespace {
     { "push_back",
       do_push_back,
       "list.push_back(C), list.push_back(x0, y0, theta0, kappa0, dkappa, L) or list.push_back(kappa0, dkappa, L)" },
-    { "push_back_G1", do_push_back_G1, "list.push_back_G1(x1, y1, theta1)" },
+    { "push_back_list", do_push_back_list, "list.push_back(other_list)" },
+    { "push_back_G1",
+      do_push_back_G1,
+      "list.push_back_G1(x1, y1, theta1) or list.push_back_G1(x0, y0, theta0, x1, y1, theta1)" },
+    { "build_from_curvature", do_build_from_curvature, "list.build_from_curvature(x0, y0, theta0, s, kappa)" },
+    { "build_from_nodes", do_build_from_nodes, "list.build_from_nodes(x, y, s, theta, kappa)" },
     { "build_G1", do_build_G1, "list.build_G1(x, y [, theta])" },
     { "build_G2",
       do_build_G2,
@@ -515,6 +622,9 @@ namespace {
     { "make_closed", do_make_closed, "list.make_closed()" },
     { "make_open", do_make_open, "list.make_open()" },
     { "is_closed", do_is_closed, "closed = list.is_closed()" },
+    { "joint_gaps", do_joint_gaps, "[dx, dy, dtheta, dkappa] = list.joint_gaps()" },
+    { "change_origin", do_change_origin, "list.change_origin(x0, y0)" },
+    { "trim", do_trim, "list.trim(s_begin, s_end)" },
     { "save",
       do_write_file<[](std::ostream &o, const ClothoidList &l) {
         return clothoids::save(o, l);

@@ -2,9 +2,11 @@
 
 #include "clothoids_c.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <new>
 #include <span>
@@ -575,6 +577,130 @@ int clothoids_list_eval(int nseg,
     kappa[i]                = c.kappa(l.s);
   }
   return CLOTHOIDS_OK;
+}
+
+int clothoids_list_from_curvature(double x0,
+                                  double y0,
+                                  double theta0,
+                                  int npts,
+                                  const double s[],
+                                  const double kappa[],
+                                  int capacity,
+                                  double clothoids[],
+                                  int nseg[1]) noexcept {
+  ClothoidList L;
+  const std::size_t n = size(npts);
+  const Status st     = L.build_from_curvature(x0, y0, theta0, { s, n }, { kappa, n });
+  return write(L, st, capacity, clothoids, nseg);
+}
+
+int clothoids_list_from_nodes(int npts,
+                              const double x[],
+                              const double y[],
+                              const double s[],
+                              const double theta[],
+                              const double kappa[],
+                              int capacity,
+                              double clothoids[],
+                              int nseg[1]) noexcept {
+  ClothoidList L;
+  const std::size_t n = size(npts);
+  const Status st     = L.build_from_nodes({ x, n }, { y, n }, { s, n }, { theta, n }, { kappa, n });
+  return write(L, st, capacity, clothoids, nseg);
+}
+
+int clothoids_list_trim(int nseg,
+                        const double clothoids[],
+                        int closed,
+                        double s_begin,
+                        double s_end,
+                        int capacity,
+                        double part[],
+                        int nseg_part[1]) noexcept {
+  nseg_part[0] = 0;
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, closed, L); st != Status::ok) {
+    return code(st);
+  }
+  ClothoidList P;
+  const Status st = L.trim(s_begin, s_end, P);
+  return write(P, st, capacity, part, nseg_part);
+}
+
+int clothoids_list_joint_gaps(int nseg, const double clothoids[], double gaps[]) noexcept {
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+    return code(st);
+  }
+  for (std::size_t i = 0; i < L.num_segments(); ++i) {
+    const JointGap g = L.joint_gap(i);
+    gaps[4 * i]      = g.x;
+    gaps[4 * i + 1]  = g.y;
+    gaps[4 * i + 2]  = g.theta;
+    gaps[4 * i + 3]  = g.kappa;
+  }
+  return CLOTHOIDS_OK;
+}
+
+int clothoids_list_length(int nseg,
+                          const double clothoids[],
+                          double offset,
+                          int convention,
+                          double length[1]) noexcept {
+  ClothoidList L;
+  if (!valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+    return code(st);
+  }
+  length[0] = L.length_ISO(convention == CLOTHOIDS_SAE ? -offset : offset);
+  return CLOTHOIDS_OK;
+}
+
+int clothoids_list_bounding_box(int nseg,
+                                const double clothoids[],
+                                double offset,
+                                int convention,
+                                double box[4]) noexcept {
+  ClothoidList L;
+  if (!valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+    return code(st);
+  }
+  const BoundingBox b = L.bounding_box_ISO(convention == CLOTHOIDS_SAE ? -offset : offset);
+  box[0]              = b.x_min;
+  box[1]              = b.y_min;
+  box[2]              = b.x_max;
+  box[3]              = b.y_max;
+  return CLOTHOIDS_OK;
+}
+
+int clothoids_list_sample(int nseg,
+                          const double clothoids[],
+                          double offset,
+                          int convention,
+                          double max_angle,
+                          double max_length,
+                          int capacity,
+                          double s[],
+                          int count[1]) noexcept {
+  count[0] = 0;
+  ClothoidList L;
+  if (capacity < 0 || !valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+    return code(st);
+  }
+  const SampleResult r = L.sample_ISO(max_angle,
+                                      max_length,
+                                      std::span<double>(s, size(capacity)),
+                                      convention == CLOTHOIDS_SAE ? -offset : offset);
+  count[0]             = static_cast<int>(std::min<std::size_t>(r.count, std::numeric_limits<int>::max()));
+  return code(r.status);
 }
 
 int clothoids_closest_point(const double clothoid[6],

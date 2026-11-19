@@ -1,0 +1,19 @@
+Clothoids[ListJointGaps] - Jumps of position, angle and curvature at the joints of a list of clothoids
+
+Calling Sequence
+    ListJointGaps(P)
+
+Parameters
+    P - list of clothoids [x0, y0, theta0, kappa0, dkappa, L], at least one
+
+Description
+  - ListJointGaps returns one [dx, dy, dtheta, dkappa] for each clothoid of P: the start of the next clothoid minus the end of this one, the angle reduced to [-Pi, Pi]. After the last clothoid the next one is the first: the last jumps are the gap that closes the list, all zero for a list that closes with continuous angle and curvature.
+  - The jumps of a G2 list are zero but for the last one; those of a G1 list have dkappa different from zero.
+
+Examples
+    > with(Clothoids):
+    > ListJointGaps(ListG1([0, 1, 2, 3], [0, 1, 0, 1]));
+    > ListJointGaps(ListG2Cyclic([0, 2, 2, 0, 0], [0, 0, 2, 2, 0]))[4];
+
+See Also
+    Clothoids, ListG1, ListG2

@@ -504,6 +504,102 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  // -- Offset lengths, trims and lists of piecewise linear curvature -------------------------------------------------
+
+  void offset_lengths() {
+    Uniform U;
+    std::fprintf(out, "inline constexpr OffsetLengthRow offset_lengths[] = {\n");
+    for (int k = 0; k < 60; ++k) {
+      const real_type a[6] = { U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U() };
+      const real_type offs = k % 6 == 0 ? 0 : 2 * U();  // also past the cusps of the offset curves
+      G2lib::ClothoidCurve C{ "C" };
+      C.build(a[0], a[1], a[2], a[3], a[4], a[5]);
+      std::fprintf(out, "  {");
+      emit_curve(C);
+      std::fprintf(out, ", %.17g, %.17g},\n", offs, C.length_ISO(offs));
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
+  void list_trims() {
+    Uniform U;
+    std::vector<std::string> rows;
+    for (int k = 0; k < 6; ++k) {
+      const int n = 4 + k;
+      std::vector<real_type> x, y;
+      for (int i = 0; i < n; ++i) {
+        x.push_back(i + 0.4 * U());
+        y.push_back(2 * U());
+      }
+      G2lib::ClothoidList L{ "L" };
+      L.build_G2(n, x.data(), y.data(), 0.4 * U(), 0.4 * U());
+      const std::string name = "trim_list_" + std::to_string(k);
+      emit_list(name, L);
+      const real_type len = L.length();
+      for (int j = 0; j < 3; ++j) {
+        // inside the list, between abscissae random enough to miss the breakpoints
+        const real_type s_begin = len * (0.25 + 0.2 * U());
+        const real_type s_end   = j == 2 ? s_begin + 0.01 * len * (1.5 + U()) : len * (0.75 + 0.2 * U());
+        G2lib::ClothoidList part{ "part" };
+        L.trim(s_begin, s_end, part);
+        const std::string pname = name + "_part_" + std::to_string(j);
+        emit_list(pname, part);
+        char buf[256];
+        std::snprintf(buf,
+                      sizeof(buf),
+                      "  {%s, %d, %.17g, %.17g, %s, %d},\n",
+                      name.c_str(),
+                      L.num_segments(),
+                      s_begin,
+                      s_end,
+                      pname.c_str(),
+                      part.num_segments());
+        rows.emplace_back(buf);
+      }
+    }
+    std::fprintf(out, "inline constexpr ListTrimRow list_trims[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+  }
+
+  void curvature_lists() {
+    Uniform U;
+    std::vector<std::string> rows;
+    for (int k = 0; k < 8; ++k) {
+      const int n = 2 + k;
+      std::vector<real_type> s{ 2 * U() }, kappa{ U() };
+      for (int i = 1; i < n; ++i) {
+        s.push_back(s.back() + 1.5 + U());
+        kappa.push_back(1.5 * U());
+      }
+      const real_type x0 = U(), y0 = U(), theta0 = 3 * U();
+      G2lib::ClothoidList L{ "L" };
+      L.build(x0, y0, theta0, n, s.data(), kappa.data());
+      const std::string name = "curvature_list_" + std::to_string(k);
+      emit_array((name + "_s").c_str(), s);
+      emit_array((name + "_kappa").c_str(), kappa);
+      emit_list(name, L);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {%.17g, %.17g, %.17g, %s_s, %s_kappa, %d, %s, %d},\n",
+                    x0,
+                    y0,
+                    theta0,
+                    name.c_str(),
+                    name.c_str(),
+                    n,
+                    name.c_str(),
+                    L.num_segments());
+      rows.emplace_back(buf);
+    }
+    std::fprintf(out, "inline constexpr CurvatureListRow curvature_lists[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -852,6 +948,9 @@ int main(int argc, char **argv) {
   files();
   curve_intersections();
   list_intersections();
+  offset_lengths();
+  list_trims();
+  curvature_lists();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

@@ -30,20 +30,25 @@ classdef ClothoidList < CurveBase
 
     function push_back(self, varargin)
       % list.push_back(C) appends a copy of the ClothoidCurve C.
+      % list.push_back(other) appends the segments of the ClothoidList other (or of list itself).
       % list.push_back(x0, y0, theta0, kappa0, dkappa, L) appends the clothoid with the given parameters.
       % list.push_back(kappa0, dkappa, L) appends a clothoid starting at the end of the list (not empty).
+      % It is not checked that the new segments start where the list ends.
       if nargin == 2 && isa(varargin{1}, 'ClothoidCurve')
         pars = num2cell(varargin{1}.get_pars());
         ClothoidListMexWrapper('push_back', self.objectHandle, pars{:});
+      elseif nargin == 2 && isa(varargin{1}, 'ClothoidList')
+        ClothoidListMexWrapper('push_back_list', self.objectHandle, varargin{1}.objectHandle);
       else
         ClothoidListMexWrapper('push_back', self.objectHandle, varargin{:});
       end
     end
 
-    function push_back_G1(self, x1, y1, theta1)
+    function push_back_G1(self, varargin)
       % list.push_back_G1(x1, y1, theta1) appends the G1 clothoid from the end of the list (not empty) to (x1, y1)
       % with angle theta1.
-      ClothoidListMexWrapper('push_back_G1', self.objectHandle, x1, y1, theta1);
+      % list.push_back_G1(x0, y0, theta0, x1, y1, theta1) appends the G1 clothoid from (x0, y0) with angle theta0.
+      ClothoidListMexWrapper('push_back_G1', self.objectHandle, varargin{:});
     end
 
     % -- Builders through points ---------------------------------------------------------------------------------------
@@ -72,6 +77,21 @@ classdef ClothoidList < CurveBase
       % list.build_G2_optimal(x, y, target) is the G2 spline through the points whose end angles minimize target:
       % 'min_end_dkappa', 'min_end_lengths', 'min_length', 'min_kappa2', 'min_dkappa2' or 'min_jerk2'.
       ClothoidListMexWrapper('build_G2_optimal', self.objectHandle, x, y, char(target));
+    end
+
+    % -- Builders from the data at the breakpoints ---------------------------------------------------------------------
+
+    function build_from_curvature(self, x0, y0, theta0, s, kappa)
+      % list.build_from_curvature(x0, y0, theta0, s, kappa) is the list from (x0, y0) with angle theta0 whose curvature
+      % goes linearly from kappa(k) to kappa(k + 1) between the increasing abscissae s(k) and s(k + 1).
+      ClothoidListMexWrapper('build_from_curvature', self.objectHandle, x0, y0, theta0, s, kappa);
+    end
+
+    function build_from_nodes(self, x, y, s, theta, kappa)
+      % list.build_from_nodes(x, y, s, theta, kappa) is the list with segment k from the state x(k), y(k), theta(k),
+      % kappa(k) at the abscissa s(k) to the abscissa s(k + 1), where its curvature reaches kappa(k + 1): the inverse
+      % of get_XY and get_STK.
+      ClothoidListMexWrapper('build_from_nodes', self.objectHandle, x, y, s, theta, kappa);
     end
 
     % -- G2 Hermite builders -------------------------------------------------------------------------------------------
@@ -135,6 +155,22 @@ classdef ClothoidList < CurveBase
       i = ClothoidListMexWrapper('find_segment', self.objectHandle, s);
     end
 
+    function [s, theta, kappa] = get_STK(self)
+      % [s, theta, kappa] = list.get_STK() are the abscissae, the angles and the curvatures at the breakpoints: the
+      % start of each clothoid, then the end of the list (rows of num_segments() + 1 values).
+      P = self.segments();
+      s = self.abscissae();
+      theta = [P(:, 3).', self.theta_end()];
+      kappa = [P(:, 4).', self.kappa_end()];
+    end
+
+    function [x, y] = get_XY(self)
+      % [x, y] = list.get_XY() are the points at the breakpoints, as get_STK.
+      P = self.segments();
+      x = [P(:, 1).', self.x_end()];
+      y = [P(:, 2).', self.y_end()];
+    end
+
     % -- Closest point in a range --------------------------------------------------------------------------------------
 
     function varargout = closest_point_in_range(self, qx, qy, first, last, varargin)
@@ -171,6 +207,28 @@ classdef ClothoidList < CurveBase
     function closed = is_closed(self)
       % closed = list.is_closed() is true when the list is closed.
       closed = ClothoidListMexWrapper('is_closed', self.objectHandle);
+    end
+
+    function varargout = joint_gaps(self)
+      % [dx, dy, dtheta, dkappa] = list.joint_gaps() are the jumps at the joints, one per clothoid: the start of the
+      % next clothoid minus the end of this one, the angle in [-pi, pi]; the last ones go from the end of the list to
+      % its start (the gap that closes it). G = list.joint_gaps() returns them as a num_segments x 4 matrix.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('joint_gaps', self.objectHandle);
+    end
+
+    % -- Transformations -----------------------------------------------------------------------------------------------
+
+    function change_origin(self, x0, y0)
+      % list.change_origin(x0, y0) translates the list so that it starts at (x0, y0).
+      ClothoidListMexWrapper('change_origin', self.objectHandle, x0, y0);
+    end
+
+    function trim(self, s_begin, s_end)
+      % list.trim(s_begin, s_end) keeps the part of the list between the two abscissae, as an open list starting at
+      % abscissa 0. On a closed list the part goes forward from s_begin to s_end, across the closing point; on an open
+      % list s_begin <= s_end and the range is clipped to [0, L].
+      ClothoidListMexWrapper('trim', self.objectHandle, s_begin, s_end);
     end
 
     % -- Files ---------------------------------------------------------------------------------------------------------
