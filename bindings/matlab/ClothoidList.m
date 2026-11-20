@@ -5,6 +5,7 @@ classdef ClothoidList < CurveBase
   %   list.build_G1(x, y [, theta])           G1 clothoids through the points
   %   list.build_biarc_G1(x, y [, theta])     biarcs (pairs of circle arcs) through the points
   %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
+  %   list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) the Dubins path
   %   list.build_G2(x, y, theta0, theta1)     G2 spline with assigned end angles (and curvatures, see build_G2)
   %   list.build_G2_cyclic(x, y)              periodic G2 spline
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
@@ -123,6 +124,16 @@ classdef ClothoidList < CurveBase
       % list.build_biarc_3P(x0, y0, x1, y1, x2, y2) is the biarc from (x0, y0) to (x2, y2) whose arcs meet at
       % (x1, y1).
       ClothoidListMexWrapper('build_biarc_3P', self.objectHandle, x0, y0, x1, y1, x2, y2);
+    end
+
+    function [type, gradient] = build_dubins(self, x0, y0, theta0, x1, y1, theta1, k_max)
+      % [type, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) is the shortest path from (x0, y0)
+      % with angle theta0 to (x1, y1) with angle theta1 whose curvature is at most k_max in absolute value: three
+      % circle arcs of curvature +-k_max or segments, some of length 0. type is its kind, 'LSL', 'RSR', 'LSR', 'RSL',
+      % 'LRL' or 'RLR'; gradient the derivatives of its length with respect to theta0 and theta1.
+      [code, gradient] = ClothoidListMexWrapper('build_dubins', self.objectHandle, x0, y0, theta0, x1, y1, theta1, k_max);
+      names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
+      type = names{code + 1};
     end
 
     function iter = build_G2_3arc(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)

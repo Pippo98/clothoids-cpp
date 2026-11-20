@@ -24,7 +24,7 @@ Clothoids := module()
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
          G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
-         ListBiarc, SplineAngles, SplineAnglesCyclic,
+         ListBiarc, Dubins, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -161,6 +161,13 @@ Clothoids := module()
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["dubins"] := define_external('clothoids_dubins',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_k_max'::float[8], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_type'::ARRAY(datatype = integer[4]),
+      'arg_gradient'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["spline_angles"] := define_external('clothoids_spline_angles',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
@@ -651,6 +658,22 @@ Clothoids := module()
       ListOutput("ListBiarc", max(1, 2 * (n - 1)),
                  (cap, out, nseg) -> ext["list_biarc_guess"](n, X, Y, cap, out, nseg))
     end if
+  end proc;
+
+  # Dubins path: the shortest path between two states with bounded curvature.
+  Dubins := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+                 y1::realcons, theta1::realcons, k_max::realcons)
+    description "The shortest path between two points with their angles, with bounded curvature";
+    local out, kind, grad;
+    Init();
+    out  := Array(1 .. 18, datatype = float[8]);
+    kind := Array(1 .. 1, datatype = integer[4]);
+    grad := Array(1 .. 2, datatype = float[8]);
+    Check(ext["dubins"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                        evalf(y1), evalf(theta1), evalf(k_max), out, kind,
+                        grad), "Dubins");
+    [Unflatten(out, 3), ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"][kind[1] + 1],
+     convert(grad, list)]
   end proc;
 
   # Angles of the G2 spline through the points (x[i], y[i]).

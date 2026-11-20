@@ -202,6 +202,15 @@ namespace clothoids {
     return push_back(biarc.segments[1]);
   }
 
+  Status ClothoidListBase::push_back(const DubinsResult &path) noexcept {
+    if (const Status st = reserve_storage(m_size + 3); st != Status::ok) {
+      return st;
+    }
+    push_back(path.segments[0]);
+    push_back(path.segments[1]);
+    return push_back(path.segments[2]);
+  }
+
   Status ClothoidListBase::push_back(const ClothoidListBase &other) noexcept {
     const std::size_t n = other.m_size;
     if (const Status st = reserve_storage(m_size + n); st != Status::ok) {

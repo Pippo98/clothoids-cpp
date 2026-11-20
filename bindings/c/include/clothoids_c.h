@@ -350,6 +350,38 @@ CLOTHOIDS_C_API int clothoids_list_biarc_guess(int npts,
 
 /** @} */
 
+/** @name Dubins paths
+ * @{
+ */
+
+/**
+ * @brief The shortest path from (x0, y0) with angle theta0 to (x1, y1) with angle theta1 whose curvature is at most
+ *        k_max in absolute value, see clothoids::build_dubins().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final tangent angle, in radians.
+ * @param k_max Largest curvature, > 0.
+ * @param[out] clothoids The three arcs or segments, some of length 0.
+ * @param[out] type The kind of the path: 0 LSL, 1 RSR, 2 LSR, 3 RSL, 4 LRL, 5 RLR.
+ * @param[out] gradient The derivatives of the length with respect to theta0 and theta1.
+ * @return The status of clothoids::build_dubins().
+ */
+CLOTHOIDS_C_API int clothoids_dubins(double x0,
+                                     double y0,
+                                     double theta0,
+                                     double x1,
+                                     double y1,
+                                     double theta1,
+                                     double k_max,
+                                     double clothoids[18],
+                                     int type[1],
+                                     double gradient[2]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
 /** @name Spline angles
  * Angles at the points of a G2 clothoid spline, see @ref spline_g2.
  * @{

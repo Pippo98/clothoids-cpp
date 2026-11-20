@@ -1,0 +1,198 @@
+#include <algorithm>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <cmath>
+#include <limits>
+#include <random>
+#include <string>
+
+#include "clothoids/clothoid_list.hpp"
+#include "clothoids/dubins.hpp"
+#include "data/reference_data.hpp"
+#include "test_helpers.hpp"
+
+using Catch::Matchers::WithinAbs;
+using clothoids::DubinsResult;
+using clothoids::DubinsType;
+using clothoids::Status;
+
+namespace {
+
+  constexpr double pi     = clothoids::pi;
+  constexpr double two_pi = 2 * pi;
+
+  double mod2pi(double a) {
+    a = std::fmod(a, two_pi);
+    return a < 0 ? a + two_pi : a;
+  }
+
+  // Shortest length over the six kinds by the closed forms of Shkel and Lumelsky (as in A. Walker's dubins.c), in units
+  // of the turning radius: an implementation independent of the one of the library.
+  double walker_length(double alpha, double beta, double d) {
+    const double sa = std::sin(alpha), sb = std::sin(beta), ca = std::cos(alpha), cb = std::cos(beta);
+    const double c_ab = std::cos(alpha - beta);
+    double best       = std::numeric_limits<double>::infinity();
+    // LSL
+    double p2 = 2 + d * d - 2 * c_ab + 2 * d * (sa - sb);
+    if (p2 >= 0) {
+      const double tmp = std::atan2(cb - ca, d + sa - sb);
+      best             = std::min(best, mod2pi(tmp - alpha) + std::sqrt(p2) + mod2pi(beta - tmp));
+    }
+    // RSR
+    p2 = 2 + d * d - 2 * c_ab + 2 * d * (sb - sa);
+    if (p2 >= 0) {
+      const double tmp = std::atan2(ca - cb, d - sa + sb);
+      best             = std::min(best, mod2pi(alpha - tmp) + std::sqrt(p2) + mod2pi(tmp - beta));
+    }
+    // LSR
+    p2 = -2 + d * d + 2 * c_ab + 2 * d * (sa + sb);
+    if (p2 >= 0) {
+      const double p   = std::sqrt(p2);
+      const double tmp = std::atan2(-ca - cb, d + sa + sb) - std::atan2(-2.0, p);
+      best             = std::min(best, mod2pi(tmp - alpha) + p + mod2pi(tmp - beta));
+    }
+    // RSL
+    p2 = -2 + d * d + 2 * c_ab - 2 * d * (sa + sb);
+    if (p2 >= 0) {
+      const double p   = std::sqrt(p2);
+      const double tmp = std::atan2(ca + cb, d - sa - sb) - std::atan2(2.0, p);
+      best             = std::min(best, mod2pi(alpha - tmp) + p + mod2pi(beta - tmp));
+    }
+    // RLR
+    double tmp = (6 - d * d + 2 * c_ab + 2 * d * (sa - sb)) / 8;
+    if (std::abs(tmp) <= 1) {
+      const double p = mod2pi(two_pi - std::acos(tmp));
+      const double t = mod2pi(alpha - std::atan2(ca - cb, d - sa + sb) + p / 2);
+      best           = std::min(best, t + p + mod2pi(alpha - beta - t + p));
+    }
+    // LRL
+    tmp = (6 - d * d + 2 * c_ab + 2 * d * (sb - sa)) / 8;
+    if (std::abs(tmp) <= 1) {
+      const double p = mod2pi(two_pi - std::acos(tmp));
+      const double t = mod2pi(-alpha - std::atan2(ca - cb, d + sa - sb) + p / 2);
+      best           = std::min(best, t + p + mod2pi(beta - alpha - t + p));
+    }
+    return best;
+  }
+
+  // The path goes from state 0 to state 1, turning with curvature +-k_max or going straight as its kind says.
+  void check_path(const DubinsResult &r,
+                  double x0,
+                  double y0,
+                  double theta0,
+                  double x1,
+                  double y1,
+                  double theta1,
+                  double k_max) {
+    REQUIRE(r.ok());
+    CHECK(r.segments[0].x_begin() == x0);
+    CHECK(r.segments[0].y_begin() == y0);
+    CHECK(r.segments[0].theta_begin() == theta0);
+    for (std::size_t k = 0; k < 3; ++k) {
+      CHECK(r.segments[k].dkappa() == 0);
+      CHECK(r.segments[k].length() >= 0);
+      if (k > 0) {
+        CHECK_THAT(r.segments[k].x_begin(), WithinAbs(r.segments[k - 1].x_end(), 1e-14));
+        CHECK_THAT(r.segments[k].y_begin(), WithinAbs(r.segments[k - 1].y_end(), 1e-14));
+        CHECK(r.segments[k].theta_begin() == r.segments[k - 1].theta_end());
+      }
+    }
+    CHECK_THAT(r.segments[2].x_end(), WithinAbs(x1, 1e-11));
+    CHECK_THAT(r.segments[2].y_end(), WithinAbs(y1, 1e-11));
+    CHECK(test::angle_distance(r.segments[2].theta_end(), theta1) < 1e-11);
+    const std::string_view name = clothoids::to_string(r.type);
+    for (std::size_t k = 0; k < 3; ++k) {
+      const double expected = name[k] == 'L' ? k_max : name[k] == 'R' ? -k_max : 0;
+      CHECK(r.segments[k].kappa_begin() == expected);
+    }
+  }
+
+}  // namespace
+
+TEST_CASE("Dubins paths match the original library", "[dubins]") {
+  for (const auto &row : reference::dubins_paths) {
+    const DubinsResult r = clothoids::build_dubins(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1, row.k_max);
+    REQUIRE(row.ok == 1);
+    check_path(r, row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1, row.k_max);
+    CHECK(static_cast<int>(r.type) == row.type);
+    for (std::size_t k = 0; k < 3; ++k) {
+      CHECK(test::curve_distance(r.segments[k], row.arcs[k]) < 1e-12);
+    }
+    CHECK_THAT(r.length_gradient.d_theta0, WithinAbs(row.grad[0], 1e-12));
+    CHECK_THAT(r.length_gradient.d_theta1, WithinAbs(row.grad[1], 1e-12));
+  }
+}
+
+TEST_CASE("Dubins paths are the shortest ones", "[dubins]") {
+  std::mt19937 gen(7);
+  std::uniform_real_distribution<double> U(-1, 1);
+  for (int k = 0; k < 2000; ++k) {
+    const double x0 = U(gen), y0 = U(gen), theta0 = 4 * U(gen), theta1 = 4 * U(gen);
+    const double r = 3 * (U(gen) + 1), w = 4 * U(gen), k_max = 0.5 + (U(gen) + 1);
+    const double x1 = x0 + r * std::cos(w), y1 = y0 + r * std::sin(w);
+    const DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+    INFO("case " << k << ": " << clothoids::to_string(p.type));
+    check_path(p, x0, y0, theta0, x1, y1, theta1, k_max);
+    const double th = std::atan2(y1 - y0, x1 - x0);
+    const double L  = walker_length(mod2pi(theta0 - th), mod2pi(theta1 - th), k_max * std::hypot(x1 - x0, y1 - y0));
+    CHECK_THAT(p.length() * k_max, WithinAbs(L, 1e-9));
+  }
+}
+
+TEST_CASE("the gradient of the length of a Dubins path", "[dubins]") {
+  std::mt19937 gen(11);
+  std::uniform_real_distribution<double> U(-1, 1);
+  int checked = 0;
+  for (int k = 0; k < 400; ++k) {
+    const double x0 = U(gen), y0 = U(gen), theta0 = 3 * U(gen), theta1 = 3 * U(gen);
+    const double r = 0.2 + 3 * (U(gen) + 1), w = 3 * U(gen), k_max = 0.5 + (U(gen) + 1);
+    const double x1 = x0 + r * std::cos(w), y1 = y0 + r * std::sin(w);
+    const DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+    REQUIRE(p.ok());
+    const double h         = 1e-6;
+    const DubinsResult a0p = clothoids::build_dubins(x0, y0, theta0 + h, x1, y1, theta1, k_max);
+    const DubinsResult a0m = clothoids::build_dubins(x0, y0, theta0 - h, x1, y1, theta1, k_max);
+    const DubinsResult a1p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1 + h, k_max);
+    const DubinsResult a1m = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1 - h, k_max);
+    // only where the kind does not change, and away from the arcs of length 0 (a corner of the length)
+    const bool same = a0p.type == p.type && a0m.type == p.type && a1p.type == p.type && a1m.type == p.type;
+    bool smooth     = true;
+    for (const auto &c : p.segments) {
+      smooth = smooth && (c.length() > 1e-4 || c.kappa_begin() == 0);
+    }
+    if (!same || !smooth) {
+      continue;
+    }
+    ++checked;
+    INFO("case " << k << ": " << clothoids::to_string(p.type));
+    CHECK_THAT(p.length_gradient.d_theta0, WithinAbs((a0p.length() - a0m.length()) / (2 * h), 1e-6));
+    CHECK_THAT(p.length_gradient.d_theta1, WithinAbs((a1p.length() - a1m.length()) / (2 * h), 1e-6));
+  }
+  CHECK(checked > 300);
+}
+
+TEST_CASE("Dubins paths", "[dubins]") {
+  // straight ahead: a segment between two arcs of length 0
+  DubinsResult p = clothoids::build_dubins(0, 0, 0, 5, 0, 0, 1);
+  check_path(p, 0, 0, 0, 5, 0, 0, 1);
+  CHECK_THAT(p.length(), WithinAbs(5, 1e-14));
+  CHECK_THAT(p.segments[1].length(), WithinAbs(5, 1e-14));
+  // a half circle to the left, radius 1
+  p = clothoids::build_dubins(0, 0, 0, 0, 2, pi, 1);
+  check_path(p, 0, 0, 0, 0, 2, pi, 1);
+  CHECK_THAT(p.length(), WithinAbs(pi, 1e-14));
+  // the same point with the opposite heading: a loop
+  p = clothoids::build_dubins(1, 1, 0, 1, 1, pi, 2);
+  check_path(p, 1, 1, 0, 1, 1, pi, 2);
+  CHECK(p.length() > 0);
+  CHECK(std::string(clothoids::to_string(DubinsType::RLR)) == "RLR");
+  // the list of the three segments
+  clothoids::ClothoidList L;
+  REQUIRE(L.push_back(p) == Status::ok);
+  CHECK(L.num_segments() == 3);
+  CHECK_THAT(L.length(), WithinAbs(p.length(), 1e-15));
+  // bad input
+  CHECK(clothoids::build_dubins(0, 0, 0, 1, 1, 0, 0).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins(0, 0, 0, 1, 1, 0, -1).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins(0, 0, NAN, 1, 1, 0, 1).status == Status::invalid_input);
+}

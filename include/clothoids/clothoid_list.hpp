@@ -11,6 +11,7 @@
 #include "clothoids/arcs.hpp"
 #include "clothoids/clothoid_curve.hpp"
 #include "clothoids/config.hpp"
+#include "clothoids/dubins.hpp"
 #include "clothoids/g2_hermite.hpp"
 #include "clothoids/spline_g2.hpp"
 #include "clothoids/types.hpp"
@@ -151,6 +152,11 @@ namespace clothoids {
     /// @param biarc The biarc, see build_biarc().
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const BiarcResult &biarc) noexcept;
+
+    /// @brief Appends the three segments of a Dubins path, or none of them; those of length 0 too.
+    /// @param path The path, see build_dubins().
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const DubinsResult &path) noexcept;
 
     /// @brief Appends the segments of another list, or of this one, or none of them; it is not checked that they
     /// start where the list ends, and the closure flag is not changed.

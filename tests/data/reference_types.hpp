@@ -269,4 +269,20 @@ namespace reference {
     int nseg;
   };
 
+  // Dubins path (Dubins::build): type is the index of the kind, LSL RSR LSR RSL LRL RLR; grad the derivatives of the
+  // length with respect to theta0 and theta1.
+  struct DubinsRow {
+    double x0;
+    double y0;
+    double theta0;
+    double x1;
+    double y1;
+    double theta1;
+    double k_max;
+    int ok;
+    int type;
+    CurveParams arcs[3];
+    double grad[2];
+  };
+
 }  // namespace reference

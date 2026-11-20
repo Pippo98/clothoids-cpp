@@ -90,6 +90,7 @@ typedef int (*list_sample_fn)(int, const double *, double, int, double, double, 
 typedef int (*segment_fn)(double, double, double, double, double *);
 typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
 typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
+typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -132,6 +133,7 @@ int main(int argc, char **argv) {
   g1_fn biarc;
   list_g1_fn list_biarc;
   list_g1_guess_fn list_biarc_guess;
+  dubins_fn dubins;
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
   list_eval_fn list_eval;
@@ -187,6 +189,7 @@ int main(int argc, char **argv) {
   LOAD(biarc_3p, "clothoids_biarc_3P");
   LOAD(list_biarc, "clothoids_list_biarc");
   LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
+  LOAD(dubins, "clothoids_dubins");
   LOAD(list_g1, "clothoids_list_G1");
   LOAD(list_g1g, "clothoids_list_G1_guess");
   LOAD(list_g2, "clothoids_list_G2");
@@ -361,6 +364,16 @@ int main(int argc, char **argv) {
         "list of biarcs, guessed angles");
   check(list_biarc_guess(5, x, y, 7, segs, &nseg) == CLOTHOIDS_CAPACITY_EXCEEDED && nseg == 0,
         "list of biarcs capacity");
+
+  /* Dubins paths: a half circle to the left */
+  {
+    double three[18], grad[2];
+    int kind = -1;
+    check(dubins(0, 0, 0, 0, 2, 3.141592653589793, 1, three, &kind, grad) == CLOTHOIDS_OK && kind == 0 &&
+              near(three[5] + three[11] + three[17], 3.141592653589793, 1e-14) && three[3] == 1,
+          "Dubins path");
+    check(dubins(0, 0, 0, 0, 2, 0, 0, three, &kind, grad) == CLOTHOIDS_INVALID_INPUT, "Dubins path with k_max = 0");
+  }
 
   /* the curvature is continuous along a G2 list */
   check(list_g2(5, x, y, 0.3, -0.2, 8, segs, &nseg) == CLOTHOIDS_OK, "list G2 again");

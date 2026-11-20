@@ -715,6 +715,40 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  // -- Dubins paths ---------------------------------------------------------------------------------------------------
+
+  void dubins() {
+    Uniform U;
+    std::fprintf(out, "inline constexpr DubinsRow dubins_paths[] = {\n");
+    for (int k = 0; k < 120; ++k) {
+      // from far apart (CSC) to close (CCC) points, in units of the turning radius; every 20th pair coincides
+      const real_type x0 = U(), y0 = U(), theta0 = 4 * U(), theta1 = 4 * U();
+      const real_type r = k % 20 == 0 ? 0 : 0.1 + 2 * (U() + 1), w = 4 * U();
+      const real_type x1 = x0 + r * std::cos(w), y1 = y0 + r * std::sin(w);
+      const real_type k_max = 0.5 + 1.5 * (U() + 1);
+      G2lib::Dubins D{ "D" };
+      const bool ok = D.build(x0, y0, theta0, x1, y1, theta1, k_max);
+      std::fprintf(out,
+                   "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, %d, {",
+                   x0,
+                   y0,
+                   theta0,
+                   x1,
+                   y1,
+                   theta1,
+                   k_max,
+                   ok,
+                   static_cast<int>(D.icode()));
+      emit_arc(D.C0());
+      std::fprintf(out, ", ");
+      emit_arc(D.C1());
+      std::fprintf(out, ", ");
+      emit_arc(D.C2());
+      std::fprintf(out, "}, {%.17g, %.17g}},\n", D.length_Dalpha(), D.length_Dbeta());
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -1067,6 +1101,7 @@ int main(int argc, char **argv) {
   list_trims();
   curvature_lists();
   arcs();
+  dubins();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

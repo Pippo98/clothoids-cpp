@@ -411,6 +411,9 @@ namespace {
             "build_biarc_G1");
       check(call(CL, 0, { "build_biarc_3P", bi, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 }).error == "clothoids:invalid_input",
             "build_biarc_3P with coincident points is an error");
+      Result dub = call(CL, 2, { "build_dubins", bi, 0.0, 0.0, 0.0, 0.0, 2.0, std::acos(-1.0), 1.0 });
+      check(dub.ok() && dub.at(0) == 0 && dub.out[1]->n == 2 && call(CL, 1, { "num_segments", bi }).at(0) == 3,
+            "build_dubins");
       check(call(CL, 0, { "delete", bi }).ok(), "delete the biarcs");
       Result gaps = call(CL, 4, { "joint_gaps", l });
       check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),

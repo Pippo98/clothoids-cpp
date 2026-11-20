@@ -279,6 +279,23 @@ tc.verifyEqual(L.theta(s(3)), 0, 'AbsTol', 1e-14);
 tc.verifyError(@() L.build_biarc_G1([0 1 1], [0 0 0]), 'clothoids:invalid_input');
 end
 
+function testDubins(tc)
+L = ClothoidList();
+[type, g] = L.build_dubins(0, 0, 0, 0, 2, pi, 1);
+tc.verifyEqual(type, 'LSL');
+tc.verifyEqual(L.num_segments(), 3);
+tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
+tc.verifySize(g, [1 2]);
+[~, g] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);
+M = ClothoidList();
+h = 1e-6;
+M.build_dubins(0, 0, 0.3 + h, 4, 1, -0.5, 1.5);
+Lp = M.length();
+M.build_dubins(0, 0, 0.3 - h, 4, 1, -0.5, 1.5);
+tc.verifyEqual(g(1), (Lp - M.length()) / (2 * h), 'AbsTol', 1e-6);
+tc.verifyError(@() L.build_dubins(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
+end
+
 function testIntersect(tc)
 line = ClothoidCurve(-2, 0, 0, 0, 0, 4);
 circle = ClothoidCurve(1, 0, pi / 2, 1, 0, 2 * pi);

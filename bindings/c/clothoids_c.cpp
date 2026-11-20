@@ -463,6 +463,28 @@ int clothoids_list_biarc_guess(int npts,
   return write(L, st, capacity, clothoids, nseg);
 }
 
+int clothoids_dubins(double x0,
+                     double y0,
+                     double theta0,
+                     double x1,
+                     double y1,
+                     double theta1,
+                     double k_max,
+                     double clothoids[18],
+                     int type[1],
+                     double gradient[2]) noexcept {
+  const DubinsResult r = build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+  if (r.ok()) {
+    for (std::size_t i = 0; i < 3; ++i) {
+      write(r.segments[i], clothoids + 6 * i);
+    }
+    type[0]     = static_cast<int>(r.type);
+    gradient[0] = r.length_gradient.d_theta0;
+    gradient[1] = r.length_gradient.d_theta1;
+  }
+  return code(r.status);
+}
+
 int clothoids_spline_angles(int npts,
                             const double x[],
                             const double y[],

@@ -281,6 +281,30 @@ namespace {
     check(list.push_back(r));
   }
 
+  // [code, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max): the list of the three segments, the
+  // kind of the path (0 LSL .. 5 RLR, named by ClothoidList.m) and the derivatives of its length with respect to
+  // theta0 and theta1.
+  void do_build_dubins(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 9, 9);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    double a[7];
+    const char *names[] = { "x0", "y0", "theta0", "x1", "y1", "theta1", "k_max" };
+    for (int i = 0; i < 7; ++i) {
+      a[i] = get_scalar(prhs[i + 2], names[i]);
+    }
+    const clothoids::DubinsResult r = clothoids::build_dubins(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    check(r.status);
+    list.clear();
+    check(list.push_back(r));
+    plhs[0] = new_scalar(static_cast<double>(r.type));
+    if (nlhs > 1) {
+      double *g = nullptr;
+      plhs[1]   = new_matrix(1, 2, g);
+      g[0]      = r.length_gradient.d_theta0;
+      g[1]      = r.length_gradient.d_theta1;
+    }
+  }
+
   void do_build_G2_3arc_fixed_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 1, 12, 12);
     ClothoidList &list   = object<ClothoidList>(nrhs, prhs);
@@ -657,6 +681,7 @@ namespace {
     { "build_biarc_G1", do_build_biarc_G1, "list.build_biarc_G1(x, y [, theta])" },
     { "build_biarc", do_build_biarc<clothoids::build_biarc>, "list.build_biarc(x0, y0, theta0, x1, y1, theta1)" },
     { "build_biarc_3P", do_build_biarc<clothoids::build_biarc_3P>, "list.build_biarc_3P(x0, y0, x1, y1, x2, y2)" },
+    { "build_dubins", do_build_dubins, "[type, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max)" },
     { "build_G2",
       do_build_G2,
       "list.build_G2(x, y, theta0, theta1) or list.build_G2(x, y, theta0, kappa0, theta1, kappa1)" },

@@ -377,6 +377,25 @@ class TestArcs(unittest.TestCase):
         self.assertEqual(lst.build_biarc_G1([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
 
 
+class TestDubins(unittest.TestCase):
+    def test_dubins(self):
+        p = cl.build_dubins(0, 0, 0, 0, 2, math.pi, 1)
+        self.assertTrue(p.ok)
+        self.assertEqual(p.type, cl.DubinsType.LSL)
+        self.assertAlmostEqual(p.length, math.pi, places=14)
+        self.assertEqual(len(p.segments), 3)
+        h = 1e-6
+        a = cl.build_dubins(0, 0, 0.3 + h, 4, 1, -0.5, 1.5).length
+        b = cl.build_dubins(0, 0, 0.3 - h, 4, 1, -0.5, 1.5).length
+        q = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)
+        self.assertAlmostEqual(q.length_gradient.d_theta0, (a - b) / (2 * h), places=6)
+        lst = cl.ClothoidList()
+        lst.push_back(q)
+        self.assertEqual(lst.num_segments, 3)
+        self.assertAlmostEqual(lst.length, q.length, places=14)
+        self.assertEqual(cl.build_dubins(0, 0, 0, 1, 1, 0, 0).status, cl.Status.invalid_input)
+
+
 class TestOffsetsAndParts(unittest.TestCase):
     def setUp(self):
         self.list = cl.ClothoidList()

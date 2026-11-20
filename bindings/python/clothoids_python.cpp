@@ -705,6 +705,36 @@ PYBIND11_MODULE(clothoids, m) {
         py::arg("y2"),
         "The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1).");
 
+  // -- Dubins paths ---------------------------------------------------------------------------------------------------
+  py::enum_<DubinsType>(m, "DubinsType")
+      .value("LSL", DubinsType::LSL)
+      .value("RSR", DubinsType::RSR)
+      .value("LSR", DubinsType::LSR)
+      .value("RSL", DubinsType::RSL)
+      .value("LRL", DubinsType::LRL)
+      .value("RLR", DubinsType::RLR);
+  py::class_<DubinsResult>(m, "DubinsResult")
+      .def_readonly("status", &DubinsResult::status)
+      .def_readonly("type", &DubinsResult::type)
+      .def_property_readonly("segments",
+                             [](const DubinsResult &r) {
+                               return std::vector<ClothoidCurve>(r.segments.begin(), r.segments.end());
+                             })
+      .def_readonly("length_gradient", &DubinsResult::length_gradient)
+      .def_property_readonly("ok", &DubinsResult::ok)
+      .def_property_readonly("length", &DubinsResult::length);
+  m.def(
+      "build_dubins",
+      &build_dubins,
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("k_max"),
+      "The shortest path from (x0, y0) with angle theta0 to (x1, y1) with angle theta1 with curvature at most k_max.");
+
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
   bind_g2_solution<3>(m, "G2Solution3");
@@ -1024,6 +1054,12 @@ PYBIND11_MODULE(clothoids, m) {
             return L.push_back(b);
           },
           py::arg("biarc"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, const DubinsResult &p) {
+            return L.push_back(p);
+          },
+          py::arg("path"))
       .def(
           "push_back_G1",
           [](ClothoidList &L, double x1, double y1, double theta1) {

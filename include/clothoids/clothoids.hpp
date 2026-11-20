@@ -7,6 +7,7 @@
 #include "clothoids/clothoid_curve.hpp"
 #include "clothoids/clothoid_list.hpp"
 #include "clothoids/config.hpp"
+#include "clothoids/dubins.hpp"
 #include "clothoids/fresnel.hpp"
 #include "clothoids/fwd.hpp"
 #include "clothoids/g1.hpp"

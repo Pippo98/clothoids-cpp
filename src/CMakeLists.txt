@@ -3,6 +3,7 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/arcs.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_curve.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_list.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/dubins.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp

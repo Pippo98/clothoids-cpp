@@ -58,6 +58,10 @@ namespace clothoids {
   struct ArcResult;
   struct BiarcResult;
 
+  // dubins.hpp
+  enum class DubinsType : std::uint8_t;
+  struct DubinsResult;
+
   // clothoid_list.hpp
   template <std::size_t N>
   struct ClothoidListBuffer;

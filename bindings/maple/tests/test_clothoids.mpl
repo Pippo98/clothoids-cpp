@@ -455,6 +455,18 @@ Expect(nops(B) = 6 and max(map(c -> abs(c[5]), B)) = 0 and
 Expect(nops(ListBiarc([0, 1, 2], [0, 1, 0], [0, 0, 0])) = 4,
        "ListBiarc with angles"):
 
+# Dubins paths: a half circle to the left, and the gradient of the length
+DP := Dubins(0, 0, 0, 0, 2, Pi, 1):
+Expect(nops(DP[1]) = 3 and DP[2] = "LSL" and Near(ListLength(DP[1]), evalf(Pi), 1e-14),
+       "Dubins"):
+DP := Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5):
+Expect(Near(DP[3][1], (ListLength(Dubins(0, 0, 0.3 + 1e-6, 4, 1, -0.5, 1.5)[1]) -
+                      ListLength(Dubins(0, 0, 0.3 - 1e-6, 4, 1, -0.5, 1.5)[1])) / 2e-6,
+            1e-6),
+       "Dubins gradient"):
+Expect(ErrorOf(() -> Dubins(0, 0, 0, 1, 1, 0, 0)) = "Dubins failed: invalid_input",
+       "Dubins with k_max = 0"):
+
 # the half circle of radius 2 offset by 1: towards the center a half circle of
 # radius 1, away from it one of radius 3
 half := [[2, 0, Pi / 2, 0.5, 0, 2 * Pi]]:

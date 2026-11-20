@@ -6,6 +6,7 @@ add_library(clothoids_test_objects OBJECT
   test_closest_point.cpp
   test_clothoid_curve.cpp
   test_clothoid_list.cpp
+  test_dubins.cpp
   test_fresnel.cpp
   test_g1.cpp
   test_g2_hermite.cpp

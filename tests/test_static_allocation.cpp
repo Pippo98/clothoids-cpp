@@ -84,7 +84,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   y.back() = y.front();
 
   using clothoids::Status;
-  Status st[11];
+  Status st[12];
   double sum = 0;
 
   const std::size_t before = allocations.load();
@@ -131,7 +131,11 @@ TEST_CASE("the static API does not allocate", "[static]") {
   const clothoids::BiarcResult b = clothoids::build_biarc_3P(0, 0, 1, 1, 2, 0);
   st[10]                         = b.status == Status::ok ? part.push_back(b) : b.status;
   st[10]                         = st[10] == Status::ok ? part.push_back_biarc(5, 0, 0) : st[10];
-  const std::size_t after        = allocations.load();
+  // Dubins paths
+  const clothoids::DubinsResult dp = clothoids::build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);
+  st[11]                           = dp.status == Status::ok ? part.push_back(dp) : dp.status;
+  sum += dp.length_gradient.d_theta0;
+  const std::size_t after = allocations.load();
 
   CHECK(after == before);
   CHECK(found > 0);
