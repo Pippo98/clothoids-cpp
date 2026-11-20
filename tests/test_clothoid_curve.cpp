@@ -276,7 +276,7 @@ TEST_CASE("offset curve length matches the original library", "[curve][offset]")
   for (const auto &row : reference::offset_lengths) {
     const ClothoidCurve c = test::make_curve(row.curve);
     INFO("kappa0 = " << row.curve.kappa0 << " dkappa = " << row.curve.dkappa << " offset = " << row.offset);
-    // the original returns minus the length when the whole offset curve is past its cusp (docs/TOFIX.md)
+    // the original returns minus the length when the whole offset curve is past its cusp (README.md, Fixed)
     const double length = std::abs(row.length);
     CHECK_THAT(c.length_ISO(row.offset), WithinAbs(length, 1e-13 * std::max(1.0, length)));
   }

@@ -297,7 +297,7 @@ namespace {
   }
 
   // -- Closest point of a curve ---------------------------------------------------------------------------------------
-  // Offset 0 only: with an offset the original returns a wrong normal coordinate t (see docs/TOFIX.md).
+  // Offset 0 only: with an offset the original returns a wrong normal coordinate t (see README.md, Fixed).
   void curve_closest() {
     struct P {
       real_type x0, y0, th0, k0, dk, L;
@@ -617,7 +617,7 @@ namespace {
     std::fprintf(out, "inline constexpr ArcG1Row arcs_G1[] = {\n");
     for (int k = 0; k < 40; ++k) {
       // theta0 within 0.9 pi of the direction w of the chord: the original does not reduce the angle between them
-      // to [-pi, pi] (see TOFIX.md)
+      // to [-pi, pi] (see README.md, Fixed)
       const real_type x0 = U(), y0 = U(), w = 3 * U(), d = 0.5 + 2 * (U() + 1);
       const real_type theta0 = w + 0.9 * PI * U();
       const real_type x1 = x0 + d * std::cos(w), y1 = y0 + d * std::sin(w);
@@ -923,7 +923,7 @@ namespace {
   }
 
   // Closest points of a list on a grid of query points: the whole list and ranges of segments (closest_point_in_s_range
-  // of the original can return points out of the range, see docs/TOFIX.md).
+  // of the original can return points out of the range, see README.md, Fixed).
   void list_closest(std::vector<std::string> &rows,
                     const std::string &name,
                     const G2lib::ClothoidList &L,

@@ -1,7 +1,7 @@
 // Fresnel integrals.
 //
 // The algorithms are the ones of the original library (E. Bertolazzi, M. Frego, "G1 fitting with clothoids",
-// Math. Methods Appl. Sci., 2015); see docs/TOFIX.md for the differences.
+// Math. Methods Appl. Sci., 2015); see README.md (Fixed) and docs/TOFIX.md for the differences.
 
 #include "clothoids/fresnel.hpp"
 

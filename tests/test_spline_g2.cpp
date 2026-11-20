@@ -108,7 +108,7 @@ TEST_CASE("G2 splines match the original library", "[spline]") {
     CHECK(max_curvature_jump(s, row.target == 2) < 1e-9);
 
     // Some results of the original are not G2 (its optimizer stopped at an angle where the G1 clothoid is discontinuous
-    // and still reported success, see docs/TOFIX.md): they are not a reference.
+    // and still reported success, see README.md, Fixed): they are not a reference.
     const Spline ref = g1_spline(x, y, theta_ref);
     if (!ref.ok || max_curvature_jump(ref, row.target == 2) > 1e-6) {
       WARN("dataset " << row.dataset << " target P" << row.target << ": the original result is not G2, skipped");
