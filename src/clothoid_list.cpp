@@ -1202,17 +1202,21 @@ namespace clothoids {
       if (a >= L) {
         a = 0;  // wrap() rounded a tiny negative abscissa to L
       }
-      real_type len = L;
-      if (s_end - s_begin < L) {
-        len = wrap(s_end) - a;
-        if (len < 0) {
-          len += L;
+      // b is taken exactly, without sums that round: an end at a breakpoint must stay at that breakpoint. A range of
+      // L or more is the whole loop from a.
+      if (s_end - s_begin >= L) {
+        b       = a > 0 ? a : L;
+        wrapped = a > 0;
+      } else {
+        const real_type w = wrap(s_end) < L ? wrap(s_end) : 0;
+        if (w >= a) {
+          b = w;  // w == a: an empty part
+        } else if (w == 0) {
+          b = L;  // up to the closing point
+        } else {
+          b       = w;
+          wrapped = true;
         }
-      }
-      b = a + len;
-      if (b > L) {
-        b -= L;  // exact
-        wrapped = true;
       }
     }
     const real_type *first = m_s + 1;  // interior breakpoints
@@ -1224,8 +1228,12 @@ namespace clothoids {
     if (!wrapped && range.last < range.first) {
       range.last = range.first;  // empty part at a breakpoint
     }
-    range.s_first = a - m_s[range.first];
-    range.s_last  = b - m_s[range.last];
+    // at the end of a segment its length, which m_s[k + 1] - m_s[k] can miss by a rounding
+    auto local = [&](real_type s, std::size_t k) noexcept {
+      return s == m_s[k + 1] ? m_segments[k].length() : s - m_s[k];
+    };
+    range.s_first = local(a, range.first);
+    range.s_last  = local(b, range.last);
     range.count   = wrapped ? m_size - range.first + range.last + 1 : range.last - range.first + 1;
     return Status::ok;
   }
