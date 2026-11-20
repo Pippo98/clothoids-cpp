@@ -12,6 +12,7 @@ add_library(clothoids_test_objects OBJECT
   test_g2_hermite.cpp
   test_intersection.cpp
   test_io.cpp
+  test_reeds_shepp.cpp
   test_spline_g2.cpp
   test_static_allocation.cpp)
 target_include_directories(clothoids_test_objects PRIVATE

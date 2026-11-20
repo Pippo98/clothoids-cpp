@@ -22,6 +22,9 @@ A small, fast C++20 library for G2 clothoid curves:
 - segments, circle arcs (from a point with a tangent to a point, through three
   points) and biarcs (two states joined by two circle arcs, three points), as
   clothoids with constant curvature, and lists of biarcs through points;
+- Reeds-Shepp paths: the shortest path between two states for a vehicle that
+  also drives backward, with the accelerated partition of Ibrahim, Decré and
+  Swevers (2025), about ten times faster than an exhaustive search;
 - polylines, as lists of segments: through points, or approximating a curve
   or a list within a tolerance;
 - Dubins paths: the shortest path between two states with bounded curvature,
@@ -416,6 +419,37 @@ original's one degree, and rejects a root longer than the samples around it
 (see [Fixed](#fixed), rows 34-35), so it is never longer than sampling
 every degree. The ellipse method is fast but approximate.
 
+### Reeds-Shepp paths
+
+```cpp
+#include <clothoids/reeds_shepp.hpp>
+
+clothoids::ReedsSheppResult p = clothoids::build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max);
+// p.count segments (3 to 5) in the direction of travel, p.reverse[i] for those driven backward, p.word ("LRSLR")
+double d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max);  // the length only: for planners
+d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max, clothoids::ReedsSheppMethod::exhaustive);
+```
+
+The default method follows I. Ibrahim, W. Decré, J. Swevers, *Accelerated
+Reeds-Shepp and Under-Specified Reeds-Shepp Algorithms for Mobile Robot Path
+Planning* (IEEE Transactions on Robotics, 2025): a partition of the
+configuration space selects one of 20 kinds of paths, whose formulas (those of
+Reeds and Shepp) are the only ones evaluated. The exhaustive method evaluates
+the 44 candidates of OMPL and takes the shortest. A segment driven backward is
+a clothoid traced in the direction of travel: the heading of the vehicle is
+its angle plus π, and the angle of the list jumps by π at each cusp.
+
+Measured on 4 million random queries (an Apple M2 Max, clang -O3): the length
+of either method agrees with OMPL within 2e-14 r (r the turning radius), the
+paths reach the goal within 4e-14 r; the accelerated length takes 0.11 to
+0.14 µs, the exhaustive one 1.3 µs (OMPL 1.35 µs, the code of the authors of
+the paper 0.11 to 0.18 µs on the same queries). Within about 1e-9 r of a few
+boundaries between the regions the partition can select a path longer than
+the shortest by up to that distance, as the code of the authors does (5e-10 r
+for the goal (1e-9 r, 2 r, π)). In the text of the paper the path of type P18
+is written l⁻r⁺l⁻; the formulas of the paper and its code give r⁺l⁻r±.
+`benchmarks/benchmark_reeds_shepp.cpp` times the two methods.
+
 ### Files
 
 ```cpp
@@ -803,6 +837,7 @@ solution, stationarity of the optimal splines.
 | `BiarcList::build_G1(n, x, y [, theta])`, `push_back_G1(...)` | `ClothoidList::build_biarc_G1(x, y [, theta])`, `push_back_biarc(...)` |
 | `PolyLine::build(n, x, y)`, `push_back(x, y)`, `polygon(x, y)` | `ClothoidList::build_polyline(x, y)`, `push_back_segment(x, y)`, the starts of `segments()` |
 | `PolyLine::build(C, tol)`, `build(CL, tol)` (also arcs and biarcs) | `build_polyline(C, tol)`, `build_polyline(CL, tol)` |
+| OMPL `ReedsSheppStateSpace::reedsShepp(s1, s2)`, `distance(s1, s2)` | `build_reeds_shepp(...)`, `reeds_shepp_length(...)` (the original library has no Reeds-Shepp paths) |
 | `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins(...)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
 | `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(..., k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
 | iterations `< 0` on failure | `Status` |

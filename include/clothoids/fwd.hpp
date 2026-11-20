@@ -65,6 +65,10 @@ namespace clothoids {
   struct Dubins3pOptions;
   struct Dubins3pResult;
 
+  // reeds_shepp.hpp
+  enum class ReedsSheppMethod : std::uint8_t;
+  struct ReedsSheppResult;
+
   // clothoid_list.hpp
   template <std::size_t N>
   struct ClothoidListBuffer;

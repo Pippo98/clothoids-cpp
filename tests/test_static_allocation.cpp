@@ -84,7 +84,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   y.back() = y.front();
 
   using clothoids::Status;
-  Status st[15];
+  Status st[16];
   double sum = 0;
 
   const std::size_t before = allocations.load();
@@ -137,11 +137,15 @@ TEST_CASE("the static API does not allocate", "[static]") {
   sum += dp.length_gradient.d_theta0;
   const clothoids::Dubins3pResult d3 = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
   st[12]                             = d3.status == Status::ok ? part.push_back(d3) : d3.status;
+  // Reeds-Shepp paths
+  const clothoids::ReedsSheppResult rs = clothoids::build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);
+  sum += rs.length() + clothoids::reeds_shepp_length(0, 0, 0, 3, 1, -2, 1, clothoids::ReedsSheppMethod::exhaustive);
   // polylines
   clothoids::ClothoidListBuffer<128> poly_buffer;
   clothoids::FixedClothoidList poly(poly_buffer.segments, poly_buffer.abscissae, poly_buffer.index);
   st[13] = poly.build_polyline(x, y);
   st[14] = st[13] == Status::ok ? poly.build_polyline(part, 0.5) : st[13];
+  st[15] = rs.status;
   sum += poly.closest_point_ISO(1, 1).distance;
   const std::size_t after = allocations.load();
 
