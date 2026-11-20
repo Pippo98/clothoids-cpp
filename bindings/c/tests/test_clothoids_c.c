@@ -91,6 +91,17 @@ typedef int (*segment_fn)(double, double, double, double, double *);
 typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
 typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
 typedef int (*list_polyline_approx_fn)(int, const double *, double, int, double *, int *);
+typedef int (*reeds_shepp_fn)(double, double, double, double, double, double, double, int, double *, int *, int *);
+typedef int (*reeds_shepp_length_fn)(double,
+                                     double,
+                                     double,
+                                     int,
+                                     const double *,
+                                     const double *,
+                                     const double *,
+                                     double,
+                                     int,
+                                     double *);
 typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
 typedef int (*dubins_3p_fn)(double,
                             double,
@@ -149,6 +160,8 @@ int main(int argc, char **argv) {
   list_g1_fn list_biarc;
   list_g1_guess_fn list_biarc_guess;
   dubins_fn dubins;
+  reeds_shepp_fn reeds_shepp;
+  reeds_shepp_length_fn reeds_shepp_length;
   list_g1_guess_fn list_polyline;
   list_polyline_approx_fn list_polyline_approx;
   dubins_3p_fn dubins_3p;
@@ -208,6 +221,8 @@ int main(int argc, char **argv) {
   LOAD(list_biarc, "clothoids_list_biarc");
   LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
   LOAD(dubins, "clothoids_dubins");
+  LOAD(reeds_shepp, "clothoids_reeds_shepp");
+  LOAD(reeds_shepp_length, "clothoids_reeds_shepp_length");
   LOAD(list_polyline, "clothoids_list_polyline");
   LOAD(list_polyline_approx, "clothoids_list_polyline_approx");
   LOAD(dubins_3p, "clothoids_dubins_3p");
@@ -397,6 +412,28 @@ int main(int argc, char **argv) {
           "polyline approximating a circle");
     check(list_polyline_approx(1, circle, 0.01, 31, chords, &nchords) == CLOTHOIDS_CAPACITY_EXCEEDED,
           "polyline capacity");
+  }
+
+  /* Reeds-Shepp paths: straight back, and the lengths of three goals with both methods */
+  {
+    double rs[30];
+    int rev[5], count = 0, backward = 0;
+    check(reeds_shepp(0, 0, 0, -5, 0, 0, 1, 0, rs, rev, &count) == CLOTHOIDS_OK && count >= 3, "Reeds-Shepp path");
+    double total = 0;
+    for (int i = 0; i < count; ++i) {
+      total += rs[6 * i + 5];
+      backward = backward || (rev[i] && rs[6 * i + 5] > 0);
+    }
+    check(near(total, 5, 1e-14) && backward, "Reeds-Shepp path straight back");
+    check(reeds_shepp(0, 0, 0, -5, 0, 0, 1, 2, rs, rev, &count) == CLOTHOIDS_INVALID_INPUT,
+          "Reeds-Shepp unknown method");
+    const double gx[3] = { -1, 3, 0.5 }, gy[3] = { 2, 1, -0.2 }, gt[3] = { 1, -2, 3 };
+    double la[3], le[3];
+    check(reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 1.5, 0, la) == CLOTHOIDS_OK &&
+              reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 1.5, 1, le) == CLOTHOIDS_OK && near(la[0], le[0], 1e-12) &&
+              near(la[1], le[1], 1e-12) && near(la[2], le[2], 1e-12),
+          "Reeds-Shepp lengths");
+    check(reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 0, 0, la) == CLOTHOIDS_INVALID_INPUT, "Reeds-Shepp k_max = 0");
   }
 
   /* Dubins paths: a half circle to the left */

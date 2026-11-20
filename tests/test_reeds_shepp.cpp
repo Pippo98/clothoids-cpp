@@ -4,6 +4,7 @@
 #include <random>
 
 #include "clothoids/angles.hpp"
+#include "clothoids/clothoid_list.hpp"
 #include "clothoids/reeds_shepp.hpp"
 
 using Catch::Matchers::WithinAbs;
@@ -75,6 +76,11 @@ TEST_CASE("Reeds-Shepp paths with known lengths", "[reeds_shepp]") {
   r = clothoids::build_reeds_shepp(1, 1, 0, -1, 3, -pi / 2, 0.5);
   check_path(r, 1, 1, 0, -1, 3, -pi / 2, 0.5);
   CHECK_THAT(r.length(), WithinAbs(pi, 1e-14));
+  // a list of its segments
+  clothoids::ClothoidList L;
+  REQUIRE(L.push_back(r) == Status::ok);
+  CHECK(L.num_segments() == r.count);
+  CHECK_THAT(L.length(), WithinAbs(r.length(), 1e-14));
   // the same state: nothing to do
   CHECK_THAT(clothoids::reeds_shepp_length(1, 2, 3, 1, 2, 3, 1), WithinAbs(0, 1e-14));
   // bad input

@@ -24,7 +24,8 @@ Clothoids := module()
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
          G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
-         ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P, SplineAngles, SplineAnglesCyclic,
+         ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P,
+         ReedsShepp, ReedsSheppLength, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -173,6 +174,21 @@ Clothoids := module()
       'arg_tolerance'::float[8], 'arg_capacity'::integer[4],
       'arg_polyline'::ARRAY(datatype = float[8]),
       'arg_nseg_polyline'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["reeds_shepp"] := define_external('clothoids_reeds_shepp',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_k_max'::float[8], 'arg_method'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_reverse'::ARRAY(datatype = integer[4]),
+      'arg_count'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["reeds_shepp_length"] := define_external('clothoids_reeds_shepp_length',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_n'::integer[4], 'arg_x1'::ARRAY(datatype = float[8]),
+      'arg_y1'::ARRAY(datatype = float[8]), 'arg_theta1'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8], 'arg_method'::integer[4],
+      'arg_lengths'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["dubins"] := define_external('clothoids_dubins',
       'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
@@ -753,6 +769,46 @@ Clothoids := module()
                            ev), "Dubins3P");
     names := ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"];
     [Unflatten(out, 6), [names[kinds[1] + 1], names[kinds[2] + 1]], ev[1]]
+  end proc;
+
+  # Reeds-Shepp paths: forward and backward, with bounded curvature.
+  ReedsShepp := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+                     y1::realcons, theta1::realcons, k_max::realcons,
+                     {method::string := "accelerated"})
+    description "The shortest path between two states driving forward and backward, with bounded curvature";
+    local m, out, rev, count, n, i, P, word;
+    Init();
+    if not member(method, ["accelerated", "exhaustive"], 'm') then
+      error "unknown method %1, one of accelerated, exhaustive", method
+    end if;
+    out   := Array(1 .. 30, datatype = float[8]);
+    rev   := Array(1 .. 5, datatype = integer[4]);
+    count := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["reeds_shepp"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                             evalf(y1), evalf(theta1), evalf(k_max), m - 1,
+                             out, rev, count), "ReedsShepp");
+    n := count[1];
+    P := Unflatten(out, n);
+    # the kind of each segment from its curvature and direction
+    word := cat(seq(`if`(P[i][4] = 0, "S",
+                         `if`((P[i][4] > 0) = (rev[i] = 0), "L", "R")), i = 1 .. n));
+    [P, word, [seq(evalb(rev[i] = 1), i = 1 .. n)]]
+  end proc;
+
+  ReedsSheppLength := proc(x0::realcons, y0::realcons, theta0::realcons,
+                           x1::realcons, y1::realcons, theta1::realcons,
+                           k_max::realcons, {method::string := "accelerated"})
+    description "The length of the shortest path between two states driving forward and backward";
+    local m, L;
+    Init();
+    if not member(method, ["accelerated", "exhaustive"], 'm') then
+      error "unknown method %1, one of accelerated, exhaustive", method
+    end if;
+    L := Array(1 .. 1, datatype = float[8]);
+    Check(ext["reeds_shepp_length"](evalf(x0), evalf(y0), evalf(theta0), 1,
+                                    Floats([x1]), Floats([y1]), Floats([theta1]),
+                                    evalf(k_max), m - 1, L), "ReedsSheppLength");
+    L[1]
   end proc;
 
   # Angles of the G2 spline through the points (x[i], y[i]).

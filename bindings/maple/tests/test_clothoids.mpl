@@ -455,6 +455,18 @@ Expect(nops(B) = 6 and max(map(c -> abs(c[5]), B)) = 0 and
 Expect(nops(ListBiarc([0, 1, 2], [0, 1, 0], [0, 0, 0])) = 4,
        "ListBiarc with angles"):
 
+# Reeds-Shepp paths: straight back, and the two methods
+RS := ReedsShepp(0, 0, 0, -5, 0, 0, 1):
+Expect(Near(ListLength(RS[1]), 5, 1e-14) and nops(RS[3]) = nops(RS[1]) and
+       length(RS[2]) = nops(RS[1]) and member(true, RS[3]), "ReedsShepp straight back"):
+RS := ReedsShepp(1, 1, 0, 3, 3, Pi / 2, 0.5):
+Expect(Near(ListLength(RS[1]), evalf(Pi), 1e-14), "ReedsShepp quarter circle"):
+Expect(Near(ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5),
+            ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5, method = "exhaustive"), 1e-12),
+       "ReedsSheppLength with both methods"):
+Expect(ErrorOf(() -> ReedsShepp(0, 0, 0, 1, 1, 0, 0)) = "ReedsShepp failed: invalid_input",
+       "ReedsShepp with k_max = 0"):
+
 # polylines
 PL := ListPolyline([0, 1, 2, 3], [0, 0, 1, 1]):
 Expect(nops(PL) = 3 and Near(ListLength(PL), evalf(2 + sqrt(2)), 1e-14) and

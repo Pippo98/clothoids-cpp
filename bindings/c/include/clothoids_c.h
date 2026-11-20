@@ -454,6 +454,66 @@ CLOTHOIDS_C_API int clothoids_dubins_3p(double xi,
 
 /** @} */
 
+/** @name Reeds-Shepp paths
+ * @{
+ */
+
+/**
+ * @brief The shortest path from (x0, y0) with heading theta0 to (x1, y1) with heading theta1 for a vehicle that drives
+ *        forward and backward with curvature at most k_max, see clothoids::build_reeds_shepp().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial heading, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final heading, in radians.
+ * @param k_max Largest curvature, > 0.
+ * @param method 0 accelerated, 1 exhaustive (see clothoids::ReedsSheppMethod).
+ * @param[out] clothoids The segments, in the direction of travel: count of them.
+ * @param[out] reverse For each segment, 1 when it is driven backward, else 0.
+ * @param[out] count The number of segments, 3 to 5.
+ * @return The status of clothoids::build_reeds_shepp(); CLOTHOIDS_INVALID_INPUT for an unknown method.
+ */
+CLOTHOIDS_C_API int clothoids_reeds_shepp(double x0,
+                                          double y0,
+                                          double theta0,
+                                          double x1,
+                                          double y1,
+                                          double theta1,
+                                          double k_max,
+                                          int method,
+                                          double clothoids[30],
+                                          int reverse[5],
+                                          int count[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The lengths of the Reeds-Shepp paths from (x0, y0, theta0) to n goals, see clothoids::reeds_shepp_length().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial heading, in radians.
+ * @param n Number of goals.
+ * @param x1 x coordinates of the final points.
+ * @param y1 y coordinates of the final points.
+ * @param theta1 Final headings, in radians.
+ * @param k_max Largest curvature, > 0.
+ * @param method 0 accelerated, 1 exhaustive.
+ * @param[out] lengths The n lengths.
+ * @return CLOTHOIDS_INVALID_INPUT when n < 0, k_max is not positive, an argument is not finite or the method is unknown
+ *         (the lengths of the invalid goals are NaN), else CLOTHOIDS_OK.
+ */
+CLOTHOIDS_C_API int clothoids_reeds_shepp_length(double x0,
+                                                 double y0,
+                                                 double theta0,
+                                                 int n,
+                                                 const double x1[],
+                                                 const double y1[],
+                                                 const double theta1[],
+                                                 double k_max,
+                                                 int method,
+                                                 double lengths[]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
 /** @name Spline angles
  * Angles at the points of a G2 clothoid spline, see @ref spline_g2.
  * @{

@@ -547,6 +547,7 @@ p = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)  # p.type, p.segments, p.length_
 poly = cl.ClothoidList()
 poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment(x, y)
 q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
+rs = cl.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5)  # rs.segments, rs.reverse, rs.word; also cl.reeds_shepp_length
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -577,6 +578,7 @@ L.trim(0.5, 2.0);                                               % also push_back
 L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C.build_segment, C.build_arc_G1, C.build_arc_3P
 [type, grad] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);      % Dubins path: 'LSL', ..., and dL/dtheta0, dL/dtheta1
 types = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);          % through (2, 1); optional method and tolerance
+[word, rev] = L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);      % forward and backward; ClothoidList.reeds_shepp_length
 P = ClothoidList(); P.build_polyline(L, 0.01);                  % also P.build_polyline(x, y), P.push_back_segment
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
@@ -647,6 +649,7 @@ ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, Lis
 Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Arc3P, Biarc3P, ListBiarc
 Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);                    # [path, kind, gradient]
 Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1);                  # [path, kinds, evaluations]; method = "ellipse", ...
+ReedsShepp(0, 0, 0, -1, 2, 1, 1.5);                    # [path, word, reverse]; also ReedsSheppLength
 ListPolylineApprox(S, 0.01);                           # also ListPolyline(x, y)
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision

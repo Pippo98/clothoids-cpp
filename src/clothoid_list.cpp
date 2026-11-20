@@ -219,6 +219,16 @@ namespace clothoids {
     return push_back(path.paths[1]);
   }
 
+  Status ClothoidListBase::push_back(const ReedsSheppResult &path) noexcept {
+    if (const Status st = reserve_storage(m_size + path.count); st != Status::ok) {
+      return st;
+    }
+    for (std::size_t i = 0; i < path.count; ++i) {
+      push_back(path.segments[i]);
+    }
+    return Status::ok;
+  }
+
   Status ClothoidListBase::push_back(const ClothoidListBase &other) noexcept {
     const std::size_t n = other.m_size;
     if (const Status st = reserve_storage(m_size + n); st != Status::ok) {

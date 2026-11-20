@@ -13,6 +13,7 @@
 #include "clothoids/config.hpp"
 #include "clothoids/dubins.hpp"
 #include "clothoids/g2_hermite.hpp"
+#include "clothoids/reeds_shepp.hpp"
 #include "clothoids/spline_g2.hpp"
 #include "clothoids/types.hpp"
 
@@ -162,6 +163,12 @@ namespace clothoids {
     /// @param path The path, see build_dubins_3p().
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const Dubins3pResult &path) noexcept;
+
+    /// @brief Appends the segments of a Reeds-Shepp path, or none of them: the angle of the list jumps by pi at each
+    /// change of direction (see ReedsSheppResult).
+    /// @param path The path, see build_reeds_shepp().
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const ReedsSheppResult &path) noexcept;
 
     /// @brief Appends the segments of another list, or of this one, or none of them; it is not checked that they
     /// start where the list ends, and the closure flag is not changed.

@@ -1,0 +1,25 @@
+Clothoids[ReedsShepp] - The shortest path between two states driving forward and backward, with bounded curvature
+
+Calling Sequence
+    ReedsShepp(x0, y0, theta0, x1, y1, theta1, k_max, opts)
+
+Parameters
+    x0, y0 - real constants; initial point
+    theta0 - real constant; initial heading
+    x1, y1 - real constants; final point
+    theta1 - real constant; final heading
+    k_max  - positive real constant; largest curvature
+    opts   - (optional) equation method = "accelerated" (the default) or "exhaustive"
+
+Description
+  - ReedsShepp returns [P, word, rev]: P is the shortest path from (x0, y0) with the heading theta0 to (x1, y1) with the heading theta1 of a vehicle that turns with curvature at most k_max and drives forward or backward (Reeds and Shepp, 1990), as a list of 3 to 5 clothoids with dkappa = 0 in the direction of travel; word gives the kind of each segment ("L", "R" as the vehicle steers, "S"), rev is true for the segments driven backward, where the heading of the vehicle is the angle of the clothoid plus Pi.
+  - The method "accelerated" selects the kind of path from a partition of the configuration space (Ibrahim, Decré and Swevers, 2025) and evaluates only that one; "exhaustive" evaluates every kind and takes the shortest.
+  - A k_max that is not positive raises the error "ReedsShepp failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > P, word, rev := op(ReedsShepp(0, 0, 0, -1, 2, 1, 1.5));
+    > ListLength(P), ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5);
+
+See Also
+    Clothoids, ReedsSheppLength, Dubins

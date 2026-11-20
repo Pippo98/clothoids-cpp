@@ -297,6 +297,30 @@ tc.verifyEqual(P.num_segments(), 32);
 tc.verifyError(@() P.build_polyline(P, 0.01), 'clothoids:invalid_input');
 end
 
+function testReedsShepp(tc)
+L = ClothoidList();
+[word, reverse] = L.build_reeds_shepp(0, 0, 0, -5, 0, 0, 1);
+tc.verifyClass(word, 'char');
+tc.verifyClass(reverse, 'logical');
+tc.verifyEqual(numel(word), L.num_segments());
+tc.verifyEqual(L.length(), 5, 'AbsTol', 1e-14);
+P = L.segments();
+tc.verifyTrue(any(reverse(:) & P(:, 6) > 0));
+L.build_reeds_shepp(1, 1, 0, 3, 3, pi / 2, 0.5);
+tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
+x1 = [-1 3; 0.5 2];
+y1 = [2 1; -0.2 0];
+t1 = [1 -2; 3 0];
+La = ClothoidList.reeds_shepp_length(0, 0, 0, x1, y1, t1, 1.5);
+Le = ClothoidList.reeds_shepp_length(0, 0, 0, x1, y1, t1, 1.5, 'exhaustive');
+tc.verifySize(La, [2 2]);
+tc.verifyEqual(La, Le, 'AbsTol', 1e-12);
+L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5, 'exhaustive');
+tc.verifyEqual(L.length(), La(1, 1), 'AbsTol', 1e-12);
+tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
+tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 1, 'fast'), 'clothoids:argument');
+end
+
 function testDubins(tc)
 L = ClothoidList();
 [type, g] = L.build_dubins(0, 0, 0, 0, 2, pi, 1);

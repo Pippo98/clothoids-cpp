@@ -9,6 +9,7 @@ classdef ClothoidList < CurveBase
   %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
   %   list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) the Dubins path
   %   list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) the Dubins path through three points
+  %   list.build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max) the Reeds-Shepp path (forward and backward)
   %   list.build_G2(x, y, theta0, theta1)     G2 spline with assigned end angles (and curvatures, see build_G2)
   %   list.build_G2_cyclic(x, y)              periodic G2 spline
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
@@ -156,6 +157,19 @@ classdef ClothoidList < CurveBase
       [code, gradient] = ClothoidListMexWrapper('build_dubins', self.objectHandle, x0, y0, theta0, x1, y1, theta1, k_max);
       names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
       type = names{code + 1};
+    end
+
+    function [word, reverse] = build_reeds_shepp(self, x0, y0, theta0, x1, y1, theta1, k_max, varargin)
+      % [word, reverse] = list.build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max) is the shortest path from
+      % (x0, y0) with heading theta0 to (x1, y1) with heading theta1 for a vehicle that turns with curvature at most
+      % k_max and drives forward and backward (Reeds-Shepp): 3 to 5 circle arcs and segments, in the direction of
+      % travel. word is the kind of each segment, e.g. 'LRSLR' ('L', 'R' as the vehicle steers), reverse is true for
+      % those driven backward, where the heading is the angle of the segment plus pi.
+      % list.build_reeds_shepp(..., method) with method 'accelerated' (the default) or 'exhaustive'.
+      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp', self.objectHandle, ...
+                                             x0, y0, theta0, x1, y1, theta1, k_max, varargin{:});
+      word = char(codes);
+      reverse = logical(back);
     end
 
     function [types, evaluations] = build_dubins_3p(self, xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin)
@@ -345,6 +359,13 @@ classdef ClothoidList < CurveBase
   % -- Static methods: spline angles, serialization --------------------------------------------------------------------
 
   methods (Static)
+    function L = reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max, varargin)
+      % L = ClothoidList.reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max [, method]) are the lengths of the
+      % Reeds-Shepp paths (see build_reeds_shepp) from one start to the goals (x1, y1, theta1), arrays of the same
+      % size.
+      L = ClothoidListMexWrapper('reeds_shepp_length', x0, y0, theta0, x1, y1, theta1, k_max, varargin{:});
+    end
+
     function [theta, iter] = spline_angles_G2(x, y, theta0, theta1, guess)
       % [theta, iter] = ClothoidList.spline_angles_G2(x, y, theta0, theta1) are the angles at the points of the G2
       % spline with end angles theta0 and theta1 (see build_G2), and the number of Newton steps. With guess (one angle

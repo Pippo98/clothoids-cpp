@@ -795,6 +795,51 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("max_evaluations") = Dubins3pOptions{}.max_evaluations,
       "The shortest path through three points with bounded curvature: two Dubins paths, the middle angle free.");
 
+  // -- Reeds-Shepp paths ----------------------------------------------------------------------------------------------
+  py::enum_<ReedsSheppMethod>(m, "ReedsSheppMethod")
+      .value("accelerated", ReedsSheppMethod::accelerated)
+      .value("exhaustive", ReedsSheppMethod::exhaustive);
+  py::class_<ReedsSheppResult>(m, "ReedsSheppResult")
+      .def_readonly("status", &ReedsSheppResult::status)
+      .def_property_readonly("segments",
+                             [](const ReedsSheppResult &r) {
+                               return std::vector<ClothoidCurve>(r.segments.begin(), r.segments.begin() + r.count);
+                             })
+      .def_property_readonly("reverse",
+                             [](const ReedsSheppResult &r) {
+                               return std::vector<bool>(r.reverse.begin(), r.reverse.begin() + r.count);
+                             })
+      .def_property_readonly("word",
+                             [](const ReedsSheppResult &r) {
+                               return std::string(r.word.data(), r.count);
+                             })
+      .def_readonly("count", &ReedsSheppResult::count)
+      .def_property_readonly("ok", &ReedsSheppResult::ok)
+      .def_property_readonly("length", &ReedsSheppResult::length);
+  m.def("build_reeds_shepp",
+        &build_reeds_shepp,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("theta1"),
+        py::arg("k_max"),
+        py::arg("method") = ReedsSheppMethod::accelerated,
+        "The shortest path from (x0, y0, theta0) to (x1, y1, theta1) driving forward and backward with curvature at "
+        "most k_max.");
+  m.def("reeds_shepp_length",
+        &reeds_shepp_length,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("theta1"),
+        py::arg("k_max"),
+        py::arg("method") = ReedsSheppMethod::accelerated,
+        "The length of the path of build_reeds_shepp; nan for invalid input.");
+
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
   bind_g2_solution<3>(m, "G2Solution3");
@@ -1123,6 +1168,12 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "push_back",
           [](ClothoidList &L, const Dubins3pResult &p) {
+            return L.push_back(p);
+          },
+          py::arg("path"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, const ReedsSheppResult &p) {
             return L.push_back(p);
           },
           py::arg("path"))

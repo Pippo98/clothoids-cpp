@@ -377,6 +377,25 @@ class TestArcs(unittest.TestCase):
         self.assertEqual(lst.build_biarc_G1([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
 
 
+class TestReedsShepp(unittest.TestCase):
+    def test_reeds_shepp(self):
+        p = cl.build_reeds_shepp(0, 0, 0, -5, 0, 0, 1)
+        self.assertTrue(p.ok)
+        self.assertAlmostEqual(p.length, 5, places=14)
+        self.assertEqual(len(p.segments), p.count)
+        self.assertEqual(len(p.word), p.count)
+        self.assertTrue(any(r and s.length > 0 for r, s in zip(p.reverse, p.segments)))
+        q = cl.build_reeds_shepp(1, 1, 0, 3, 3, math.pi / 2, 0.5)
+        self.assertAlmostEqual(q.length, math.pi, places=14)
+        a = cl.reeds_shepp_length(0, 0, 0, -1, 2, 1, 1.5)
+        e = cl.reeds_shepp_length(0, 0, 0, -1, 2, 1, 1.5, cl.ReedsSheppMethod.exhaustive)
+        self.assertAlmostEqual(a, e, places=12)
+        self.assertTrue(math.isnan(cl.reeds_shepp_length(0, 0, 0, 1, 1, 0, 0)))
+        lst = cl.ClothoidList()
+        lst.push_back(q)
+        self.assertEqual(lst.num_segments, q.count)
+
+
 class TestPolyline(unittest.TestCase):
     def test_polyline(self):
         p = cl.ClothoidList()

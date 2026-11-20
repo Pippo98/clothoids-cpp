@@ -3,6 +3,7 @@
 #include "clothoids_c.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
@@ -545,6 +546,61 @@ int clothoids_dubins_3p(double xi,
     evaluations[0] = r.evaluations;
   }
   return code(r.status);
+}
+
+int clothoids_reeds_shepp(double x0,
+                          double y0,
+                          double theta0,
+                          double x1,
+                          double y1,
+                          double theta1,
+                          double k_max,
+                          int method,
+                          double clothoids[30],
+                          int reverse[5],
+                          int count[1]) noexcept {
+  count[0] = 0;
+  if (method != 0 && method != 1) {
+    return code(Status::invalid_input);
+  }
+  const ReedsSheppResult
+      r = build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max, static_cast<ReedsSheppMethod>(method));
+  if (r.ok()) {
+    for (std::size_t i = 0; i < r.count; ++i) {
+      write(r.segments[i], clothoids + 6 * i);
+      reverse[i] = r.reverse[i] ? 1 : 0;
+    }
+    count[0] = static_cast<int>(r.count);
+  }
+  return code(r.status);
+}
+
+int clothoids_reeds_shepp_length(double x0,
+                                 double y0,
+                                 double theta0,
+                                 int n,
+                                 const double x1[],
+                                 const double y1[],
+                                 const double theta1[],
+                                 double k_max,
+                                 int method,
+                                 double lengths[]) noexcept {
+  if (n < 0 || (method != 0 && method != 1)) {
+    return code(Status::invalid_input);
+  }
+  bool ok = true;
+  for (std::size_t i = 0; i < size(n); ++i) {
+    lengths[i] = reeds_shepp_length(x0,
+                                    y0,
+                                    theta0,
+                                    x1[i],
+                                    y1[i],
+                                    theta1[i],
+                                    k_max,
+                                    static_cast<ReedsSheppMethod>(method));
+    ok         = ok && !std::isnan(lengths[i]);
+  }
+  return code(ok ? Status::ok : Status::invalid_input);
 }
 
 int clothoids_spline_angles(int npts,
