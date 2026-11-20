@@ -112,8 +112,9 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
 
     function varargout = evaluate(self, varargin)
       % [x, y, theta, kappa] = obj.evaluate(s) are the points, the angles and the curvatures at the abscissae s.
-      % [x, y, theta, kappa] = obj.evaluate(s, offset): points of the offset curve, angles and curvatures of the
-      % curve.
+      % [x, y, theta, kappa] = obj.evaluate(s, offset) are the points, the angles and the curvatures of the offset
+      % curve: theta is the angle of the curve, kappa = k / (1 - offset k), where k is the curvature of the curve, and
+      % it is infinite at a cusp.
       % XYTK = obj.evaluate(...) returns them as a 4 x numel(s) matrix.
       varargout = cell(1, max(nargout, 1));
       [varargout{:}] = feval(self.mexName, 'evaluate', self.objectHandle, varargin{:});

@@ -280,7 +280,7 @@ namespace {
     }
   }
 
-  // Point, angle and curvature; with an offset, the point of the offset curve and the angle and curvature of the curve.
+  // Point, angle and curvature; with an offset, those of the offset curve (see ClothoidCurve::state_ISO()).
   template <typename T>
   void do_evaluate(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 4, 3, 4);
@@ -288,11 +288,7 @@ namespace {
     const Abscissae s(nrhs, prhs, 2);
     PointOutputs out(nlhs, plhs, s, 4);
     for (std::size_t k = 0; k < s.size(); ++k) {
-      CurveState p = curve.state(s.s(k));
-      if (s.has_offset()) {
-        p.x -= s.offset(k) * std::sin(p.theta);
-        p.y += s.offset(k) * std::cos(p.theta);
-      }
+      const CurveState p = s.has_offset() ? curve.state_ISO(s.s(k), s.offset(k)) : curve.state(s.s(k));
       out.set(0, k, p.x);
       out.set(1, k, p.y);
       out.set(2, k, p.theta);

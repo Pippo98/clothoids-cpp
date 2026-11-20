@@ -444,7 +444,8 @@ tc.verifyEqual([dddx dddy], [xp - xm, yp - ym] / (2 * h), 'AbsTol', 1e-5);
 % ISO offset: at the given distance along the left normal
 [xo, yo, thetao, kappao] = L.evaluate(s, 0.2);
 tc.verifyEqual([xo yo], [x y] + 0.2 * [-sin(theta) cos(theta)], 'AbsTol', 1e-12);
-tc.verifyEqual([thetao kappao], [theta kappa]);  % angle and curvature of the list
+tc.verifyEqual(thetao, theta);  % the angle of the list
+tc.verifyEqual(kappao, kappa ./ (1 - 0.2 * kappa), 'RelTol', 1e-14);  % the curvature of the offset curve
 [xo2, yo2] = L.eval(s, 0.2);
 tc.verifyEqual([xo2 yo2], [xo yo], 'AbsTol', 1e-12);
 % one abscissa, several offsets: the size of the offsets
