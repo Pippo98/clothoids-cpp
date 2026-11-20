@@ -31,6 +31,15 @@ foreach(variant static shared)
   endif()
 endforeach()
 
+# The private helpers of the library, compiled with their tests.
+add_executable(clothoids_internal_tests test_polynomial.cpp ${clothoids_SOURCE_DIR}/src/polynomial.cpp)
+target_include_directories(clothoids_internal_tests PRIVATE
+  ${clothoids_SOURCE_DIR}/src
+  ${clothoids_SOURCE_DIR}/include)
+target_compile_features(clothoids_internal_tests PRIVATE cxx_std_20)
+target_link_libraries(clothoids_internal_tests PRIVATE Catch2::Catch2WithMain clothoids_warnings)
+catch_discover_tests(clothoids_internal_tests TEST_SUFFIX " (internal)")
+
 # The library must build and run without exceptions and RTTI, as on
 # embedded targets.
 if(NOT MSVC)

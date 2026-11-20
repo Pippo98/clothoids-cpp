@@ -196,3 +196,117 @@ TEST_CASE("Dubins paths", "[dubins]") {
   CHECK(clothoids::build_dubins(0, 0, 0, 1, 1, 0, -1).status == Status::invalid_input);
   CHECK(clothoids::build_dubins(0, 0, NAN, 1, 1, 0, 1).status == Status::invalid_input);
 }
+
+// -- Through three points ---------------------------------------------------------------------------------------------
+
+namespace {
+
+  using clothoids::Dubins3pMethod;
+  using clothoids::Dubins3pResult;
+
+  constexpr Dubins3pMethod methods[6] = { Dubins3pMethod::sample,
+                                          Dubins3pMethod::pattern_search,
+                                          Dubins3pMethod::pattern_trichotomy,
+                                          Dubins3pMethod::pattern_search_bracket,
+                                          Dubins3pMethod::pattern_trichotomy_bracket,
+                                          Dubins3pMethod::ellipse };
+
+  Dubins3pResult solve_3p(const reference::Dubins3pRow &row, Dubins3pMethod m) {
+    clothoids::Dubins3pOptions opt;
+    opt.method    = m;
+    opt.tolerance = clothoids::pi / 180;  // as the original
+    return clothoids::build_dubins_3p(row.xi,
+                                      row.yi,
+                                      row.thetai,
+                                      row.xm,
+                                      row.ym,
+                                      row.xf,
+                                      row.yf,
+                                      row.thetaf,
+                                      row.k_max,
+                                      opt);
+  }
+
+}  // namespace
+
+TEST_CASE("Dubins paths through three points match the original library", "[dubins]") {
+  for (const auto &row : reference::dubins_3p) {
+    for (std::size_t m = 0; m < 6; ++m) {
+      INFO("method " << m);
+      REQUIRE(row.ok[m] == 1);
+      const Dubins3pResult r = solve_3p(row, methods[m]);
+      REQUIRE(r.ok());
+      check_path(r.paths[0], row.xi, row.yi, row.thetai, row.xm, row.ym, r.theta_middle(), row.k_max);
+      check_path(r.paths[1], row.xm, row.ym, r.theta_middle(), row.xf, row.yf, row.thetaf, row.k_max);
+      CHECK_THAT(r.length(), WithinAbs(row.length[m], 1e-10));
+      CHECK(test::angle_distance(r.theta_middle(), row.theta_middle[m]) < 1e-7);
+      CHECK(r.evaluations == row.evaluations[m]);
+      CHECK(static_cast<int>(r.paths[0].type) == row.type0[m]);
+      CHECK(static_cast<int>(r.paths[1].type) == row.type1[m]);
+    }
+  }
+}
+
+TEST_CASE("Dubins paths through three points", "[dubins]") {
+  std::mt19937 gen(5);
+  std::uniform_real_distribution<double> U(-1, 1);
+  for (int k = 0; k < 200; ++k) {
+    reference::Dubins3pRow row{};
+    row.xi                      = 2 * U(gen);
+    row.yi                      = 2 * U(gen);
+    row.thetai                  = 4 * U(gen);
+    row.xm                      = 2 * U(gen);
+    row.ym                      = 2 * U(gen);
+    row.xf                      = 2 * U(gen);
+    row.yf                      = 2 * U(gen);
+    row.thetaf                  = 4 * U(gen);
+    row.k_max                   = 0.5 + (U(gen) + 1);
+    const Dubins3pResult best   = clothoids::build_dubins_3p(row.xi,
+                                                             row.yi,
+                                                             row.thetai,
+                                                             row.xm,
+                                                             row.ym,
+                                                             row.xf,
+                                                             row.yf,
+                                                             row.thetaf,
+                                                             row.k_max);  // the defaults
+    const Dubins3pResult sample = solve_3p(row, Dubins3pMethod::sample);
+    REQUIRE(best.ok());
+    REQUIRE(sample.ok());
+    INFO("case " << k);
+    // the search is at least as good as the samples one degree apart
+    CHECK(best.length() <= sample.length() + 1e-12);
+    // a local minimum of the length as a function of the middle angle (at a stationary point, a corner or a jump)
+    for (const double h : { -1e-6, 1e-6 }) {
+      const double t  = best.theta_middle() + h;
+      const double Lh = clothoids::build_dubins(row.xi, row.yi, row.thetai, row.xm, row.ym, t, row.k_max).length() +
+                        clothoids::build_dubins(row.xm, row.ym, t, row.xf, row.yf, row.thetaf, row.k_max).length();
+      CHECK(Lh >= best.length() - 1e-9);
+    }
+  }
+
+  // the list of the six segments
+  const Dubins3pResult r = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
+  REQUIRE(r.ok());
+  clothoids::ClothoidList L;
+  REQUIRE(L.push_back(r) == Status::ok);
+  CHECK(L.num_segments() == 6);
+  CHECK_THAT(L.length(), WithinAbs(r.length(), 1e-14));
+
+  // the budget is checked before each step of the refinement: with 1 evaluation the best sample, marked as not
+  // converged
+  clothoids::Dubins3pOptions opt;
+  opt.max_evaluations     = 1;
+  const Dubins3pResult r5 = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt);
+  CHECK(r5.status == Status::not_converged);
+  CHECK(r5.length() >= r.length());
+
+  // bad input
+  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 0).status == Status::invalid_input);
+  opt              = {};
+  opt.sample_angle = 0.001;
+  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt).status == Status::invalid_input);
+  opt           = {};
+  opt.tolerance = 0;
+  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt).status == Status::invalid_input);
+}

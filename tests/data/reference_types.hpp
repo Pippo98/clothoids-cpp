@@ -285,4 +285,25 @@ namespace reference {
     double grad[2];
   };
 
+  // Shortest Dubins path through three points (Dubins3p::build) with each method, in the order sample, pattern_search,
+  // pattern_trichotomy, pattern_search_bracket, pattern_trichotomy_bracket, ellipse: success, length, angle at the
+  // middle point, number of evaluations and kinds of the two paths (indices as DubinsRow::type).
+  struct Dubins3pRow {
+    double xi;
+    double yi;
+    double thetai;
+    double xm;
+    double ym;
+    double xf;
+    double yf;
+    double thetaf;
+    double k_max;
+    int ok[6];
+    double length[6];
+    double theta_middle[6];
+    int evaluations[6];
+    int type0[6];
+    int type1[6];
+  };
+
 }  // namespace reference

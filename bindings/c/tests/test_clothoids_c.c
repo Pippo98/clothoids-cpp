@@ -91,6 +91,20 @@ typedef int (*segment_fn)(double, double, double, double, double *);
 typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
 typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
 typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
+typedef int (*dubins_3p_fn)(double,
+                            double,
+                            double,
+                            double,
+                            double,
+                            double,
+                            double,
+                            double,
+                            double,
+                            int,
+                            double,
+                            double *,
+                            int *,
+                            int *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -134,6 +148,7 @@ int main(int argc, char **argv) {
   list_g1_fn list_biarc;
   list_g1_guess_fn list_biarc_guess;
   dubins_fn dubins;
+  dubins_3p_fn dubins_3p;
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
   list_eval_fn list_eval;
@@ -190,6 +205,7 @@ int main(int argc, char **argv) {
   LOAD(list_biarc, "clothoids_list_biarc");
   LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
   LOAD(dubins, "clothoids_dubins");
+  LOAD(dubins_3p, "clothoids_dubins_3p");
   LOAD(list_g1, "clothoids_list_G1");
   LOAD(list_g1g, "clothoids_list_G1_guess");
   LOAD(list_g2, "clothoids_list_G2");
@@ -373,6 +389,13 @@ int main(int argc, char **argv) {
               near(three[5] + three[11] + three[17], 3.141592653589793, 1e-14) && three[3] == 1,
           "Dubins path");
     check(dubins(0, 0, 0, 0, 2, 0, 0, three, &kind, grad) == CLOTHOIDS_INVALID_INPUT, "Dubins path with k_max = 0");
+    double six[36];
+    int kinds[2] = { -1, -1 }, evals = 0;
+    check(dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 4, 0, six, kinds, &evals) == CLOTHOIDS_OK && evals > 0 &&
+              kinds[0] >= 0 && kinds[1] >= 0 && near(six[18], 2, 1e-14) && near(six[19], 1, 1e-14),
+          "Dubins path through three points");
+    check(dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 6, 0, six, kinds, &evals) == CLOTHOIDS_INVALID_INPUT,
+          "Dubins path through three points, unknown method");
   }
 
   /* the curvature is continuous along a G2 list */

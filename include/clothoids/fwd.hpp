@@ -61,6 +61,9 @@ namespace clothoids {
   // dubins.hpp
   enum class DubinsType : std::uint8_t;
   struct DubinsResult;
+  enum class Dubins3pMethod : std::uint8_t;
+  struct Dubins3pOptions;
+  struct Dubins3pResult;
 
   // clothoid_list.hpp
   template <std::size_t N>

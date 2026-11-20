@@ -23,7 +23,8 @@ A small, fast C++20 library for G2 clothoid curves:
   points) and biarcs (two states joined by two circle arcs, three points), as
   clothoids with constant curvature, and lists of biarcs through points;
 - Dubins paths: the shortest path between two states with bounded curvature,
-  and the gradient of its length with respect to the end angles;
+  and the gradient of its length with respect to the end angles, and the
+  shortest path through three points with the middle angle free;
 - offset curves of curves and lists: points, angle and curvature, length,
   bounding box, and abscissae for drawing them as polylines with bounded turn
   and step;
@@ -378,12 +379,28 @@ clothoids::DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, thet
 // p.type: LSL, RSR, LSR, RSL, LRL or RLR; p.segments: three arcs of curvature +-k_max or segments
 // p.length(), p.length_gradient.d_theta0, p.length_gradient.d_theta1
 st = path.push_back(p);
+
+// through (xm, ym), the angle there searched: two Dubins paths
+clothoids::Dubins3pResult q = clothoids::build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max);
+// q.paths[0], q.paths[1], q.length(), q.theta_middle(), q.evaluations; options: Dubins3pOptions{method, tolerance, ...}
+st = path.push_back(q);
 ```
 
 The paths of the six kinds are computed as in the original and the shortest
 one is taken; the tests also compare its length with the closed forms of
 Shkel and Lumelsky on 2000 random problems. The gradient is that of the
 length of the same kind of path, as in the original.
+
+`build_dubins_3p` has the search methods of `Dubins3p` of the original
+(sampling, pattern search by halving or by thirds, either refined by the
+roots of the derivative of the length, and a geometric construction with an
+ellipse); they give the same paths, with the same number of evaluations, on
+the reference problems. The length is not continuous in the middle angle, and
+the shortest path is often at a jump: the default method, pattern search by
+thirds with roots, refines down to an angle bracket of 1e-8 instead of the
+original's one degree, and rejects a root longer than the samples around it
+(see [docs/TOFIX.md](docs/TOFIX.md)), so it is never longer than sampling
+every degree. The ellipse method is fast but approximate.
 
 ### Files
 
@@ -479,6 +496,7 @@ s = path.sample_ISO(0.05, math.inf, 0.2)  # abscissae for drawing the offset cur
 path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), build_from_curvature, build_from_nodes
 b = cl.build_biarc(0, 0, 0.3, 2, 1, -0.4)  # b.segments: two circle arcs; also build_segment, build_arc_G1, build_arc_3P
 p = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)  # p.type, p.segments, p.length_gradient
+q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -508,6 +526,7 @@ s = L.sample(0.05, Inf, 0.2);                                   % abscissae for 
 L.trim(0.5, 2.0);                                               % also push_back(other), joint_gaps, get_STK, get_XY
 L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C.build_segment, C.build_arc_G1, C.build_arc_3P
 [type, grad] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);      % Dubins path: 'LSL', ..., and dL/dtheta0, dL/dtheta1
+types = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);          % through (2, 1); optional method and tolerance
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
 
@@ -576,6 +595,7 @@ ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, Li
 ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, ListFromCurvature, ListFromNodes
 Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Arc3P, Biarc3P, ListBiarc
 Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);                    # [path, kind, gradient]
+Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1);                  # [path, kinds, evaluations]; method = "ellipse", ...
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision
 ```
@@ -710,7 +730,7 @@ code, which is why it is off by default.
 
 `tests/data/reference_data.hpp` holds the results of the original library on
 Fresnel integrals, curve evaluations, 147 G1 problems, 1088 G2 Hermite problems,
-40 splines, 22 list constructions, 180 circle arcs and biarcs, 8 lists of biarcs, 120 Dubins paths, 275 closest points of curves and 734 of
+40 splines, 22 list constructions, 180 circle arcs and biarcs, 8 lists of biarcs, 120 Dubins paths, 60 Dubins paths through three points (with each of the six methods), 275 closest points of curves and 734 of
 lists (offset 0, see [docs/TOFIX.md](docs/TOFIX.md) for the offset curves);
 `tools/reference_generator` regenerates
 it from a build of the original. Besides the comparison, the tests check the
@@ -763,11 +783,12 @@ solution, stationarity of the optimal splines.
 | `Biarc::build(x0, y0, theta0, x1, y1, theta1)`, `build_3P(...)`, `C0()`, `C1()` | `build_biarc(...)`, `build_biarc_3P(...)` → `BiarcResult{status, segments}` |
 | `BiarcList::build_G1(n, x, y [, theta])`, `push_back_G1(...)` | `ClothoidList::build_biarc_G1(x, y [, theta])`, `push_back_biarc(...)` |
 | `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins(...)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
+| `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(..., k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (they are built as clothoids with `dkappa = 0`,
-see above), polylines, Dubins paths through three points (`Dubins3p`), triangle covers (`bbTriangle`, `bb_triangles`),
+see above), polylines, triangle covers (`bbTriangle`, `bb_triangles`),
 `closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
 Asymptote library, target P3 (`build_forward`, documented as unstable),
 `smooth_quasi_G2`,

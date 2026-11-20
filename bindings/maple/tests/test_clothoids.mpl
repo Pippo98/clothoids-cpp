@@ -467,6 +467,14 @@ Expect(Near(DP[3][1], (ListLength(Dubins(0, 0, 0.3 + 1e-6, 4, 1, -0.5, 1.5)[1]) 
 Expect(ErrorOf(() -> Dubins(0, 0, 0, 1, 1, 0, 0)) = "Dubins failed: invalid_input",
        "Dubins with k_max = 0"):
 
+DP := Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1):
+Expect(nops(DP[1]) = 6 and nops(DP[2]) = 2 and DP[3] > 0 and
+       NearList(DP[1][4][1 .. 2], [2, 1], 1e-14) and
+       ListLength(DP[1]) <= ListLength(Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1, method = "sample")[1]) + 1e-12,
+       "Dubins3P"):
+Expect(ErrorOf(() -> Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1, method = "fast")) <> "",
+       "Dubins3P with an unknown method"):
+
 # the half circle of radius 2 offset by 1: towards the center a half circle of
 # radius 1, away from it one of radius 3
 half := [[2, 0, Pi / 2, 0.5, 0, 2 * Pi]]:

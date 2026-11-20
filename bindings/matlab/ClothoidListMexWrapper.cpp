@@ -1,6 +1,7 @@
 // MEX file of ClothoidList.m: a sequence of clothoids, its builders and the spline angles (static methods, without an
 // object). The calling convention is described in mex_utils.hpp.
 
+#include <algorithm>
 #include <fstream>
 #include <span>
 #include <utility>
@@ -302,6 +303,49 @@ namespace {
       plhs[1]   = new_matrix(1, 2, g);
       g[0]      = r.length_gradient.d_theta0;
       g[1]      = r.length_gradient.d_theta1;
+    }
+  }
+
+  // [codes, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max [, method [, tol]]):
+  // the list of the six segments, the kinds of the two paths (0 LSL .. 5 RLR) and the number of pairs computed.
+  void do_build_dubins_3p(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 11, 13);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    double a[9];
+    const char *names[] = { "xi", "yi", "thetai", "xm", "ym", "xf", "yf", "thetaf", "k_max" };
+    for (int i = 0; i < 9; ++i) {
+      a[i] = get_scalar(prhs[i + 2], names[i]);
+    }
+    clothoids::Dubins3pOptions options;
+    if (nrhs > 11) {
+      const ShortString method             = get_string(prhs[11], "method");
+      constexpr std::string_view methods[] = {
+        "sample", "pattern_search", "pattern_trichotomy", "pattern_search_bracket", "pattern_trichotomy_bracket",
+        "ellipse"
+      };
+      const auto it = std::find(std::begin(methods), std::end(methods), method.view());
+      if (it == std::end(methods)) {
+        raise("argument",
+              "unknown method '%s': one of sample, pattern_search, pattern_trichotomy, pattern_search_bracket, "
+              "pattern_trichotomy_bracket, ellipse",
+              method.text);
+      }
+      options.method = static_cast<clothoids::Dubins3pMethod>(it - std::begin(methods));
+    }
+    if (nrhs > 12) {
+      options.tolerance = get_scalar(prhs[12], "tolerance");
+    }
+    const clothoids::Dubins3pResult
+        r = clothoids::build_dubins_3p(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], options);
+    check(r.status);
+    list.clear();
+    check(list.push_back(r));
+    double *codes = nullptr;
+    plhs[0]       = new_matrix(1, 2, codes);
+    codes[0]      = static_cast<double>(r.paths[0].type);
+    codes[1]      = static_cast<double>(r.paths[1].type);
+    if (nlhs > 1) {
+      plhs[1] = new_scalar(r.evaluations);
     }
   }
 
@@ -682,6 +726,9 @@ namespace {
     { "build_biarc", do_build_biarc<clothoids::build_biarc>, "list.build_biarc(x0, y0, theta0, x1, y1, theta1)" },
     { "build_biarc_3P", do_build_biarc<clothoids::build_biarc_3P>, "list.build_biarc_3P(x0, y0, x1, y1, x2, y2)" },
     { "build_dubins", do_build_dubins, "[type, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max)" },
+    { "build_dubins_3p",
+      do_build_dubins_3p,
+      "[types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max [, method [, tol]])" },
     { "build_G2",
       do_build_G2,
       "list.build_G2(x, y, theta0, theta1) or list.build_G2(x, y, theta0, kappa0, theta1, kappa1)" },

@@ -24,7 +24,7 @@ Clothoids := module()
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
          G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
-         ListBiarc, Dubins, SplineAngles, SplineAnglesCyclic,
+         ListBiarc, Dubins, Dubins3P, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -168,6 +168,15 @@ Clothoids := module()
       'arg_k_max'::float[8], 'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_type'::ARRAY(datatype = integer[4]),
       'arg_gradient'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["dubins_3p"] := define_external('clothoids_dubins_3p',
+      'arg_xi'::float[8], 'arg_yi'::float[8], 'arg_thetai'::float[8],
+      'arg_xm'::float[8], 'arg_ym'::float[8], 'arg_xf'::float[8],
+      'arg_yf'::float[8], 'arg_thetaf'::float[8], 'arg_k_max'::float[8],
+      'arg_method'::integer[4], 'arg_tolerance'::float[8],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_types'::ARRAY(datatype = integer[4]),
+      'arg_evaluations'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["spline_angles"] := define_external('clothoids_spline_angles',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
@@ -674,6 +683,32 @@ Clothoids := module()
                         grad), "Dubins");
     [Unflatten(out, 3), ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"][kind[1] + 1],
      convert(grad, list)]
+  end proc;
+
+  # Dubins path through three points, the angle at the middle one free.
+  Dubins3P := proc(xi::realcons, yi::realcons, thetai::realcons,
+                   xm::realcons, ym::realcons, xf::realcons, yf::realcons,
+                   thetaf::realcons, k_max::realcons,
+                   {method::string := "pattern_trichotomy_bracket",
+                    tolerance::realcons := 0})
+    description "The shortest path through three points with the end angles, with bounded curvature";
+    local methods, m, out, kinds, ev, names;
+    Init();
+    methods := ["sample", "pattern_search", "pattern_trichotomy",
+                "pattern_search_bracket", "pattern_trichotomy_bracket",
+                "ellipse"];
+    if not member(method, methods, 'm') then
+      error "unknown method %1, one of %2", method, methods
+    end if;
+    out   := Array(1 .. 36, datatype = float[8]);
+    kinds := Array(1 .. 2, datatype = integer[4]);
+    ev    := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["dubins_3p"](evalf(xi), evalf(yi), evalf(thetai), evalf(xm),
+                           evalf(ym), evalf(xf), evalf(yf), evalf(thetaf),
+                           evalf(k_max), m - 1, evalf(tolerance), out, kinds,
+                           ev), "Dubins3P");
+    names := ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"];
+    [Unflatten(out, 6), [names[kinds[1] + 1], names[kinds[2] + 1]], ev[1]]
   end proc;
 
   # Angles of the G2 spline through the points (x[i], y[i]).

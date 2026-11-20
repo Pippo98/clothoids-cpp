@@ -414,6 +414,9 @@ namespace {
       Result dub = call(CL, 2, { "build_dubins", bi, 0.0, 0.0, 0.0, 0.0, 2.0, std::acos(-1.0), 1.0 });
       check(dub.ok() && dub.at(0) == 0 && dub.out[1]->n == 2 && call(CL, 1, { "num_segments", bi }).at(0) == 3,
             "build_dubins");
+      Result d3 = call(CL, 2, { "build_dubins_3p", bi, 0.0, 0.0, 0.0, 2.0, 1.0, 4.0, 0.0, -1.0, 1.0, "ellipse" });
+      check(d3.ok() && d3.out[0]->n == 2 && d3.at(1) > 0 && call(CL, 1, { "num_segments", bi }).at(0) == 6,
+            "build_dubins_3p");
       check(call(CL, 0, { "delete", bi }).ok(), "delete the biarcs");
       Result gaps = call(CL, 4, { "joint_gaps", l });
       check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),

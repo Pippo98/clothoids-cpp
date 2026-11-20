@@ -1,0 +1,29 @@
+Clothoids[Dubins3P] - The shortest path through three points with the end angles, with bounded curvature
+
+Calling Sequence
+    Dubins3P(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, opts)
+
+Parameters
+    xi, yi - real constants; initial point
+    thetai - real constant; angle of the tangent at the initial point
+    xm, ym - real constants; middle point
+    xf, yf - real constants; final point
+    thetaf - real constant; angle of the tangent at the final point
+    k_max  - positive real constant; largest curvature
+    opts   - (optional) equations method = string, tolerance = realcons
+
+Description
+  - Dubins3P returns [P, kinds, n]: P is the shortest path from (xi, yi) with the angle thetai through (xm, ym) to (xf, yf) with the angle thetaf whose curvature is at most k_max in absolute value, as a list of six clothoids with dkappa = 0: two Dubins paths (see Dubins) meeting at the middle point, where the angle is searched. kinds are the kinds of the two paths and n the number of pairs of paths computed.
+  - method is one of "sample", "pattern_search", "pattern_trichotomy", "pattern_search_bracket", "pattern_trichotomy_bracket" (the default) and "ellipse", the methods of Dubins3p of the original library.
+  - tolerance is the width of the bracket of the middle angle where the pattern search stops; 0 (the default) selects 1e-8. The original uses one degree, Pi/180.
+  - A k_max that is not positive raises the error "Dubins3P failed: invalid_input"; "Dubins3P failed: not_converged" when the pattern search runs out of evaluations or the ellipse method finds no candidate.
+
+Examples
+    > with(Clothoids):
+    > P, kinds, n := op(Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1));
+    > ListLength(P);
+    The angle at the middle point:
+    > P[4][3];
+
+See Also
+    Clothoids, Dubins, ListEval

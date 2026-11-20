@@ -485,6 +485,41 @@ int clothoids_dubins(double x0,
   return code(r.status);
 }
 
+int clothoids_dubins_3p(double xi,
+                        double yi,
+                        double thetai,
+                        double xm,
+                        double ym,
+                        double xf,
+                        double yf,
+                        double thetaf,
+                        double k_max,
+                        int method,
+                        double tolerance,
+                        double clothoids[36],
+                        int types[2],
+                        int evaluations[1]) noexcept {
+  if (method < 0 || method > static_cast<int>(Dubins3pMethod::ellipse)) {
+    return code(Status::invalid_input);
+  }
+  Dubins3pOptions options;
+  options.method = static_cast<Dubins3pMethod>(method);
+  if (tolerance != 0) {
+    options.tolerance = tolerance;
+  }
+  const Dubins3pResult r = build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, options);
+  if (r.ok() || r.status == Status::not_converged) {
+    for (std::size_t p = 0; p < 2; ++p) {
+      for (std::size_t i = 0; i < 3; ++i) {
+        write(r.paths[p].segments[i], clothoids + 18 * p + 6 * i);
+      }
+      types[p] = static_cast<int>(r.paths[p].type);
+    }
+    evaluations[0] = r.evaluations;
+  }
+  return code(r.status);
+}
+
 int clothoids_spline_angles(int npts,
                             const double x[],
                             const double y[],

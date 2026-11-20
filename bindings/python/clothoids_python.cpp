@@ -735,6 +735,66 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("k_max"),
       "The shortest path from (x0, y0) with angle theta0 to (x1, y1) with angle theta1 with curvature at most k_max.");
 
+  py::enum_<Dubins3pMethod>(m, "Dubins3pMethod")
+      .value("sample", Dubins3pMethod::sample)
+      .value("pattern_search", Dubins3pMethod::pattern_search)
+      .value("pattern_trichotomy", Dubins3pMethod::pattern_trichotomy)
+      .value("pattern_search_bracket", Dubins3pMethod::pattern_search_bracket)
+      .value("pattern_trichotomy_bracket", Dubins3pMethod::pattern_trichotomy_bracket)
+      .value("ellipse", Dubins3pMethod::ellipse);
+  py::class_<Dubins3pResult>(m, "Dubins3pResult")
+      .def_readonly("status", &Dubins3pResult::status)
+      .def_property_readonly("paths",
+                             [](const Dubins3pResult &r) {
+                               return std::vector<DubinsResult>(r.paths.begin(), r.paths.end());
+                             })
+      .def_readonly("evaluations", &Dubins3pResult::evaluations)
+      .def_property_readonly("ok", &Dubins3pResult::ok)
+      .def_property_readonly("length", &Dubins3pResult::length)
+      .def_property_readonly("theta_middle", &Dubins3pResult::theta_middle);
+  m.def(
+      "build_dubins_3p",
+      [](double xi,
+         double yi,
+         double thetai,
+         double xm,
+         double ym,
+         double xf,
+         double yf,
+         double thetaf,
+         double k_max,
+         Dubins3pMethod method,
+         double tolerance,
+         double sample_angle,
+         int sample_points,
+         int max_evaluations) {
+        return build_dubins_3p(xi,
+                               yi,
+                               thetai,
+                               xm,
+                               ym,
+                               xf,
+                               yf,
+                               thetaf,
+                               k_max,
+                               Dubins3pOptions{ method, tolerance, sample_angle, sample_points, max_evaluations });
+      },
+      py::arg("xi"),
+      py::arg("yi"),
+      py::arg("thetai"),
+      py::arg("xm"),
+      py::arg("ym"),
+      py::arg("xf"),
+      py::arg("yf"),
+      py::arg("thetaf"),
+      py::arg("k_max"),
+      py::arg("method")          = Dubins3pOptions{}.method,
+      py::arg("tolerance")       = Dubins3pOptions{}.tolerance,
+      py::arg("sample_angle")    = Dubins3pOptions{}.sample_angle,
+      py::arg("sample_points")   = Dubins3pOptions{}.sample_points,
+      py::arg("max_evaluations") = Dubins3pOptions{}.max_evaluations,
+      "The shortest path through three points with bounded curvature: two Dubins paths, the middle angle free.");
+
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
   bind_g2_solution<3>(m, "G2Solution3");
@@ -1057,6 +1117,12 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "push_back",
           [](ClothoidList &L, const DubinsResult &p) {
+            return L.push_back(p);
+          },
+          py::arg("path"))
+      .def(
+          "push_back",
+          [](ClothoidList &L, const Dubins3pResult &p) {
             return L.push_back(p);
           },
           py::arg("path"))

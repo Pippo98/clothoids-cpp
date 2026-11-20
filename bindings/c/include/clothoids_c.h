@@ -380,6 +380,43 @@ CLOTHOIDS_C_API int clothoids_dubins(double x0,
                                      int type[1],
                                      double gradient[2]) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief The shortest path from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose
+ *        curvature is at most k_max in absolute value, see clothoids::build_dubins_3p().
+ * @param xi x coordinate of the initial point.
+ * @param yi y coordinate of the initial point.
+ * @param thetai Initial tangent angle, in radians.
+ * @param xm x coordinate of the middle point.
+ * @param ym y coordinate of the middle point.
+ * @param xf x coordinate of the final point.
+ * @param yf y coordinate of the final point.
+ * @param thetaf Final tangent angle, in radians.
+ * @param k_max Largest curvature, > 0.
+ * @param method Search method: 0 sample, 1 pattern_search, 2 pattern_trichotomy, 3 pattern_search_bracket,
+ *        4 pattern_trichotomy_bracket, 5 ellipse (see clothoids::Dubins3pMethod).
+ * @param tolerance Width of the final bracket of the middle angle (clothoids::Dubins3pOptions::tolerance), or 0 for the
+ *        default.
+ * @param[out] clothoids The six arcs or segments, those of the path to the middle point first; written also with
+ *             CLOTHOIDS_NOT_CONVERGED (the best paths found), as types and evaluations.
+ * @param[out] types The kinds of the two paths, as in clothoids_dubins().
+ * @param[out] evaluations The number of pairs of paths computed.
+ * @return The status of clothoids::build_dubins_3p(); CLOTHOIDS_INVALID_INPUT for an unknown method.
+ */
+CLOTHOIDS_C_API int clothoids_dubins_3p(double xi,
+                                        double yi,
+                                        double thetai,
+                                        double xm,
+                                        double ym,
+                                        double xf,
+                                        double yf,
+                                        double thetaf,
+                                        double k_max,
+                                        int method,
+                                        double tolerance,
+                                        double clothoids[36],
+                                        int types[2],
+                                        int evaluations[1]) CLOTHOIDS_C_NOEXCEPT;
+
 /** @} */
 
 /** @name Spline angles

@@ -294,6 +294,17 @@ Lp = M.length();
 M.build_dubins(0, 0, 0.3 - h, 4, 1, -0.5, 1.5);
 tc.verifyEqual(g(1), (Lp - M.length()) / (2 * h), 'AbsTol', 1e-6);
 tc.verifyError(@() L.build_dubins(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
+% through three points
+[types, n] = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
+tc.verifyEqual(L.num_segments(), 6);
+tc.verifySize(types, [1 2]);
+tc.verifyGreaterThan(n, 0);
+P = L.segments();
+tc.verifyEqual(P(4, 1:2), [2 1], 'AbsTol', 1e-14);
+best = L.length();
+L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 'sample');
+tc.verifyLessThanOrEqual(best, L.length() + 1e-12);
+tc.verifyError(@() L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 'fast'), 'clothoids:argument');
 end
 
 function testIntersect(tc)

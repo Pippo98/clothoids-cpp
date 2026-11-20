@@ -4,6 +4,8 @@
 #include <limits>
 #include <utility>
 
+#include "polynomial.hpp"
+
 namespace clothoids {
 
   namespace {
@@ -22,55 +24,6 @@ namespace clothoids {
         a -= two_pi;
       }
       return a;
-    }
-
-    // Real roots of a z^2 + b z + c, increasing; the overflow-safe formula of the original (PolynomialRoots::Quadratic,
-    // by E. Bertolazzi): the larger root from the formula, the other one from the product c / a. Returns their number:
-    // 0 for complex roots, 1 when a = 0 (and b != 0), a double root twice.
-    int quadratic_roots(real_type a, real_type b, real_type c, real_type r[2]) noexcept {
-      if (a == 0) {
-        if (b == 0) {
-          return 0;
-        }
-        r[0] = -c / b;
-        return 1;
-      }
-      if (c == 0) {
-        r[0] = 0;
-        r[1] = -b / a;
-        if (r[1] < 0) {
-          std::swap(r[0], r[1]);
-        }
-        return 2;
-      }
-      const real_type hb    = b / 2;
-      const real_type abs_b = std::abs(hb);
-      const real_type abs_c = std::abs(c);
-      real_type e           = 0;
-      real_type d           = 0;
-      if (abs_b < abs_c) {
-        e = hb * hb - (c < 0 ? -a : a) * abs_c;
-        d = std::sqrt(std::abs(e));
-      } else {
-        e = 1 - (a / hb) * (c / hb);
-        d = std::sqrt(std::abs(e)) * abs_b;
-      }
-      if (e < 0) {
-        return 0;
-      }
-      if (d == 0) {
-        r[0] = r[1] = -hb / a;
-        return 2;
-      }
-      if (hb >= 0) {
-        d = -d;
-      }
-      r[0] = (d - hb) / a;
-      r[1] = r[0] != 0 ? (c / r[0]) / a : 0;
-      if (r[0] > r[1]) {
-        std::swap(r[0], r[1]);
-      }
-      return 2;
     }
 
     // The path in standard form: from the origin with angle alpha to (d, 0) with angle beta, curvature at most 1.
@@ -179,7 +132,7 @@ namespace clothoids {
     const bool good = std::abs(a2) > std::abs(c2);
     for (const bool lsr : { true, false }) {
       real_type X[2];
-      const int nr = quadratic_roots(good ? a2 : c2, lsr ? b2 + dx2 : b2 - dx2, good ? c2 : a2, X);
+      const int nr = detail::quadratic_roots(good ? a2 : c2, lsr ? b2 + dx2 : b2 - dx2, good ? c2 : a2, X);
       for (int i = 0; i < nr; ++i) {
         const real_type X2 = X[i] * X[i];
         const real_type t  = std::atan2(-2 * X[i], good ? X2 - 1 : 1 - X2);
@@ -198,7 +151,10 @@ namespace clothoids {
     }
     {  // LRL: a quadratic in the tangent of half the final turn minus pi / 2
       real_type Z[2];
-      const int nr = quadratic_roots(cab - 1 + dd2 + d * sasb, 4 * (dcb + sab), 3 + dd2 + dsa - 3 * (dsb + cab), Z);
+      const int nr = detail::quadratic_roots(cab - 1 + dd2 + d * sasb,
+                                             4 * (dcb + sab),
+                                             3 + dd2 + dsa - 3 * (dsb + cab),
+                                             Z);
       for (int i = 0; i < nr; ++i) {
         const real_type l3 = pi + 2 * std::atan(Z[i]);
         const real_type t  = l3 + ab;
@@ -208,7 +164,10 @@ namespace clothoids {
     }
     {  // RLR
       real_type Z[2];
-      const int nr = quadratic_roots(cab - 1 + dd2 - d * sasb, 4 * (dcb - sab), 3 + dd2 - dsa + 3 * (dsb - cab), Z);
+      const int nr = detail::quadratic_roots(cab - 1 + dd2 - d * sasb,
+                                             4 * (dcb - sab),
+                                             3 + dd2 - dsa + 3 * (dsb - cab),
+                                             Z);
       for (int i = 0; i < nr; ++i) {
         const real_type l3 = pi + 2 * std::atan(Z[i]);
         const real_type t  = ab - l3;

@@ -158,6 +158,11 @@ namespace clothoids {
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const DubinsResult &path) noexcept;
 
+    /// @brief Appends the six segments of a Dubins path through three points, or none of them.
+    /// @param path The path, see build_dubins_3p().
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const Dubins3pResult &path) noexcept;
+
     /// @brief Appends the segments of another list, or of this one, or none of them; it is not checked that they
     /// start where the list ends, and the closure flag is not changed.
     /// @param other The list whose segments are appended.

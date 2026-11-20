@@ -749,6 +749,55 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  void dubins_3p() {
+    Uniform U;
+    const G2lib::Dubins3pBuildType methods[6] = { G2lib::Dubins3pBuildType::SAMPLE_ONE_DEGREE,
+                                                  G2lib::Dubins3pBuildType::PATTERN_SEARCH,
+                                                  G2lib::Dubins3pBuildType::PATTERN_TRICHOTOMY,
+                                                  G2lib::Dubins3pBuildType::PATTERN_SEARCH_WITH_ALGO_BRACKET,
+                                                  G2lib::Dubins3pBuildType::PATTERN_TRICHOTOMY_WITH_ALGO_BRACKET,
+                                                  G2lib::Dubins3pBuildType::ELLIPSE };
+    std::fprintf(out, "inline constexpr Dubins3pRow dubins_3p[] = {\n");
+    for (int k = 0; k < 60; ++k) {
+      const real_type p[9] = {
+        2 * U(), 2 * U(), 4 * U(), 2 * U(), 2 * U(), 2 * U(), 2 * U(), 4 * U(), 0.5 + (U() + 1)
+      };
+      int ok[6], ev[6], t0[6], t1[6];
+      real_type len[6], thm[6];
+      for (int m = 0; m < 6; ++m) {
+        G2lib::Dubins3p D{ "D" };
+        ok[m]  = D.build(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], methods[m]);
+        len[m] = D.length();
+        thm[m] = D.theta3_begin();
+        ev[m]  = D.num_evaluation();
+        t0[m]  = D.icode0();
+        t1[m]  = D.icode1();
+      }
+      std::fprintf(out, "  {");
+      for (real_type v : p)
+        std::fprintf(out, "%.17g, ", v);
+      auto ints = [](const int *v) {
+        std::fprintf(out, "{%d, %d, %d, %d, %d, %d}", v[0], v[1], v[2], v[3], v[4], v[5]);
+      };
+      auto reals = [](const real_type *v) {
+        std::fprintf(out, "{%.17g, %.17g, %.17g, %.17g, %.17g, %.17g}", v[0], v[1], v[2], v[3], v[4], v[5]);
+      };
+      ints(ok);
+      std::fprintf(out, ", ");
+      reals(len);
+      std::fprintf(out, ", ");
+      reals(thm);
+      std::fprintf(out, ", ");
+      ints(ev);
+      std::fprintf(out, ", ");
+      ints(t0);
+      std::fprintf(out, ", ");
+      ints(t1);
+      std::fprintf(out, "},\n");
+    }
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -1102,6 +1151,7 @@ int main(int argc, char **argv) {
   curvature_lists();
   arcs();
   dubins();
+  dubins_3p();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

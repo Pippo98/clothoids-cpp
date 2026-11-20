@@ -6,6 +6,7 @@ classdef ClothoidList < CurveBase
   %   list.build_biarc_G1(x, y [, theta])     biarcs (pairs of circle arcs) through the points
   %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
   %   list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) the Dubins path
+  %   list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) the Dubins path through three points
   %   list.build_G2(x, y, theta0, theta1)     G2 spline with assigned end angles (and curvatures, see build_G2)
   %   list.build_G2_cyclic(x, y)              periodic G2 spline
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
@@ -134,6 +135,21 @@ classdef ClothoidList < CurveBase
       [code, gradient] = ClothoidListMexWrapper('build_dubins', self.objectHandle, x0, y0, theta0, x1, y1, theta1, k_max);
       names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
       type = names{code + 1};
+    end
+
+    function [types, evaluations] = build_dubins_3p(self, xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin)
+      % [types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) is the shortest path
+      % from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose curvature is at most k_max:
+      % two Dubins paths, six segments, with the angle at the middle point searched. types is the cell of their kinds,
+      % e.g. {'LSR', 'RSL'}; evaluations the number of pairs of paths computed.
+      % list.build_dubins_3p(..., method) selects the search: 'sample', 'pattern_search', 'pattern_trichotomy',
+      % 'pattern_search_bracket', 'pattern_trichotomy_bracket' (the default) or 'ellipse'.
+      % list.build_dubins_3p(..., method, tol) also sets the width of the final bracket of the middle angle (default
+      % 1e-8; the original toolbox uses one degree).
+      [codes, evaluations] = ClothoidListMexWrapper('build_dubins_3p', self.objectHandle, ...
+                                                    xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin{:});
+      names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
+      types = names(codes + 1);
     end
 
     function iter = build_G2_3arc(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)

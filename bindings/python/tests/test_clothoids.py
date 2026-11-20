@@ -395,6 +395,21 @@ class TestDubins(unittest.TestCase):
         self.assertAlmostEqual(lst.length, q.length, places=14)
         self.assertEqual(cl.build_dubins(0, 0, 0, 1, 1, 0, 0).status, cl.Status.invalid_input)
 
+    def test_dubins_3p(self):
+        r = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)
+        self.assertTrue(r.ok)
+        self.assertEqual(len(r.paths), 2)
+        self.assertGreater(r.evaluations, 0)
+        s = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, method=cl.Dubins3pMethod.sample)
+        self.assertLessEqual(r.length, s.length + 1e-12)
+        self.assertAlmostEqual(r.paths[1].segments[0].theta_begin, r.theta_middle, places=15)
+        lst = cl.ClothoidList()
+        lst.push_back(r)
+        self.assertEqual(lst.num_segments, 6)
+        self.assertEqual(
+            cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, tolerance=0).status, cl.Status.invalid_input
+        )
+
 
 class TestOffsetsAndParts(unittest.TestCase):
     def setUp(self):

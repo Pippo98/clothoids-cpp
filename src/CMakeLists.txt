@@ -4,12 +4,14 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_curve.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_list.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/dubins.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/dubins3p.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g1.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/g2_hermite.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/intersection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/io.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/linear_algebra.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/polynomial.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/projection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/types.cpp)
