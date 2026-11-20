@@ -251,6 +251,16 @@ namespace clothoids {
     return push_back(r.curve);
   }
 
+  Status ClothoidListBase::push_back_segment(real_type x1, real_type y1) noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    const Vec2 p        = m_segments[last()].end_point();
+    const ArcResult seg = build_segment(p.x, p.y, x1, y1);
+    if (!seg.ok()) {
+      return seg.status;
+    }
+    return push_back(seg.curve);
+  }
+
   Status ClothoidListBase::push_back_biarc(real_type x1, real_type y1, real_type theta1) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
@@ -435,6 +445,95 @@ namespace clothoids {
     }
     adjust_angles();
     return Status::ok;
+  }
+
+  Status ClothoidListBase::build_polyline(std::span<const real_type> x, std::span<const real_type> y) noexcept {
+    const std::size_t n = x.size();
+    if (n < 2 || y.size() != n) {
+      return Status::invalid_input;
+    }
+    for (std::size_t k = 1; k < n; ++k) {
+      if (!build_segment(x[k - 1], y[k - 1], x[k], y[k]).ok()) {
+        return Status::invalid_input;
+      }
+    }
+    clear();
+    if (const Status st = reserve_storage(n - 1); st != Status::ok) {
+      return st;
+    }
+    for (std::size_t k = 1; k < n; ++k) {
+      push_back(build_segment(x[k - 1], y[k - 1], x[k], y[k]).curve);
+    }
+    adjust_angles();
+    return Status::ok;
+  }
+
+  namespace {
+
+    // Number of chords of the same length for a segment of the list: an arc with its largest curvature stays within
+    // tol of them when each one subtends 2 acos(1 - kappa tol), as PolyLine::push_back of the original.
+    std::size_t polyline_pieces(const ClothoidCurve &c, real_type tol) noexcept {
+      const real_type k = std::max(std::abs(c.kappa_begin()), std::abs(c.kappa_end()));
+      const real_type t = k * tol - 1;
+      if (!(t > -1) || t >= 1) {  // a segment, or a tolerance beyond the diameter
+        return 1;
+      }
+      return static_cast<std::size_t>(std::max(real_type{ 1 }, std::ceil(c.length() * k / (2 * (pi - std::acos(t))))));
+    }
+
+  }  // namespace
+
+  Status ClothoidListBase::build_polyline(const ClothoidListBase &other, real_type tolerance) noexcept {
+    if (&other == this || other.empty() || !(tolerance > 0)) {
+      return Status::invalid_input;
+    }
+    std::size_t count = 0;
+    for (std::size_t k = 0; k < other.m_size; ++k) {
+      if (other.m_segments[k].length() > 0) {
+        count += polyline_pieces(other.m_segments[k], tolerance);
+      }
+    }
+    clear();
+    if (const Status st = reserve_storage(count); st != Status::ok) {
+      return st;
+    }
+    Vec2 prev = { other.m_segments[0].x_begin(), other.m_segments[0].y_begin() };
+    auto add  = [&](Vec2 p) noexcept {
+      const ArcResult seg = build_segment(prev.x, prev.y, p.x, p.y);
+      if (seg.ok()) {  // a vertex on the previous one is skipped
+        push_back(seg.curve);
+        prev = p;
+      }
+    };
+    for (std::size_t k = 0; k < other.m_size; ++k) {
+      const ClothoidCurve &c = other.m_segments[k];
+      if (!(c.length() > 0)) {
+        continue;
+      }
+      const std::size_t ns = polyline_pieces(c, tolerance);
+      for (std::size_t i = 1; i < ns; ++i) {
+        add(c.eval(static_cast<real_type>(i) * c.length() / static_cast<real_type>(ns)));
+      }
+      add(c.end_point());
+    }
+    if (empty()) {
+      return Status::invalid_input;  // a list of length 0
+    }
+    adjust_angles();
+    if (other.m_closed) {
+      make_closed();
+    }
+    return Status::ok;
+  }
+
+  Status ClothoidListBase::build_polyline(const ClothoidCurve &curve, real_type tolerance) noexcept {
+    std::array<ClothoidCurve, 1> segment{ curve };
+    std::array<real_type, 2> abscissae{};
+    FixedClothoidList one(segment, abscissae);
+    if (const Status st = one.push_back(curve); st != Status::ok) {
+      return st;
+    }
+    return build_polyline(one, tolerance);
   }
 
   Status ClothoidListBase::build_G2(std::span<const real_type> x,

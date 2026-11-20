@@ -123,6 +123,15 @@ namespace {
     check(list.push_back_G1(x1, y1, theta1));
   }
 
+  void do_push_back_segment(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const double x1    = get_scalar(prhs[2], "x1");
+    const double y1    = get_scalar(prhs[3], "y1");
+    require(!list.empty(), "the list is empty");
+    check(list.push_back_segment(x1, y1));
+  }
+
   void do_push_back_biarc(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 0, 5, 8);
     ClothoidList &list = object<ClothoidList>(nrhs, prhs);
@@ -161,6 +170,29 @@ namespace {
       raise("argument", "theta must have the same number of elements as x");
     }
     check(list.build_G1(p.x, p.y, theta));
+  }
+
+  void do_build_polyline(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const Points p     = get_points(prhs, 2);
+    check(list.build_polyline(p.x, p.y));
+  }
+
+  // list.build_polyline_list(other, tol): the handle of another list in prhs[2].
+  void do_build_polyline_list(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 4);
+    ClothoidList &list        = object<ClothoidList>(nrhs, prhs);
+    const ClothoidList &other = objects<ClothoidList>().get(prhs[2]);
+    require(&other != &list, "the list to approximate must be another one");
+    check(list.build_polyline(other, get_scalar(prhs[3], "tolerance")));
+  }
+
+  // list.build_polyline_curve(x0, y0, theta0, kappa0, dkappa, L, tol).
+  void do_build_polyline_curve(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 9, 9);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    check(list.build_polyline(get_curve(prhs, 2), get_scalar(prhs[8], "tolerance")));
   }
 
   void do_build_biarc_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -716,6 +748,7 @@ namespace {
     { "push_back_G1",
       do_push_back_G1,
       "list.push_back_G1(x1, y1, theta1) or list.push_back_G1(x0, y0, theta0, x1, y1, theta1)" },
+    { "push_back_segment", do_push_back_segment, "list.push_back_segment(x1, y1)" },
     { "push_back_biarc",
       do_push_back_biarc,
       "list.push_back_biarc(x1, y1, theta1) or list.push_back_biarc(x0, y0, theta0, x1, y1, theta1)" },
@@ -723,6 +756,9 @@ namespace {
     { "build_from_nodes", do_build_from_nodes, "list.build_from_nodes(x, y, s, theta, kappa)" },
     { "build_G1", do_build_G1, "list.build_G1(x, y [, theta])" },
     { "build_biarc_G1", do_build_biarc_G1, "list.build_biarc_G1(x, y [, theta])" },
+    { "build_polyline", do_build_polyline, "list.build_polyline(x, y)" },
+    { "build_polyline_list", do_build_polyline_list, "list.build_polyline(other, tol)" },
+    { "build_polyline_curve", do_build_polyline_curve, "list.build_polyline(C, tol)" },
     { "build_biarc", do_build_biarc<clothoids::build_biarc>, "list.build_biarc(x0, y0, theta0, x1, y1, theta1)" },
     { "build_biarc_3P", do_build_biarc<clothoids::build_biarc_3P>, "list.build_biarc_3P(x0, y0, x1, y1, x2, y2)" },
     { "build_dubins", do_build_dubins, "[type, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max)" },

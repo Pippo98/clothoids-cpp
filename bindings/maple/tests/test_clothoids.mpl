@@ -455,6 +455,16 @@ Expect(nops(B) = 6 and max(map(c -> abs(c[5]), B)) = 0 and
 Expect(nops(ListBiarc([0, 1, 2], [0, 1, 0], [0, 0, 0])) = 4,
        "ListBiarc with angles"):
 
+# polylines
+PL := ListPolyline([0, 1, 2, 3], [0, 0, 1, 1]):
+Expect(nops(PL) = 3 and Near(ListLength(PL), evalf(2 + sqrt(2)), 1e-14) and
+       max(map(c -> abs(c[4]) + abs(c[5]), PL)) = 0, "ListPolyline"):
+Expect(ErrorOf(() -> ListPolyline([0, 1, 1], [0, 0, 0])) = "ListPolyline failed: invalid_input",
+       "ListPolyline with coincident points"):
+Expect(nops(ListPolylineApprox([[2, 0, Pi / 2, 0.5, 0, 4 * Pi]], 0.01)) = 32 and
+       nops(ListPolylineApprox([[2, 0, Pi / 2, 0.5, 0, 4 * Pi]], 0.0001)) > 64,
+       "ListPolylineApprox"):
+
 # Dubins paths: a half circle to the left, and the gradient of the length
 DP := Dubins(0, 0, 0, 0, 2, Pi, 1):
 Expect(nops(DP[1]) = 3 and DP[2] = "LSL" and Near(ListLength(DP[1]), evalf(Pi), 1e-14),

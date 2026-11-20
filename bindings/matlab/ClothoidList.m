@@ -4,6 +4,8 @@ classdef ClothoidList < CurveBase
   % list = ClothoidList() is an empty list; the builders replace its content:
   %   list.build_G1(x, y [, theta])           G1 clothoids through the points
   %   list.build_biarc_G1(x, y [, theta])     biarcs (pairs of circle arcs) through the points
+  %   list.build_polyline(x, y)               the polyline through the points; build_polyline(other, tol)
+  %                                           approximates a list or a curve
   %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
   %   list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) the Dubins path
   %   list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) the Dubins path through three points
@@ -55,6 +57,11 @@ classdef ClothoidList < CurveBase
       ClothoidListMexWrapper('push_back_G1', self.objectHandle, varargin{:});
     end
 
+    function push_back_segment(self, x1, y1)
+      % list.push_back_segment(x1, y1) appends the segment from the end of the list (not empty) to (x1, y1).
+      ClothoidListMexWrapper('push_back_segment', self.objectHandle, x1, y1);
+    end
+
     function push_back_biarc(self, varargin)
       % list.push_back_biarc(x1, y1, theta1) appends the biarc (two circle arcs) from the end of the list (not empty)
       % to (x1, y1) with angle theta1.
@@ -68,6 +75,20 @@ classdef ClothoidList < CurveBase
       % list.build_G1(x, y, theta) joins the points (x(i), y(i)) with angles theta(i) by G1 clothoids.
       % list.build_G1(x, y) estimates the angles at the points with biarcs.
       ClothoidListMexWrapper('build_G1', self.objectHandle, x, y, varargin{:});
+    end
+
+    function build_polyline(self, a, b)
+      % list.build_polyline(x, y) is the polyline through the points (x(i), y(i)): n - 1 segments.
+      % list.build_polyline(other, tol) is a polyline with its vertices on the ClothoidList other (another list), and
+      % list.build_polyline(C, tol) one on the ClothoidCurve C, within the distance tol of it.
+      if isa(a, 'ClothoidList')
+        ClothoidListMexWrapper('build_polyline_list', self.objectHandle, a.objectHandle, b);
+      elseif isa(a, 'ClothoidCurve')
+        pars = num2cell(a.get_pars());
+        ClothoidListMexWrapper('build_polyline_curve', self.objectHandle, pars{:}, b);
+      else
+        ClothoidListMexWrapper('build_polyline', self.objectHandle, a, b);
+      end
     end
 
     function build_biarc_G1(self, x, y, varargin)

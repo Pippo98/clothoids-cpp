@@ -1,0 +1,20 @@
+Clothoids[ListPolyline] - The polyline through points
+
+Calling Sequence
+    ListPolyline(x, y)
+
+Parameters
+    x, y - lists of real constants; coordinates of the vertices, at least 2
+
+Description
+  - ListPolyline returns the list of nops(x) - 1 segments [x0, y0, theta, 0, 0, L] from each point to the next one: a polyline is a list of clothoids with zero curvature, and every command on lists applies to it.
+  - The angle jumps at the inner points; the offset curve of a polyline is made of the offsets of its segments, with a gap at each corner.
+  - Fewer than two points, or two consecutive points that coincide, raise the error "ListPolyline failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > P := ListPolyline([0, 1, 2, 3], [0, 0, 1, 1]);
+    > ListLength(P);
+
+See Also
+    Clothoids, ListPolylineApprox, Segment, ListIntersect

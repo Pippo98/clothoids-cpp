@@ -24,7 +24,7 @@ Clothoids := module()
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
          G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
-         ListBiarc, Dubins, Dubins3P, SplineAngles, SplineAnglesCyclic,
+         ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -161,6 +161,18 @@ Clothoids := module()
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_polyline"] := define_external('clothoids_list_polyline',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_polyline_approx"] := define_external('clothoids_list_polyline_approx',
+      'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_tolerance'::float[8], 'arg_capacity'::integer[4],
+      'arg_polyline'::ARRAY(datatype = float[8]),
+      'arg_nseg_polyline'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["dubins"] := define_external('clothoids_dubins',
       'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
@@ -667,6 +679,38 @@ Clothoids := module()
       ListOutput("ListBiarc", max(1, 2 * (n - 1)),
                  (cap, out, nseg) -> ext["list_biarc_guess"](n, X, Y, cap, out, nseg))
     end if
+  end proc;
+
+  # Polylines: lists of segments.
+  ListPolyline := proc(x::list(realcons), y::list(realcons))
+    description "The polyline through points";
+    local n, X, Y;
+    Init();
+    n := nops(x);
+    X := Floats(x);
+    Y := Floats(y);
+    ListOutput("ListPolyline", max(1, n - 1),
+               (cap, out, nseg) -> ext["list_polyline"](n, X, Y, cap, out, nseg))
+  end proc;
+
+  ListPolylineApprox := proc(P::list(list(realcons)), tolerance::positive)
+    description "A polyline with its vertices on a list of clothoids, within a tolerance of it";
+    local capacity, out, nseg, status;
+    Init();
+    capacity := 64;
+    do  # grow the output until the polyline fits
+      out    := Array(1 .. 6 * capacity, datatype = float[8]);
+      nseg   := Array(1 .. 1, datatype = integer[4]);
+      status := ext["list_polyline_approx"](nops(P), Flatten(P), evalf(tolerance),
+                                            capacity, out, nseg);
+      if status = 5 then  # capacity_exceeded
+        capacity := 4 * capacity
+      else
+        break
+      end if
+    end do;
+    Check(status, "ListPolylineApprox");
+    Unflatten(out, nseg[1])
   end proc;
 
   # Dubins path: the shortest path between two states with bounded curvature.

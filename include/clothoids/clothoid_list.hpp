@@ -193,6 +193,13 @@ namespace clothoids {
                         real_type y1,
                         real_type theta1) noexcept;
 
+    /// @brief Appends the segment from the end of the list to (x1, y1): a polyline grows by one vertex.
+    /// @param x1 x coordinate of the new vertex.
+    /// @param y1 y coordinate of the new vertex.
+    /// @return Status::invalid_input when the point is the end of the list, or the status of push_back().
+    /// @pre The list is not empty.
+    Status push_back_segment(real_type x1, real_type y1) noexcept;
+
     /// @brief Appends the biarc from the end of the list to (x1, y1) with angle theta1, see build_biarc().
     /// @param x1 x coordinate of the final point.
     /// @param y1 y coordinate of the final point.
@@ -261,6 +268,34 @@ namespace clothoids {
     /// @param y y coordinates of the points, same size as x.
     /// @return As the other build_biarc_G1().
     Status build_biarc_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept;
+
+    /// @brief The polyline through the points: n - 1 segments (clothoids with zero curvature).
+    ///
+    /// The angle jumps at the inner points; an offset curve of the polyline is made of the offsets of its segments,
+    /// with a gap at each corner.
+    /// @param x x coordinates of the n >= 2 vertices.
+    /// @param y y coordinates of the vertices, same size as x.
+    /// @return Status::invalid_input when there are less than 2 points, the sizes differ or two consecutive points
+    ///         coincide, Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the segments.
+    Status build_polyline(std::span<const real_type> x, std::span<const real_type> y) noexcept;
+
+    /// @brief A polyline approximating a list: its vertices are points of the list, its segments are within
+    /// @p tolerance of it.
+    ///
+    /// Each segment of @p other is cut into pieces of the same length, as many as an arc with the largest curvature of
+    /// the segment needs to stay within @p tolerance of its chords (as PolyLine::build of the original); the vertices
+    /// include the breakpoints of @p other, and the polyline is closed when @p other is.
+    /// @param other The list to approximate, not this one.
+    /// @param tolerance Largest distance of the list from the polyline, > 0.
+    /// @return Status::invalid_input when @p other is empty or this list, or the tolerance is not positive,
+    ///         Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the segments.
+    Status build_polyline(const ClothoidListBase &other, real_type tolerance) noexcept;
+
+    /// @brief A polyline approximating a curve, as build_polyline(const ClothoidListBase &, real_type).
+    /// @param curve The curve to approximate.
+    /// @param tolerance Largest distance of the curve from the polyline, > 0.
+    /// @return As build_polyline(const ClothoidListBase &, real_type).
+    Status build_polyline(const ClothoidCurve &curve, real_type tolerance) noexcept;
 
     /// @brief G2 spline with assigned initial and final angle (target P1): n - 1 segments.
     /// @param x x coordinates of the n >= 2 points.

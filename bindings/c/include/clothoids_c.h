@@ -348,6 +348,41 @@ CLOTHOIDS_C_API int clothoids_list_biarc_guess(int npts,
                                                double clothoids[],
                                                int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief The polyline through the points: npts - 1 segments, see clothoids::ClothoidListBase::build_polyline().
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The segments.
+ * @param[out] nseg Number of segments written.
+ * @return The status of clothoids::ClothoidListBase::build_polyline().
+ */
+CLOTHOIDS_C_API int clothoids_list_polyline(int npts,
+                                            const double x[],
+                                            const double y[],
+                                            int capacity,
+                                            double clothoids[],
+                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief A polyline with its vertices on a list, within a tolerance of it, see
+ *        clothoids::ClothoidListBase::build_polyline(const ClothoidListBase &, real_type).
+ * @param nseg Number of clothoids of the list.
+ * @param clothoids The clothoids of the list.
+ * @param tolerance Largest distance of the list from the polyline, > 0.
+ * @param capacity Largest number of segments that `polyline` can hold.
+ * @param[out] polyline The segments of the polyline.
+ * @param[out] nseg_polyline Number of segments written.
+ * @return The status of clothoids::ClothoidListBase::build_polyline().
+ */
+CLOTHOIDS_C_API int clothoids_list_polyline_approx(int nseg,
+                                                   const double clothoids[],
+                                                   double tolerance,
+                                                   int capacity,
+                                                   double polyline[],
+                                                   int nseg_polyline[1]) CLOTHOIDS_C_NOEXCEPT;
+
 /** @} */
 
 /** @name Dubins paths

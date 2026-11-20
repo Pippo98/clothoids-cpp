@@ -22,6 +22,8 @@ A small, fast C++20 library for G2 clothoid curves:
 - segments, circle arcs (from a point with a tangent to a point, through three
   points) and biarcs (two states joined by two circle arcs, three points), as
   clothoids with constant curvature, and lists of biarcs through points;
+- polylines, as lists of segments: through points, or approximating a curve
+  or a list within a tolerance;
 - Dubins paths: the shortest path between two states with bounded curvature,
   and the gradient of its length with respect to the end angles, and the
   shortest path through three points with the middle angle free;
@@ -361,6 +363,11 @@ st = path.push_back(b);                                    // b.segments[0], b.s
 st = path.push_back_biarc(x1, y1, theta1);                 // from the end of the list
 st = path.build_biarc_G1(x, y, theta);                     // 2 (n - 1) circle arcs, or with guessed angles:
 st = path.build_biarc_G1(x, y);
+
+// polylines: lists of segments
+st = poly.build_polyline(x, y);                            // n - 1 segments
+st = poly.push_back_segment(x1, y1);                       // one vertex more
+st = poly.build_polyline(path, 0.01);                      // vertices on path, within 0.01 of it
 ```
 
 The results are clothoids with `dkappa = 0` (`a.curve`, `b.segments`), so
@@ -369,6 +376,13 @@ point, intersections, files. `build_biarc` takes the biarc whose arcs meet on
 the bisector of the end tangents, as the original (E. Bertolazzi, M. Frego,
 *A note on robust biarc computation*); `build_biarc_3P` the one that
 minimizes the bending, also where the iterations of the original fail.
+
+A polyline is a list whose segments have zero curvature: closest points,
+intersections, parts and files are those of the lists, and its offset curve
+is made of the offsets of the segments, with a gap at each corner (the
+original `PolyLine` has no offset curves). `build_polyline(path, tol)` cuts
+each segment of `path` into chords of the same length, as many as an arc with
+its largest curvature needs to stay within `tol` of them, as the original.
 
 ### Dubins paths
 
@@ -496,6 +510,8 @@ s = path.sample_ISO(0.05, math.inf, 0.2)  # abscissae for drawing the offset cur
 path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), build_from_curvature, build_from_nodes
 b = cl.build_biarc(0, 0, 0.3, 2, 1, -0.4)  # b.segments: two circle arcs; also build_segment, build_arc_G1, build_arc_3P
 p = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)  # p.type, p.segments, p.length_gradient
+poly = cl.ClothoidList()
+poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment(x, y)
 q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
@@ -527,6 +543,7 @@ L.trim(0.5, 2.0);                                               % also push_back
 L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C.build_segment, C.build_arc_G1, C.build_arc_3P
 [type, grad] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);      % Dubins path: 'LSL', ..., and dL/dtheta0, dL/dtheta1
 types = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);          % through (2, 1); optional method and tolerance
+P = ClothoidList(); P.build_polyline(L, 0.01);                  % also P.build_polyline(x, y), P.push_back_segment
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
 
@@ -596,6 +613,7 @@ ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, Lis
 Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Arc3P, Biarc3P, ListBiarc
 Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);                    # [path, kind, gradient]
 Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1);                  # [path, kinds, evaluations]; method = "ellipse", ...
+ListPolylineApprox(S, 0.01);                           # also ListPolyline(x, y)
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision
 ```
@@ -730,7 +748,8 @@ code, which is why it is off by default.
 
 `tests/data/reference_data.hpp` holds the results of the original library on
 Fresnel integrals, curve evaluations, 147 G1 problems, 1088 G2 Hermite problems,
-40 splines, 22 list constructions, 180 circle arcs and biarcs, 8 lists of biarcs, 120 Dubins paths, 60 Dubins paths through three points (with each of the six methods), 275 closest points of curves and 734 of
+40 splines, 22 list constructions, 180 circle arcs and biarcs, 8 lists of biarcs, 120 Dubins paths, 60 Dubins paths through three points (with each of the six methods), 9
+polylines approximating lists, 10 pairs of intersecting polylines, 275 closest points of curves and 734 of
 lists (offset 0, see [docs/TOFIX.md](docs/TOFIX.md) for the offset curves);
 `tools/reference_generator` regenerates
 it from a build of the original. Besides the comparison, the tests check the
@@ -782,13 +801,15 @@ solution, stationarity of the optimal splines.
 | `CircleArc::build_G1(x0, y0, theta0, x1, y1)`, `build_3P(...)` | `build_arc_G1(...)`, `build_arc_3P(...)` → `ArcResult` |
 | `Biarc::build(x0, y0, theta0, x1, y1, theta1)`, `build_3P(...)`, `C0()`, `C1()` | `build_biarc(...)`, `build_biarc_3P(...)` → `BiarcResult{status, segments}` |
 | `BiarcList::build_G1(n, x, y [, theta])`, `push_back_G1(...)` | `ClothoidList::build_biarc_G1(x, y [, theta])`, `push_back_biarc(...)` |
+| `PolyLine::build(n, x, y)`, `push_back(x, y)`, `polygon(x, y)` | `ClothoidList::build_polyline(x, y)`, `push_back_segment(x, y)`, the starts of `segments()` |
+| `PolyLine::build(C, tol)`, `build(CL, tol)` (also arcs and biarcs) | `build_polyline(C, tol)`, `build_polyline(CL, tol)` |
 | `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins(...)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
 | `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(..., k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (they are built as clothoids with `dkappa = 0`,
-see above), polylines, triangle covers (`bbTriangle`, `bb_triangles`),
+see above) and polylines (lists of segments), triangle covers (`bbTriangle`, `bb_triangles`),
 `closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
 Asymptote library, target P3 (`build_forward`, documented as unstable),
 `smooth_quasi_G2`,

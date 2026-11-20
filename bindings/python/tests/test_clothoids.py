@@ -377,6 +377,25 @@ class TestArcs(unittest.TestCase):
         self.assertEqual(lst.build_biarc_G1([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
 
 
+class TestPolyline(unittest.TestCase):
+    def test_polyline(self):
+        p = cl.ClothoidList()
+        self.assertEqual(p.build_polyline([0, 1, 2, 3], [0, 0, 1, 1]), cl.Status.ok)
+        self.assertEqual(p.num_segments, 3)
+        self.assertAlmostEqual(p.length, 2 + math.sqrt(2), places=14)
+        self.assertEqual(p.push_back_segment(3, 4), cl.Status.ok)
+        self.assertEqual(p.num_segments, 4)
+        self.assertEqual(p.build_polyline([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
+        c = cl.ClothoidCurve(2, 0, math.pi / 2, 0.5, 0, 4 * math.pi)
+        self.assertEqual(p.build_polyline(c, 0.01), cl.Status.ok)
+        self.assertEqual(p.num_segments, 32)
+        lst = cl.ClothoidList()
+        lst.push_back(c)
+        q = cl.ClothoidList()
+        self.assertEqual(q.build_polyline(lst, 0.01), cl.Status.ok)
+        self.assertEqual(q.num_segments, 32)
+
+
 class TestDubins(unittest.TestCase):
     def test_dubins(self):
         p = cl.build_dubins(0, 0, 0, 0, 2, math.pi, 1)

@@ -798,6 +798,88 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  // -- Polylines ------------------------------------------------------------------------------------------------------
+
+  void polylines() {
+    Uniform U;
+    std::vector<std::string> rows;
+    for (int k = 0; k < 9; ++k) {
+      const int n = 3 + k % 3;
+      std::vector<real_type> x, y;
+      for (int i = 0; i < n; ++i) {
+        x.push_back(2 * i + 0.5 * U());
+        y.push_back(1.5 * U());
+      }
+      G2lib::ClothoidList L{ "L" };
+      L.build_G2(n, x.data(), y.data(), U(), U());
+      const real_type tol    = k / 3 == 0 ? 0.1 : k / 3 == 1 ? 0.01 : 0.001;
+      const std::string name = "polyline_list_" + std::to_string(k);
+      emit_list(name, L);
+      G2lib::PolyLine P{ "P" };
+      P.build(L, tol);
+      std::vector<real_type> px(static_cast<std::size_t>(P.num_segments() + 1)), py(px.size());
+      P.polygon(px.data(), py.data());
+      emit_array((name + "_x").c_str(), px);
+      emit_array((name + "_y").c_str(), py);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {%s, %d, %.17g, %s_x, %s_y, %d},\n",
+                    name.c_str(),
+                    L.num_segments(),
+                    tol,
+                    name.c_str(),
+                    name.c_str(),
+                    static_cast<int>(px.size()));
+      rows.emplace_back(buf);
+    }
+    std::fprintf(out, "inline constexpr PolylineRow polylines[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+
+    rows.clear();
+    for (int k = 0; k < 10; ++k) {
+      std::vector<real_type> x1, y1, x2, y2;
+      for (int i = 0; i < 6; ++i) {
+        x1.push_back(i + 0.4 * U());
+        y1.push_back(U());
+        x2.push_back(U());
+        y2.push_back(i + 0.4 * U() - 2.5);
+      }
+      G2lib::PolyLine P1{ "P1" }, P2{ "P2" };
+      P1.build(6, x1.data(), y1.data());
+      P2.build(6, x2.data(), y2.data());
+      std::vector<real_type> s1, s2;
+      P1.intersect(P2, s1, s2);
+      const std::string name = "polyline_cross_" + std::to_string(k);
+      emit_array((name + "_x1").c_str(), x1);
+      emit_array((name + "_y1").c_str(), y1);
+      emit_array((name + "_x2").c_str(), x2);
+      emit_array((name + "_y2").c_str(), y2);
+      s1.push_back(0);  // never empty
+      s2.push_back(0);
+      emit_array((name + "_s1").c_str(), s1);
+      emit_array((name + "_s2").c_str(), s2);
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {%s_x1, %s_y1, 6, %s_x2, %s_y2, 6, %s_s1, %s_s2, %d},\n",
+                    name.c_str(),
+                    name.c_str(),
+                    name.c_str(),
+                    name.c_str(),
+                    name.c_str(),
+                    name.c_str(),
+                    static_cast<int>(s1.size()) - 1);
+      rows.emplace_back(buf);
+    }
+    std::fprintf(out, "inline constexpr PolylineIntersectRow polyline_intersections[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -1152,6 +1234,7 @@ int main(int argc, char **argv) {
   arcs();
   dubins();
   dubins_3p();
+  polylines();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

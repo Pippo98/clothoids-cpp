@@ -306,4 +306,27 @@ namespace reference {
     int type1[6];
   };
 
+  // Polyline approximating a list within a tolerance (PolyLine::build(ClothoidList, tol)): its vertices.
+  struct PolylineRow {
+    const CurveParams *list;
+    int nseg;
+    double tolerance;
+    const double *x;
+    const double *y;
+    int nvert;
+  };
+
+  // Intersections of two polylines (PolyLine::intersect(PolyLine, s1, s2)), in the order of the original.
+  struct PolylineIntersectRow {
+    const double *x1;
+    const double *y1;
+    int n1;
+    const double *x2;
+    const double *y2;
+    int n2;
+    const double *s1;
+    const double *s2;
+    int count;
+  };
+
 }  // namespace reference

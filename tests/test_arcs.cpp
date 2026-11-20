@@ -1,3 +1,4 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
@@ -265,4 +266,103 @@ TEST_CASE("lists of biarcs", "[arcs][list]") {
   CHECK(F.build_biarc_G1(x, y) == Status::capacity_exceeded);
   CHECK(F.build_biarc_G1(std::span(x, 4), std::span(y, 4)) == Status::ok);
   CHECK(F.num_segments() == 6);
+}
+
+// -- Polylines --------------------------------------------------------------------------------------------------------
+
+TEST_CASE("polylines approximating lists match the original library", "[arcs][polyline]") {
+  for (const auto &row : reference::polylines) {
+    ClothoidList L;
+    for (int i = 0; i < row.nseg; ++i) {
+      const auto &c = row.list[i];
+      REQUIRE(L.push_back(ClothoidCurve(c.x0, c.y0, c.theta0, c.kappa0, c.dkappa, c.length)) == Status::ok);
+    }
+    INFO("tolerance " << row.tolerance);
+    ClothoidList P;
+    REQUIRE(P.build_polyline(L, row.tolerance) == Status::ok);
+    REQUIRE(P.num_segments() == static_cast<std::size_t>(row.nvert - 1));
+    for (std::size_t i = 0; i < P.num_segments(); ++i) {
+      CHECK(P.segment(i).kappa_begin() == 0);
+      CHECK(P.segment(i).dkappa() == 0);
+      CHECK_THAT(P.segment(i).x_begin(), WithinAbs(row.x[i], 1e-12));
+      CHECK_THAT(P.segment(i).y_begin(), WithinAbs(row.y[i], 1e-12));
+    }
+    CHECK_THAT(P.x_end(), WithinAbs(row.x[row.nvert - 1], 1e-12));
+    CHECK_THAT(P.y_end(), WithinAbs(row.y[row.nvert - 1], 1e-12));
+    // the list is within the tolerance of the polyline, and the polyline is shorter
+    for (int k = 0; k <= 2000; ++k) {
+      const clothoids::Vec2 q = L.eval(L.length() * k / 2000);
+      CHECK(P.closest_point_ISO(q.x, q.y).distance <= row.tolerance * (1 + 1e-9));
+    }
+    CHECK(P.length() <= L.length());
+  }
+}
+
+TEST_CASE("intersections of polylines match the original library", "[arcs][polyline]") {
+  for (const auto &row : reference::polyline_intersections) {
+    ClothoidList P1;
+    ClothoidList P2;
+    REQUIRE(P1.build_polyline(std::span(row.x1, 6), std::span(row.y1, 6)) == Status::ok);
+    REQUIRE(P2.build_polyline(std::span(row.x2, 6), std::span(row.y2, 6)) == Status::ok);
+    std::array<clothoids::Intersection, 16> out;
+    const clothoids::IntersectionResult r = P1.intersect_ISO(P2, out);
+    REQUIRE(r.ok());
+    REQUIRE(r.count == static_cast<std::size_t>(row.count));
+    for (std::size_t i = 0; i < r.count; ++i) {
+      CHECK_THAT(out[i].s1, WithinAbs(row.s1[i], 1e-12));
+      CHECK_THAT(out[i].s2, WithinAbs(row.s2[i], 1e-12));
+    }
+  }
+}
+
+TEST_CASE("polylines", "[arcs][polyline]") {
+  const double x[] = { 0, 1, 2, 3 };
+  const double y[] = { 0, 0, 1, 1 };
+  ClothoidList P;
+  REQUIRE(P.build_polyline(x, y) == Status::ok);
+  REQUIRE(P.num_segments() == 3);
+  CHECK_THAT(P.length(), WithinAbs(2 + std::sqrt(2.0), 1e-15));
+  CHECK_THAT(P.theta(1.5), WithinAbs(pi / 4, 1e-15));
+  // offsets: the offsets of the segments, with a gap at the corners
+  CHECK_THAT(P.length_ISO(0.3), WithinAbs(P.length(), 1e-14));
+  // a part of a polyline (the in-place trim of the original gives segments of negative length, see TOFIX.md)
+  ClothoidList Q = P;
+  REQUIRE(Q.trim(0.5, 1.5) == Status::ok);
+  CHECK(Q.num_segments() == 2);
+  CHECK_THAT(Q.length(), WithinAbs(1, 1e-15));
+  // one vertex more
+  REQUIRE(P.push_back_segment(3, 4) == Status::ok);
+  CHECK(P.num_segments() == 4);
+  CHECK_THAT(P.length(), WithinAbs(5 + std::sqrt(2.0), 1e-14));
+  CHECK(P.push_back_segment(3, 4) == Status::invalid_input);
+  // bad input leaves the list empty
+  const double xs[] = { 0, 1, 1, 2 };
+  const double ys[] = { 0, 0, 0, 1 };
+  CHECK(P.build_polyline(xs, ys) == Status::invalid_input);
+  CHECK(P.build_polyline(std::span(x, 1), std::span(y, 1)) == Status::invalid_input);
+
+  // a circle of radius 2 within 0.01: 2 pi / (2 acos(1 - 0.01 / 2)) = 31.4, so 32 chords, closed with the list
+  ClothoidList C;
+  REQUIRE(C.push_back(ClothoidCurve(2, 0, pi / 2, 0.5, 0, 4 * pi)) == Status::ok);
+  C.make_closed();
+  REQUIRE(P.build_polyline(C, 0.01) == Status::ok);
+  CHECK(P.num_segments() == 32);
+  CHECK(P.is_closed());
+  for (std::size_t i = 0; i < P.num_segments(); ++i) {
+    const clothoids::Vec2 m = P.segment(i).eval(P.segment(i).length() / 2);
+    CHECK(2 - std::hypot(m.x, m.y) <= 0.01);
+  }
+  // the same from the curve
+  ClothoidList P1;
+  REQUIRE(P1.build_polyline(C.segment(0), 0.01) == Status::ok);
+  CHECK(P1.num_segments() == 32);
+  CHECK(!P1.is_closed());
+  // a tolerance beyond the diameter: one chord per segment
+  REQUIRE(P1.build_polyline(ClothoidCurve(2, 0, pi / 2, 0.5, 0, 3), 5) == Status::ok);
+  CHECK(P1.num_segments() == 1);
+  CHECK(P1.build_polyline(P1, 0.1) == Status::invalid_input);
+  CHECK(P1.build_polyline(C, 0) == Status::invalid_input);
+  // a segment is one chord
+  REQUIRE(P1.build_polyline(ClothoidCurve(0, 0, 1, 0, 0, 3), 1e-6) == Status::ok);
+  CHECK(P1.num_segments() == 1);
 }

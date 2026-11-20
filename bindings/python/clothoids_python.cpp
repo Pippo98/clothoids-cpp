@@ -1149,6 +1149,17 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("y1"),
           py::arg("theta1"))
       .def(
+          "push_back_segment",
+          [](ClothoidList &L, double x1, double y1) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.push_back_segment(x1, y1);
+          },
+          py::arg("x1"),
+          py::arg("y1"),
+          "Appends the segment from the end of the list to (x1, y1).")
+      .def(
           "push_back_biarc",
           [](ClothoidList &L, double x1, double y1, double theta1) {
             if (L.empty()) {
@@ -1214,6 +1225,31 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("x"),
           py::arg("y"),
           py::arg("theta"))
+      .def(
+          "build_polyline",
+          [](ClothoidList &L, const Points &x, const Points &y) {
+            check_sizes(x, y);
+            return L.build_polyline(x, y);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          "The polyline through the points: n - 1 segments.")
+      .def(
+          "build_polyline",
+          [](ClothoidList &L, const ClothoidList &other, double tolerance) {
+            return L.build_polyline(other, tolerance);
+          },
+          py::arg("other"),
+          py::arg("tolerance"),
+          "A polyline with vertices on another list, within tolerance of it.")
+      .def(
+          "build_polyline",
+          [](ClothoidList &L, const ClothoidCurve &curve, double tolerance) {
+            return L.build_polyline(curve, tolerance);
+          },
+          py::arg("curve"),
+          py::arg("tolerance"),
+          "A polyline with vertices on a curve, within tolerance of it.")
       .def(
           "build_biarc_G1",
           [](ClothoidList &L, const Points &x, const Points &y) {

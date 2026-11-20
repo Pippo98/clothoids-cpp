@@ -279,6 +279,24 @@ tc.verifyEqual(L.theta(s(3)), 0, 'AbsTol', 1e-14);
 tc.verifyError(@() L.build_biarc_G1([0 1 1], [0 0 0]), 'clothoids:invalid_input');
 end
 
+function testPolyline(tc)
+P = ClothoidList();
+P.build_polyline([0 1 2 3], [0 0 1 1]);
+tc.verifyEqual(P.num_segments(), 3);
+tc.verifyEqual(P.length(), 2 + sqrt(2), 'AbsTol', 1e-14);
+P.push_back_segment(3, 4);
+tc.verifyEqual(P.num_segments(), 4);
+tc.verifyError(@() P.build_polyline([0 1 1], [0 0 0]), 'clothoids:invalid_input');
+C = ClothoidCurve(2, 0, pi / 2, 0.5, 0, 4 * pi);
+P.build_polyline(C, 0.01);
+tc.verifyEqual(P.num_segments(), 32);
+L = ClothoidList();
+L.push_back(C);
+P.build_polyline(L, 0.01);
+tc.verifyEqual(P.num_segments(), 32);
+tc.verifyError(@() P.build_polyline(P, 0.01), 'clothoids:invalid_input');
+end
+
 function testDubins(tc)
 L = ClothoidList();
 [type, g] = L.build_dubins(0, 0, 0, 0, 2, pi, 1);

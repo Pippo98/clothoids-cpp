@@ -1,0 +1,20 @@
+Clothoids[ListPolylineApprox] - A polyline with its vertices on a list of clothoids, within a tolerance of it
+
+Calling Sequence
+    ListPolylineApprox(P, tolerance)
+
+Parameters
+    P         - list of clothoids
+    tolerance - positive real constant; largest distance of P from the polyline
+
+Description
+  - ListPolylineApprox returns a polyline (a list of segments, see ListPolyline) whose vertices are points of P and whose segments are within tolerance of it.
+  - Each clothoid of P is cut into pieces of the same length, as many as an arc with its largest curvature needs to stay within tolerance of their chords (as PolyLine of the original library); the breakpoints of P are vertices.
+
+Examples
+    > with(Clothoids):
+    A circle of radius 2 within 0.01: 32 chords
+    > nops(ListPolylineApprox([[2, 0, Pi / 2, 0.5, 0, 4 * Pi]], 0.01));
+
+See Also
+    Clothoids, ListPolyline, ListSample

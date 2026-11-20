@@ -463,6 +463,33 @@ int clothoids_list_biarc_guess(int npts,
   return write(L, st, capacity, clothoids, nseg);
 }
 
+int clothoids_list_polyline(int npts,
+                            const double x[],
+                            const double y[],
+                            int capacity,
+                            double clothoids[],
+                            int nseg[1]) noexcept {
+  ClothoidList L;
+  const Status st = L.build_polyline({ x, size(npts) }, { y, size(npts) });
+  return write(L, st, capacity, clothoids, nseg);
+}
+
+int clothoids_list_polyline_approx(int nseg,
+                                   const double clothoids[],
+                                   double tolerance,
+                                   int capacity,
+                                   double polyline[],
+                                   int nseg_polyline[1]) noexcept {
+  nseg_polyline[0] = 0;
+  ClothoidList L;
+  if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
+    return code(st);
+  }
+  ClothoidList P;
+  const Status st = P.build_polyline(L, tolerance);
+  return write(P, st, capacity, polyline, nseg_polyline);
+}
+
 int clothoids_dubins(double x0,
                      double y0,
                      double theta0,

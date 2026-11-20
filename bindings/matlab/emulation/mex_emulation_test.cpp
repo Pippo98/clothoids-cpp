@@ -417,6 +417,15 @@ namespace {
       Result d3 = call(CL, 2, { "build_dubins_3p", bi, 0.0, 0.0, 0.0, 2.0, 1.0, 4.0, 0.0, -1.0, 1.0, "ellipse" });
       check(d3.ok() && d3.out[0]->n == 2 && d3.at(1) > 0 && call(CL, 1, { "num_segments", bi }).at(0) == 6,
             "build_dubins_3p");
+      check(call(CL, 0, { "build_polyline", bi, { 0.0, 1.0, 2.0 }, { 0.0, 0.0, 1.0 } }).ok() &&
+                call(CL, 1, { "num_segments", bi }).at(0) == 2 &&
+                call(CL, 0, { "push_back_segment", bi, 2.0, 3.0 }).ok() &&
+                call(CL, 1, { "num_segments", bi }).at(0) == 3,
+            "build_polyline and push_back_segment");
+      check(call(CL, 0, { "build_polyline_curve", bi, 2.0, 0.0, std::acos(0.0), 0.5, 0.0, 8 * std::acos(0.0), 0.01 })
+                    .ok() &&
+                call(CL, 1, { "num_segments", bi }).at(0) == 32,
+            "build_polyline of a curve");
       check(call(CL, 0, { "delete", bi }).ok(), "delete the biarcs");
       Result gaps = call(CL, 4, { "joint_gaps", l });
       check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),

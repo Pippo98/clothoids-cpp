@@ -90,6 +90,7 @@ typedef int (*list_sample_fn)(int, const double *, double, int, double, double, 
 typedef int (*segment_fn)(double, double, double, double, double *);
 typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
 typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
+typedef int (*list_polyline_approx_fn)(int, const double *, double, int, double *, int *);
 typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
 typedef int (*dubins_3p_fn)(double,
                             double,
@@ -148,6 +149,8 @@ int main(int argc, char **argv) {
   list_g1_fn list_biarc;
   list_g1_guess_fn list_biarc_guess;
   dubins_fn dubins;
+  list_g1_guess_fn list_polyline;
+  list_polyline_approx_fn list_polyline_approx;
   dubins_3p_fn dubins_3p;
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
@@ -205,6 +208,8 @@ int main(int argc, char **argv) {
   LOAD(list_biarc, "clothoids_list_biarc");
   LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
   LOAD(dubins, "clothoids_dubins");
+  LOAD(list_polyline, "clothoids_list_polyline");
+  LOAD(list_polyline_approx, "clothoids_list_polyline_approx");
   LOAD(dubins_3p, "clothoids_dubins_3p");
   LOAD(list_g1, "clothoids_list_G1");
   LOAD(list_g1g, "clothoids_list_G1_guess");
@@ -380,6 +385,19 @@ int main(int argc, char **argv) {
         "list of biarcs, guessed angles");
   check(list_biarc_guess(5, x, y, 7, segs, &nseg) == CLOTHOIDS_CAPACITY_EXCEEDED && nseg == 0,
         "list of biarcs capacity");
+
+  /* polylines: through points, and within 0.01 of a circle of radius 2 (32 chords) */
+  {
+    check(list_polyline(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4 && segs[3] == 0 && segs[4] == 0,
+          "polyline");
+    const double circle[6] = { 2, 0, 1.5707963267948966, 0.5, 0, 4 * 3.141592653589793 };
+    double chords[6 * 40];
+    int nchords = 0;
+    check(list_polyline_approx(1, circle, 0.01, 40, chords, &nchords) == CLOTHOIDS_OK && nchords == 32,
+          "polyline approximating a circle");
+    check(list_polyline_approx(1, circle, 0.01, 31, chords, &nchords) == CLOTHOIDS_CAPACITY_EXCEEDED,
+          "polyline capacity");
+  }
 
   /* Dubins paths: a half circle to the left */
   {
