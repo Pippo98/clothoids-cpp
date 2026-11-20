@@ -19,6 +19,9 @@ A small, fast C++20 library for G2 clothoid curves:
   built from their curvature or from the states at their breakpoints, joined,
   cut to a range of abscissae (also across the closing point), and the jumps
   at their joints;
+- segments, circle arcs (from a point with a tangent to a point, through three
+  points) and biarcs (two states joined by two circle arcs, three points), as
+  clothoids with constant curvature, and lists of biarcs through points;
 - offset curves of curves and lists: points, angle and curvature, length,
   bounding box, and abscissae for drawing them as polylines with bounded turn
   and step;
@@ -341,6 +344,29 @@ or the end of a piece, so the count is close to the least possible. It writes
 into a buffer of the caller and returns the number of abscissae also when
 they do not fit, for a second call.
 
+### Segments, circle arcs and biarcs
+
+```cpp
+#include <clothoids/arcs.hpp>
+
+clothoids::ArcResult a   = clothoids::build_segment(x0, y0, x1, y1);
+a                        = clothoids::build_arc_G1(x0, y0, theta0, x1, y1);   // circle arc with the initial tangent
+a                        = clothoids::build_arc_3P(x0, y0, x1, y1, x2, y2);   // circle arc through three points
+clothoids::BiarcResult b = clothoids::build_biarc(x0, y0, theta0, x1, y1, theta1);
+b                        = clothoids::build_biarc_3P(x0, y0, x1, y1, x2, y2); // meeting at the middle point
+st = path.push_back(b);                                    // b.segments[0], b.segments[1]
+st = path.push_back_biarc(x1, y1, theta1);                 // from the end of the list
+st = path.build_biarc_G1(x, y, theta);                     // 2 (n - 1) circle arcs, or with guessed angles:
+st = path.build_biarc_G1(x, y);
+```
+
+The results are clothoids with `dkappa = 0` (`a.curve`, `b.segments`), so
+they have every operation of the curves and the lists: offsets, closest
+point, intersections, files. `build_biarc` takes the biarc whose arcs meet on
+the bisector of the end tangents, as the original (E. Bertolazzi, M. Frego,
+*A note on robust biarc computation*); `build_biarc_3P` the one that
+minimizes the bending, also where the iterations of the original fail.
+
 ### Files
 
 ```cpp
@@ -433,6 +459,7 @@ p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment
 xs = path.intersect_ISO(cl.ClothoidCurve(1.5, -1, 1.57, 0, 0, 3))  # Intersection objects, also with offsets
 s = path.sample_ISO(0.05, math.inf, 0.2)  # abscissae for drawing the offset curve; also length_ISO, bounding_box_ISO
 path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), build_from_curvature, build_from_nodes
+b = cl.build_biarc(0, 0, 0.3, 2, 1, -0.4)  # b.segments: two circle arcs; also build_segment, build_arc_G1, build_arc_3P
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -460,6 +487,7 @@ L.plot();
 L.save('path.txt'); L.load('path.txt');                         % also export_table, import_table
 s = L.sample(0.05, Inf, 0.2);                                   % abscissae for drawing; also length(offset), bounding_box(offset)
 L.trim(0.5, 2.0);                                               % also push_back(other), joint_gaps, get_STK, get_XY
+L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C.build_segment, C.build_arc_G1, C.build_arc_3P
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
 
@@ -526,6 +554,7 @@ S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, ListImportTable
 ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, ListFromCurvature, ListFromNodes
+Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Arc3P, Biarc3P, ListBiarc
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision
 ```
@@ -660,7 +689,7 @@ code, which is why it is off by default.
 
 `tests/data/reference_data.hpp` holds the results of the original library on
 Fresnel integrals, curve evaluations, 147 G1 problems, 1088 G2 Hermite problems,
-40 splines, 22 list constructions, 275 closest points of curves and 734 of
+40 splines, 22 list constructions, 180 circle arcs and biarcs, 8 lists of biarcs, 275 closest points of curves and 734 of
 lists (offset 0, see [docs/TOFIX.md](docs/TOFIX.md) for the offset curves);
 `tools/reference_generator` regenerates
 it from a build of the original. Besides the comparison, the tests check the
@@ -708,11 +737,15 @@ solution, stationarity of the optimal splines.
 | `c.intersect_ISO(offs, C, offs_C, ilist)` → `vector<pair<s1, s2>>` | `c.intersect_ISO(C, out, offset, offset_C)` → `IntersectionResult{status, count}`, `out[i].s1`, `.s2`, ... |
 | `c.collision_ISO(offs, C, offs_C)`, `L.collision(CL)` | `c.collision_ISO(C, offset, offset_C)`, `L.collision_ISO(CL)` |
 | `G2lib::noAABBtree()`, `yesAABBtree()` (global) | nothing: the lists always use their spatial index |
+| `LineSegment::build_2P(x0, y0, x1, y1)` | `build_segment(x0, y0, x1, y1)` → `ArcResult{status, curve}` |
+| `CircleArc::build_G1(x0, y0, theta0, x1, y1)`, `build_3P(...)` | `build_arc_G1(...)`, `build_arc_3P(...)` → `ArcResult` |
+| `Biarc::build(x0, y0, theta0, x1, y1, theta1)`, `build_3P(...)`, `C0()`, `C1()` | `build_biarc(...)`, `build_biarc_3P(...)` → `BiarcResult{status, segments}` |
+| `BiarcList::build_G1(n, x, y [, theta])`, `push_back_G1(...)` | `ClothoidList::build_biarc_G1(x, y [, theta])`, `push_back_biarc(...)` |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
-biarcs as separate classes (a clothoid with `dkappa = 0` is a circle arc),
-polylines, Dubins paths, triangle covers (`bbTriangle`, `bb_triangles`),
+biarcs as separate classes (they are built as clothoids with `dkappa = 0`,
+see above), polylines, Dubins paths, triangle covers (`bbTriangle`, `bb_triangles`),
 `closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
 Asymptote library, target P3 (`build_forward`, documented as unstable),
 `smooth_quasi_G2`,

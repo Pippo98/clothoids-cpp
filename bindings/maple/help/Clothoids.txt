@@ -6,7 +6,7 @@ Calling Sequence
 
 Description
   - The Clothoids package computes with clothoids (Euler spirals), the curves whose curvature varies linearly with the arc length. Every command calls the C interface of the clothoids library (libclothoids_c): nothing is computed in Maple, and the results are hardware floats.
-  - A clothoid is the list [x0, y0, theta0, kappa0, dkappa, L]: the start point, the angle of the tangent and the curvature at the start, the derivative of the curvature and the length. A list of clothoids is a Maple list of them, each one starting where the previous one ends. A curve state is the list [x, y, theta, kappa]. Angles are in radians; the abscissa s is the arc length from the start of the list.
+  - A clothoid is the list [x0, y0, theta0, kappa0, dkappa, L]: the start point, the angle of the tangent and the curvature at the start, the derivative of the curvature and the length; segments and circle arcs are the clothoids with dkappa = 0. A list of clothoids is a Maple list of them, each one starting where the previous one ends. A curve state is the list [x, y, theta, kappa]. Angles are in radians; the abscissa s is the arc length from the start of the list.
   - An offset curve is at a constant distance from a clothoid or from a list: positive on the left with the convention "ISO" (the default), on the right with "SAE".
   - A failure of the library raises an error with its status, e.g. "G2_2arc failed: not_converged" (see StatusName); a wrong argument raises an error that names it.
   - Installed as a toolbox (the folder Clothoids in ~/maple/toolbox, made by the build of the library), the package finds its C library by itself; SetLibrary selects another one.
@@ -15,6 +15,7 @@ Description
 List of Clothoids Commands
     Fresnel integrals        Fresnel, GeneralizedFresnel
     Hermite interpolation    G1, G1_D, G1_DD, G2_3arc, G2_2arc, G2_CLC
+    Arcs and biarcs          Segment, ArcG1, Arc3P, Biarc, Biarc3P, ListBiarc
     Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic
     Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListFromCurvature, ListFromNodes
     Evaluation and geometry  ListEval, ListLength, ListBoundingBox, ListSample, ListTrim, ListJointGaps

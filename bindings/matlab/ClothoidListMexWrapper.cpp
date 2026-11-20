@@ -122,6 +122,29 @@ namespace {
     check(list.push_back_G1(x1, y1, theta1));
   }
 
+  void do_push_back_biarc(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 5, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    if (nrhs == 8) {
+      const double x0     = get_scalar(prhs[2], "x0");
+      const double y0     = get_scalar(prhs[3], "y0");
+      const double theta0 = get_scalar(prhs[4], "theta0");
+      const double x1     = get_scalar(prhs[5], "x1");
+      const double y1     = get_scalar(prhs[6], "y1");
+      const double theta1 = get_scalar(prhs[7], "theta1");
+      check(list.push_back_biarc(x0, y0, theta0, x1, y1, theta1));
+      return;
+    }
+    if (nrhs != 5) {
+      raise_usage("wrong number of arguments");
+    }
+    const double x1     = get_scalar(prhs[2], "x1");
+    const double y1     = get_scalar(prhs[3], "y1");
+    const double theta1 = get_scalar(prhs[4], "theta1");
+    require(!list.empty(), "the list is empty");
+    check(list.push_back_biarc(x1, y1, theta1));
+  }
+
   // -- Builders through points ----------------------------------------------------------------------------------------
 
   void do_build_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -137,6 +160,21 @@ namespace {
       raise("argument", "theta must have the same number of elements as x");
     }
     check(list.build_G1(p.x, p.y, theta));
+  }
+
+  void do_build_biarc_G1(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 4, 5);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    const Points p     = get_points(prhs, 2);
+    if (nrhs == 4) {
+      check(list.build_biarc_G1(p.x, p.y));
+      return;
+    }
+    const std::span<const double> theta = get_array(prhs[4], "theta");
+    if (theta.size() != p.x.size()) {
+      raise("argument", "theta must have the same number of elements as x");
+    }
+    check(list.build_biarc_G1(p.x, p.y, theta));
   }
 
   void do_build_G2(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -225,6 +263,22 @@ namespace {
     const CurveState p0 = get_state(prhs, 2, 0);
     const CurveState p1 = get_state(prhs, 6, 1);
     set_solution(plhs, list, Solve(p0, p1, {}));
+  }
+
+  // list.build_biarc(x0, y0, theta0, x1, y1, theta1) and list.build_biarc_3P(x0, y0, x1, y1, x2, y2): the list of the
+  // two arcs.
+  template <auto Build>
+  void do_build_biarc(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 8, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    double a[6];
+    for (int i = 0; i < 6; ++i) {
+      a[i] = get_scalar(prhs[i + 2], "argument");
+    }
+    const clothoids::BiarcResult r = Build(a[0], a[1], a[2], a[3], a[4], a[5]);
+    check(r.status);
+    list.clear();
+    check(list.push_back(r));
   }
 
   void do_build_G2_3arc_fixed_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
@@ -594,9 +648,15 @@ namespace {
     { "push_back_G1",
       do_push_back_G1,
       "list.push_back_G1(x1, y1, theta1) or list.push_back_G1(x0, y0, theta0, x1, y1, theta1)" },
+    { "push_back_biarc",
+      do_push_back_biarc,
+      "list.push_back_biarc(x1, y1, theta1) or list.push_back_biarc(x0, y0, theta0, x1, y1, theta1)" },
     { "build_from_curvature", do_build_from_curvature, "list.build_from_curvature(x0, y0, theta0, s, kappa)" },
     { "build_from_nodes", do_build_from_nodes, "list.build_from_nodes(x, y, s, theta, kappa)" },
     { "build_G1", do_build_G1, "list.build_G1(x, y [, theta])" },
+    { "build_biarc_G1", do_build_biarc_G1, "list.build_biarc_G1(x, y [, theta])" },
+    { "build_biarc", do_build_biarc<clothoids::build_biarc>, "list.build_biarc(x0, y0, theta0, x1, y1, theta1)" },
+    { "build_biarc_3P", do_build_biarc<clothoids::build_biarc_3P>, "list.build_biarc_3P(x0, y0, x1, y1, x2, y2)" },
     { "build_G2",
       do_build_G2,
       "list.build_G2(x, y, theta0, theta1) or list.build_G2(x, y, theta0, kappa0, theta1, kappa1)" },

@@ -241,6 +241,44 @@ end
 tc.verifyEqual(M.segments(), P, 'AbsTol', 1e-10);
 end
 
+function testArcsAndBiarcs(tc)
+C = ClothoidCurve();
+C.build_segment(1, 2, 4, 6);
+tc.verifyEqual(C.get_pars(), [1 2 atan2(4, 3) 0 0 5], 'AbsTol', 1e-15);
+C.build_arc_G1(1, 0, pi / 2, 0, 1);
+P = C.get_pars();
+tc.verifyEqual(P([4 6]), [1 pi / 2], 'AbsTol', 1e-14);
+C.build_arc_3P(1, 0, 0, 1, -1, 0);
+tc.verifyEqual(C.length(), pi, 'AbsTol', 1e-14);
+[x, y] = C.eval(C.length());
+tc.verifyEqual([x y], [-1 0], 'AbsTol', 1e-14);
+tc.verifyError(@() C.build_arc_3P(0, 0, 3, 3, 1, 1), 'clothoids:invalid_input');
+tc.verifyError(@() C.build_segment(0, 0, 0, 0), 'clothoids:invalid_input');
+% biarcs: two circle arcs with a common tangent
+L = ClothoidList();
+L.build_biarc(1, 0, pi / 2, -1, 0, -pi / 2);
+tc.verifyEqual(L.num_segments(), 2);
+tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
+L.build_biarc_3P(0, 0, 1, 1, 2, 0);
+P = L.segments();
+tc.verifyEqual(P(2, 1:2), [1 1], 'AbsTol', 1e-14);
+tc.verifyEqual(P(:, 5), [0; 0]);
+L.push_back_biarc(3, 1, pi / 2);
+L.push_back_biarc(5, 0, 0, 6, 1, 0);
+tc.verifyEqual(L.num_segments(), 6);
+x = [0 1 2 3];
+y = [0 1 0 1];
+L.build_biarc_G1(x, y);
+tc.verifyEqual(L.num_segments(), 6);
+s = L.abscissae();
+[xs, ys] = L.eval(s(1:2:end));
+tc.verifyEqual([xs; ys], [x; y], 'AbsTol', 1e-13);
+L.build_biarc_G1(x, y, [0 0 0 0]);
+s = L.abscissae();
+tc.verifyEqual(L.theta(s(3)), 0, 'AbsTol', 1e-14);
+tc.verifyError(@() L.build_biarc_G1([0 1 1], [0 0 0]), 'clothoids:invalid_input');
+end
+
 function testIntersect(tc)
 line = ClothoidCurve(-2, 0, 0, 0, 0, 4);
 circle = ClothoidCurve(1, 0, pi / 2, 1, 0, 2 * pi);

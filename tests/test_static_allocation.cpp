@@ -84,7 +84,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   y.back() = y.front();
 
   using clothoids::Status;
-  Status st[9];
+  Status st[11];
   double sum = 0;
 
   const std::size_t before = allocations.load();
@@ -125,7 +125,13 @@ TEST_CASE("the static API does not allocate", "[static]") {
   st[7] = list.trim(2, 3, part);
   st[8] = part.build_from_curvature(0, 0, 0, s_nodes, k_nodes) == Status::ok ? part.push_back(list) : Status::singular;
   st[8] = st[8] == Status::ok ? part.trim(1, 4) : st[8];
-  const std::size_t after = allocations.load();
+  // segments, circle arcs and biarcs
+  st[9] = part.build_biarc_G1(std::span(x).first(8), std::span(y).first(8));
+  sum += clothoids::build_arc_3P(0, 0, 1, 1, 2, 0).curve.length() + clothoids::build_segment(0, 0, 1, 1).curve.length();
+  const clothoids::BiarcResult b = clothoids::build_biarc_3P(0, 0, 1, 1, 2, 0);
+  st[10]                         = b.status == Status::ok ? part.push_back(b) : b.status;
+  st[10]                         = st[10] == Status::ok ? part.push_back_biarc(5, 0, 0) : st[10];
+  const std::size_t after        = allocations.load();
 
   CHECK(after == before);
   CHECK(found > 0);

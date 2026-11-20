@@ -49,6 +49,28 @@ namespace {
     plhs[0] = new_scalar(r.iterations);
   }
 
+  // C.build_segment(x0, y0, x1, y1), C.build_arc_G1(x0, y0, theta0, x1, y1), C.build_arc_3P(x0, y0, x1, y1, x2, y2):
+  // the arguments, all scalars, are passed to the builder in order.
+  template <int N, auto Build>
+  void do_build_arc(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, N + 2, N + 2);
+    ClothoidCurve &curve = object<ClothoidCurve>(nrhs, prhs);
+    double a[6]          = {};
+    for (int i = 0; i < N; ++i) {
+      a[i] = get_scalar(prhs[i + 2], "argument");
+    }
+    clothoids::ArcResult r;
+    if constexpr (N == 4) {
+      r = Build(a[0], a[1], a[2], a[3]);
+    } else if constexpr (N == 5) {
+      r = Build(a[0], a[1], a[2], a[3], a[4]);
+    } else {
+      r = Build(a[0], a[1], a[2], a[3], a[4], a[5]);
+    }
+    check(r.status);
+    curve = r.curve;
+  }
+
   // The 4 x 2 matrix of the derivatives with respect to the end angles, one row for each of length, kappa0, dkappa,
   // kappa1.
   mxArray *angle_derivatives(const G1Derivatives &d) {
@@ -179,6 +201,9 @@ namespace {
     { "build_G1", do_build_G1, "iter = C.build_G1(x0, y0, theta0, x1, y1, theta1)" },
     { "build_G1_D", do_build_G1_D, "[iter, D, DP] = C.build_G1_D(x0, y0, theta0, x1, y1, theta1)" },
     { "build_G1_DD", do_build_G1_DD, "[iter, D, DD] = C.build_G1_DD(x0, y0, theta0, x1, y1, theta1)" },
+    { "build_segment", do_build_arc<4, clothoids::build_segment>, "C.build_segment(x0, y0, x1, y1)" },
+    { "build_arc_G1", do_build_arc<5, clothoids::build_arc_G1>, "C.build_arc_G1(x0, y0, theta0, x1, y1)" },
+    { "build_arc_3P", do_build_arc<6, clothoids::build_arc_3P>, "C.build_arc_3P(x0, y0, x1, y1, x2, y2)" },
     { "get_pars", do_get_pars, "[x0, y0, theta0, kappa0, dkappa, L] = C.get_pars()" },
     { "dkappa", do_value<C, &C::dkappa>, "dkappa = C.dkappa()" },
     { "change_origin", do_change_origin, "C.change_origin(x0, y0)" },

@@ -340,6 +340,43 @@ class TestFiles(unittest.TestCase):
         self.assertFalse(r.ok)
 
 
+class TestArcs(unittest.TestCase):
+    def test_segments_and_arcs(self):
+        s = cl.build_segment(1, 2, 4, 6)
+        self.assertTrue(s.ok)
+        self.assertEqual(s.curve.length, 5)
+        self.assertEqual(s.curve.kappa_begin, 0)
+        a = cl.build_arc_G1(1, 0, math.pi / 2, 0, 1)
+        self.assertTrue(a.ok)
+        self.assertAlmostEqual(a.curve.kappa_begin, 1, places=14)
+        self.assertAlmostEqual(a.curve.length, math.pi / 2, places=14)
+        a = cl.build_arc_3P(1, 0, 0, 1, -1, 0)
+        self.assertAlmostEqual(a.curve.length, math.pi, places=14)
+        self.assertEqual(cl.build_arc_3P(0, 0, 3, 3, 1, 1).status, cl.Status.invalid_input)
+        self.assertEqual(cl.build_segment(0, 0, 0, 0).status, cl.Status.invalid_input)
+
+    def test_biarcs(self):
+        b = cl.build_biarc(1, 0, math.pi / 2, -1, 0, -math.pi / 2)
+        self.assertTrue(b.ok)
+        self.assertEqual(len(b.segments), 2)
+        self.assertAlmostEqual(b.length, math.pi, places=14)
+        self.assertAlmostEqual(b.state_middle.y, 1, places=14)
+        b = cl.build_biarc_3P(0, 0, 1, 1, 2, 0)
+        self.assertAlmostEqual(b.state_middle.x, 1, places=14)
+        lst = cl.ClothoidList()
+        lst.push_back(b)
+        lst.push_back_biarc(3, 1, math.pi / 2)
+        self.assertEqual(lst.num_segments, 4)
+        self.assertAlmostEqual(lst.eval(lst.length)[0], 3, places=13)
+        lst.push_back_biarc(0, 0, 0, 1, 1, 0)
+        self.assertEqual(lst.num_segments, 6)
+        self.assertEqual(lst.build_biarc_G1([0, 2, 2, 0, 0], [0, 0, 1, 1, 0]), cl.Status.ok)
+        self.assertEqual(lst.num_segments, 8)
+        self.assertEqual(lst.build_biarc_G1([0, 1, 2], [0, 1, 0], [0, 0, 0]), cl.Status.ok)
+        self.assertEqual(lst.num_segments, 4)
+        self.assertEqual(lst.build_biarc_G1([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
+
+
 class TestOffsetsAndParts(unittest.TestCase):
     def setUp(self):
         self.list = cl.ClothoidList()

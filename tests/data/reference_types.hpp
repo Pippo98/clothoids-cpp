@@ -214,4 +214,59 @@ namespace reference {
     int nseg;
   };
 
+  // Circle arc from a point with an angle to a second point (CircleArc::build_G1).
+  struct ArcG1Row {
+    double x0;
+    double y0;
+    double theta0;
+    double x1;
+    double y1;
+    CurveParams arc;
+  };
+
+  // Circle arc through three points (CircleArc::build_3P).
+  struct Arc3PRow {
+    double x0;
+    double y0;
+    double x1;
+    double y1;
+    double x2;
+    double y2;
+    CurveParams arc;
+  };
+
+  // Biarc between two states (Biarc::build).
+  struct BiarcRow {
+    double x0;
+    double y0;
+    double theta0;
+    double x1;
+    double y1;
+    double theta1;
+    int ok;
+    CurveParams arcs[2];
+  };
+
+  // Biarc through three points, the arcs meeting at the middle one (Biarc::build_3P).
+  struct Biarc3PRow {
+    double x0;
+    double y0;
+    double x1;
+    double y1;
+    double x2;
+    double y2;
+    int ok;
+    CurveParams arcs[2];
+  };
+
+  // List of biarcs through points (BiarcList::build_G1), with the angles given or guessed (theta == nullptr).
+  struct BiarcListRow {
+    const double *x;
+    const double *y;
+    const double *theta;
+    int npts;
+    const CurveParams *segments;
+    int nseg;
+  };
+
 }  // namespace reference

@@ -87,6 +87,9 @@ typedef int (*list_trim_fn)(int, const double *, int, double, double, int, doubl
 typedef int (*list_joint_gaps_fn)(int, const double *, double *);
 typedef int (*list_length_fn)(int, const double *, double, int, double *);
 typedef int (*list_sample_fn)(int, const double *, double, int, double, double, int, double *, int *);
+typedef int (*segment_fn)(double, double, double, double, double *);
+typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
+typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -123,6 +126,12 @@ int main(int argc, char **argv) {
   angles_optimal_fn optimal;
   list_g1_fn list_g1;
   list_g1_guess_fn list_g1g;
+  segment_fn segment;
+  arc_g1_fn arc_g1;
+  three_points_fn arc_3p, biarc_3p;
+  g1_fn biarc;
+  list_g1_fn list_biarc;
+  list_g1_guess_fn list_biarc_guess;
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
   list_eval_fn list_eval;
@@ -171,6 +180,13 @@ int main(int argc, char **argv) {
   LOAD(adjoint_cyclic, "clothoids_spline_adjoint_cyclic");
   LOAD(cyclic, "clothoids_spline_angles_cyclic");
   LOAD(optimal, "clothoids_spline_angles_optimal");
+  LOAD(segment, "clothoids_segment");
+  LOAD(arc_g1, "clothoids_arc_G1");
+  LOAD(arc_3p, "clothoids_arc_3P");
+  LOAD(biarc, "clothoids_biarc");
+  LOAD(biarc_3p, "clothoids_biarc_3P");
+  LOAD(list_biarc, "clothoids_list_biarc");
+  LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
   LOAD(list_g1, "clothoids_list_G1");
   LOAD(list_g1g, "clothoids_list_G1_guess");
   LOAD(list_g2, "clothoids_list_G2");
@@ -325,6 +341,26 @@ int main(int argc, char **argv) {
         "list G2 with curvatures");
   check(list_g1g(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4, "list G1, guessed angles");
   check(list_g1(5, x, y, theta, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4, "list G1");
+
+  /* segments, circle arcs and biarcs */
+  check(segment(1, 2, 4, 6, c) == CLOTHOIDS_OK && c[5] == 5 && c[3] == 0 && c[4] == 0, "segment");
+  check(segment(1, 2, 1, 2, c) == CLOTHOIDS_INVALID_INPUT, "segment between coincident points");
+  check(arc_g1(1, 0, 1.5707963267948966, 0, 1, c) == CLOTHOIDS_OK && near(c[3], 1, 1e-14) &&
+            near(c[5], 1.5707963267948966, 1e-14),
+        "arc G1");
+  check(arc_3p(1, 0, 0, 1, -1, 0, c) == CLOTHOIDS_OK && near(c[5], 3.141592653589793, 1e-14), "arc 3P");
+  check(arc_3p(0, 0, 3, 3, 1, 1, c) == CLOTHOIDS_INVALID_INPUT, "arc 3P on aligned points out of order");
+  double two[12];
+  check(biarc(1, 0, 1.5707963267948966, -1, 0, -1.5707963267948966, two) == CLOTHOIDS_OK &&
+            near(two[5] + two[11], 3.141592653589793, 1e-14) && near(two[7], 1, 1e-14),
+        "biarc");
+  check(biarc_3p(0, 0, 1, 1, 2, 0, two) == CLOTHOIDS_OK && near(two[6], 1, 1e-14) && near(two[7], 1, 1e-14),
+        "biarc 3P");
+  check(list_biarc(5, x, y, theta, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 8, "list of biarcs");
+  check(list_biarc_guess(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 8 && segs[4] == 0,
+        "list of biarcs, guessed angles");
+  check(list_biarc_guess(5, x, y, 7, segs, &nseg) == CLOTHOIDS_CAPACITY_EXCEEDED && nseg == 0,
+        "list of biarcs capacity");
 
   /* the curvature is continuous along a G2 list */
   check(list_g2(5, x, y, 0.3, -0.2, 8, segs, &nseg) == CLOTHOIDS_OK, "list G2 again");

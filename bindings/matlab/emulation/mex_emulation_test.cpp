@@ -260,6 +260,13 @@ namespace {
     Result ev = call(C, 4, { "evaluate", a, L.at(0), { 0.0, 0.5 } });
     check(ev.ok() && ev.out[0]->n == 2 && near(ev.at(0, 1), 1 - 0.5, 1e-10) && near(ev.at(2, 0), ev.at(2, 1), 0),
           "evaluate with offsets");
+    check(call(C, 0, { "build_arc_3P", a, 1.0, 0.0, 0.0, 1.0, -1.0, 0.0 }).ok() &&
+              near(call(C, 1, { "length", a }).at(0), std::acos(-1.0), 1e-14),
+          "build_arc_3P");
+    check(call(C, 0, { "build_arc_G1", a, 0.0, 0.0, 0.0, -1.0, 0.0 }).error == "clothoids:invalid_input",
+          "build_arc_G1 to a point behind is an error");
+    check(call(C, 0, { "build_segment", a, 0.0, 0.0, 3.0, 4.0 }).ok() && call(C, 1, { "length", a }).at(0) == 5,
+          "build_segment");
     check(call(C, 1, { "build_G1", a, 1.0, 1.0, 0.0, 1.0, 1.0, 0.0 }).error == "clothoids:invalid_input",
           "G1 between coincident points is an error");
     Result dd = call(C, 3, { "build_G1_DD", a, 0.0, 0.0, 0.0, 1.0, 1.0, std::acos(-1.0) / 2 });
@@ -392,6 +399,19 @@ namespace {
             "trim across the closing point");
       check(call(CL, 0, { "trim", c, 1.0, 0.5 }).error == "clothoids:invalid_input",
             "trim of a reversed range of an open list");
+      Array bi = take_handle(call(CL, 1, { "new" }));
+      check(call(CL, 0, { "build_biarc", bi, 1.0, 0.0, std::acos(0.0), -1.0, 0.0, -std::acos(0.0) }).ok() &&
+                call(CL, 1, { "num_segments", bi }).at(0) == 2,
+            "build_biarc");
+      check(
+          call(CL, 0, { "push_back_biarc", bi, 1.0, -1.0, 0.0 }).ok() && call(CL, 1, { "num_segments", bi }).at(0) == 4,
+          "push_back_biarc");
+      check(call(CL, 0, { "build_biarc_G1", bi, { 0.0, 1.0, 2.0 }, { 0.0, 1.0, 0.0 } }).ok() &&
+                call(CL, 1, { "num_segments", bi }).at(0) == 4,
+            "build_biarc_G1");
+      check(call(CL, 0, { "build_biarc_3P", bi, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0 }).error == "clothoids:invalid_input",
+            "build_biarc_3P with coincident points is an error");
+      check(call(CL, 0, { "delete", bi }).ok(), "delete the biarcs");
       Result gaps = call(CL, 4, { "joint_gaps", l });
       check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),
             "joint_gaps");

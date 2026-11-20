@@ -224,6 +224,132 @@ CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4], const double p1[4], dou
 
 /** @} */
 
+/** @name Segments, circle arcs and biarcs
+ * Clothoids with zero curvature derivative, see @ref arcs.
+ * @{
+ */
+
+/**
+ * @brief The segment from (x0, y0) to (x1, y1), see clothoids::build_segment().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param[out] clothoid The segment.
+ * @return The status of clothoids::build_segment().
+ */
+CLOTHOIDS_C_API int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6])
+    CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The circle arc from (x0, y0) with angle theta0 to (x1, y1), see clothoids::build_arc_G1().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param[out] clothoid The arc.
+ * @return The status of clothoids::build_arc_G1().
+ */
+CLOTHOIDS_C_API int clothoids_arc_G1(double x0, double y0, double theta0, double x1, double y1, double clothoid[6])
+    CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The circle arc from (x0, y0) through (x1, y1) to (x2, y2), see clothoids::build_arc_3P().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param x1 x coordinate of the intermediate point.
+ * @param y1 y coordinate of the intermediate point.
+ * @param x2 x coordinate of the final point.
+ * @param y2 y coordinate of the final point.
+ * @param[out] clothoid The arc.
+ * @return The status of clothoids::build_arc_3P().
+ */
+CLOTHOIDS_C_API int clothoids_arc_3P(double x0,
+                                     double y0,
+                                     double x1,
+                                     double y1,
+                                     double x2,
+                                     double y2,
+                                     double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The two circle arcs from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see
+ *        clothoids::build_biarc().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial tangent angle, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param theta1 Final tangent angle, in radians.
+ * @param[out] clothoids The two arcs.
+ * @return The status of clothoids::build_biarc().
+ */
+CLOTHOIDS_C_API int clothoids_biarc(double x0,
+                                    double y0,
+                                    double theta0,
+                                    double x1,
+                                    double y1,
+                                    double theta1,
+                                    double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1), see clothoids::build_biarc_3P().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param x1 x coordinate of the middle point.
+ * @param y1 y coordinate of the middle point.
+ * @param x2 x coordinate of the final point.
+ * @param y2 y coordinate of the final point.
+ * @param[out] clothoids The two arcs.
+ * @return The status of clothoids::build_biarc_3P().
+ */
+CLOTHOIDS_C_API int clothoids_biarc_3P(double x0,
+                                       double y0,
+                                       double x1,
+                                       double y1,
+                                       double x2,
+                                       double y2,
+                                       double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief List of biarcs through the points with the given angles: 2 (npts - 1) circle arcs.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta Angles at the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The arcs.
+ * @param[out] nseg Number of arcs written.
+ * @return The status of clothoids::ClothoidListBase::build_biarc_G1().
+ */
+CLOTHOIDS_C_API int clothoids_list_biarc(int npts,
+                                         const double x[],
+                                         const double y[],
+                                         const double theta[],
+                                         int capacity,
+                                         double clothoids[],
+                                         int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief As clothoids_list_biarc(), with the angles of clothoids::guess_spline_angles().
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The arcs.
+ * @param[out] nseg Number of arcs written.
+ * @return The status of clothoids::ClothoidListBase::build_biarc_G1().
+ */
+CLOTHOIDS_C_API int clothoids_list_biarc_guess(int npts,
+                                               const double x[],
+                                               const double y[],
+                                               int capacity,
+                                               double clothoids[],
+                                               int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/** @} */
+
 /** @name Spline angles
  * Angles at the points of a G2 clothoid spline, see @ref spline_g2.
  * @{

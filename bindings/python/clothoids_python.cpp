@@ -648,6 +648,63 @@ PYBIND11_MODULE(clothoids, m) {
       py::arg("tolerance")      = G1Options{}.tolerance,
       py::arg("max_iterations") = G1Options{}.max_iterations);
 
+  // -- Segments, circle arcs and biarcs -------------------------------------------------------------------------------
+  py::class_<ArcResult>(m, "ArcResult")
+      .def_readonly("status", &ArcResult::status)
+      .def_readonly("curve", &ArcResult::curve)
+      .def_property_readonly("ok", &ArcResult::ok);
+  py::class_<BiarcResult>(m, "BiarcResult")
+      .def_readonly("status", &BiarcResult::status)
+      .def_property_readonly("segments",
+                             [](const BiarcResult &b) {
+                               return std::vector<ClothoidCurve>(b.segments.begin(), b.segments.end());
+                             })
+      .def_property_readonly("ok", &BiarcResult::ok)
+      .def_property_readonly("length", &BiarcResult::length)
+      .def_property_readonly("state_middle", &BiarcResult::state_middle);
+  m.def("build_segment",
+        &build_segment,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        "The segment from (x0, y0) to (x1, y1).");
+  m.def("build_arc_G1",
+        &build_arc_G1,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        "The circle arc from (x0, y0) with angle theta0 to (x1, y1).");
+  m.def("build_arc_3P",
+        &build_arc_3P,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("x2"),
+        py::arg("y2"),
+        "The circle arc from (x0, y0) through (x1, y1) to (x2, y2).");
+  m.def("build_biarc",
+        &build_biarc,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("theta1"),
+        "The two circle arcs from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.");
+  m.def("build_biarc_3P",
+        &build_biarc_3P,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("x2"),
+        py::arg("y2"),
+        "The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1).");
+
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
   bind_g2_solution<3>(m, "G2Solution3");
@@ -962,6 +1019,12 @@ PYBIND11_MODULE(clothoids, m) {
           },
           py::arg("solution"))
       .def(
+          "push_back",
+          [](ClothoidList &L, const BiarcResult &b) {
+            return L.push_back(b);
+          },
+          py::arg("biarc"))
+      .def(
           "push_back_G1",
           [](ClothoidList &L, double x1, double y1, double theta1) {
             if (L.empty()) {
@@ -976,6 +1039,28 @@ PYBIND11_MODULE(clothoids, m) {
           "push_back_G1",
           [](ClothoidList &L, double x0, double y0, double theta0, double x1, double y1, double theta1) {
             return L.push_back_G1(x0, y0, theta0, x1, y1, theta1);
+          },
+          py::arg("x0"),
+          py::arg("y0"),
+          py::arg("theta0"),
+          py::arg("x1"),
+          py::arg("y1"),
+          py::arg("theta1"))
+      .def(
+          "push_back_biarc",
+          [](ClothoidList &L, double x1, double y1, double theta1) {
+            if (L.empty()) {
+              throw std::invalid_argument("empty list");
+            }
+            return L.push_back_biarc(x1, y1, theta1);
+          },
+          py::arg("x1"),
+          py::arg("y1"),
+          py::arg("theta1"))
+      .def(
+          "push_back_biarc",
+          [](ClothoidList &L, double x0, double y0, double theta0, double x1, double y1, double theta1) {
+            return L.push_back_biarc(x0, y0, theta0, x1, y1, theta1);
           },
           py::arg("x0"),
           py::arg("y0"),
@@ -1027,6 +1112,25 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("x"),
           py::arg("y"),
           py::arg("theta"))
+      .def(
+          "build_biarc_G1",
+          [](ClothoidList &L, const Points &x, const Points &y) {
+            check_sizes(x, y);
+            return L.build_biarc_G1(x, y);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          "Biarcs through the points, with the angles of guess_spline_angles: 2 (n - 1) circle arcs.")
+      .def(
+          "build_biarc_G1",
+          [](ClothoidList &L, const Points &x, const Points &y, const Points &theta) {
+            check_sizes(x, y);
+            return L.build_biarc_G1(x, y, theta);
+          },
+          py::arg("x"),
+          py::arg("y"),
+          py::arg("theta"),
+          "Biarcs through the points with the given angles: 2 (n - 1) circle arcs.")
       .def(
           "build_G2",
           [](ClothoidList &L,

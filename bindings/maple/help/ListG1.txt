@@ -19,4 +19,4 @@ Examples
     > map(c -> c[3], G);
 
 See Also
-    Clothoids, G1, ListG2, SplineAngles
+    Clothoids, G1, ListG2, ListBiarc, SplineAngles

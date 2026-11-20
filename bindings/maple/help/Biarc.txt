@@ -1,0 +1,24 @@
+Clothoids[Biarc] - Two circle arcs between two points with their angles
+
+Calling Sequence
+    Biarc(x0, y0, theta0, x1, y1, theta1)
+
+Parameters
+    x0, y0 - real constants; initial point
+    theta0 - real constant; angle of the tangent at the initial point
+    x1, y1 - real constants; final point
+    theta1 - real constant; angle of the tangent at the final point
+
+Description
+  - Biarc returns the list of two circle arcs that goes from (x0, y0) with the angle theta0 to (x1, y1) with the angle theta1, with the same tangent where they meet: the G1 Hermite interpolation with circle arcs (Bertolazzi and Frego, "A note on robust biarc computation").
+  - The arcs meet on the bisector of the end tangents; the end angles are taken in [-Pi, Pi] with respect to the chord.
+  - Coincident points, or tangents for which an arc would be empty or infinite (both pointing back along the chord), raise the error "Biarc failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > B := Biarc(0, 0, 0.5, 2, 1, -0.4);
+    Length and end state:
+    > ListLength(B), ListEval(B, [ListLength(B)]);
+
+See Also
+    Clothoids, Biarc3P, ListBiarc, ArcG1, G1

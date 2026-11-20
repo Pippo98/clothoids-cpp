@@ -430,6 +430,31 @@ Expect(nops(g) = nops(S) and
 Expect(max(map(abs, ListJointGaps(C)[-1])) < 1e-9,
        "ListJointGaps of a closed spline"):
 
+# segments, circle arcs and biarcs
+Expect(NearList(Segment(1, 2, 4, 6), [1, 2, evalf(arctan(4, 3)), 0, 0, 5], 1e-15),
+       "Segment"):
+Expect(ErrorOf(() -> Segment(1, 2, 1, 2)) = "Segment failed: invalid_input",
+       "Segment between coincident points"):
+a := ArcG1(1, 0, Pi / 2, 0, 1):
+Expect(Near(a[4], 1, 1e-14) and Near(a[6], evalf(Pi / 2), 1e-14), "ArcG1"):
+a := Arc3P(1, 0, 0, 1, -1, 0):
+Expect(Near(a[4], 1, 1e-14) and Near(a[6], evalf(Pi), 1e-14), "Arc3P"):
+Expect(ErrorOf(() -> Arc3P(0, 0, 3, 3, 1, 1)) = "Arc3P failed: invalid_input",
+       "Arc3P on aligned points out of order"):
+B := Biarc(1, 0, Pi / 2, -1, 0, -Pi / 2):
+Expect(nops(B) = 2 and Near(ListLength(B), evalf(Pi), 1e-14) and
+       Near(B[2][2], 1, 1e-14), "Biarc"):
+B := Biarc3P(0, 0, 1, 1, 2, 0):
+Expect(NearList(B[2][1 .. 2], [1, 1], 1e-14) and
+       NearList(map(v -> v[1], ListEval(B, [ListLength(B)])[1 .. 2]), [2, 0], 1e-13),
+       "Biarc3P"):
+B := ListBiarc([0, 1, 2, 3], [0, 1, 0, 1]):
+Expect(nops(B) = 6 and max(map(c -> abs(c[5]), B)) = 0 and
+       NearList(map(v -> v[1], ListEval(B, [ListLength(B)])[1 .. 2]), [3, 1], 1e-13),
+       "ListBiarc with guessed angles"):
+Expect(nops(ListBiarc([0, 1, 2], [0, 1, 0], [0, 0, 0])) = 4,
+       "ListBiarc with angles"):
+
 # the half circle of radius 2 offset by 1: towards the center a half circle of
 # radius 1, away from it one of radius 3
 half := [[2, 0, Pi / 2, 0.5, 0, 2 * Pi]]:

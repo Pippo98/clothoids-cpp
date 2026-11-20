@@ -37,6 +37,7 @@ doxygen_add_docs(clothoids_docs
   ${clothoids_SOURCE_DIR}/include/clothoids/g1.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/g2_hermite.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/spline_g2.hpp
+  ${clothoids_SOURCE_DIR}/include/clothoids/arcs.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/clothoid_list.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/io.hpp
   ${clothoids_SOURCE_DIR}/bindings/c/include/clothoids_c.h

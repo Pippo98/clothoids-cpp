@@ -6,7 +6,8 @@ classdef ClothoidCurve < CurveBase
   % C = ClothoidCurve() is a degenerate arc of zero length at the origin.
   % C = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L) is the arc with the given parameters.
   %
-  % C.build_G1(x0, y0, theta0, x1, y1, theta1) fits the arc between two points with assigned angles. The methods
+  % C.build_G1(x0, y0, theta0, x1, y1, theta1) fits the arc between two points with assigned angles;
+  % C.build_segment, C.build_arc_G1 and C.build_arc_3P make it a segment or a circle arc. The methods
   % shared with ClothoidList (eval, theta, kappa, translate, ...) are documented in CurveBase.
 
   methods
@@ -42,6 +43,22 @@ classdef ClothoidCurve < CurveBase
       % curvature; the columns of D are d/dtheta0 and d/dtheta1, those of DD d2/dtheta0^2, d2/dtheta0 dtheta1 and
       % d2/dtheta1^2.
       [iter, D, DD] = ClothoidCurveMexWrapper('build_G1_DD', self.objectHandle, x0, y0, theta0, x1, y1, theta1);
+    end
+
+    function build_segment(self, x0, y0, x1, y1)
+      % C.build_segment(x0, y0, x1, y1) makes C the segment from (x0, y0) to (x1, y1).
+      ClothoidCurveMexWrapper('build_segment', self.objectHandle, x0, y0, x1, y1);
+    end
+
+    function build_arc_G1(self, x0, y0, theta0, x1, y1)
+      % C.build_arc_G1(x0, y0, theta0, x1, y1) makes C the circle arc from (x0, y0) with angle theta0 to (x1, y1). It
+      % turns by twice the angle from theta0 to the chord, taken in [-pi, pi].
+      ClothoidCurveMexWrapper('build_arc_G1', self.objectHandle, x0, y0, theta0, x1, y1);
+    end
+
+    function build_arc_3P(self, x0, y0, x1, y1, x2, y2)
+      % C.build_arc_3P(x0, y0, x1, y1, x2, y2) makes C the circle arc from (x0, y0) through (x1, y1) to (x2, y2).
+      ClothoidCurveMexWrapper('build_arc_3P', self.objectHandle, x0, y0, x1, y1, x2, y2);
     end
 
     % -- Parameters ----------------------------------------------------------------------------------------------------

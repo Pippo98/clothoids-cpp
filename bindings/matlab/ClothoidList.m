@@ -3,6 +3,8 @@ classdef ClothoidList < CurveBase
   %
   % list = ClothoidList() is an empty list; the builders replace its content:
   %   list.build_G1(x, y [, theta])           G1 clothoids through the points
+  %   list.build_biarc_G1(x, y [, theta])     biarcs (pairs of circle arcs) through the points
+  %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
   %   list.build_G2(x, y, theta0, theta1)     G2 spline with assigned end angles (and curvatures, see build_G2)
   %   list.build_G2_cyclic(x, y)              periodic G2 spline
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
@@ -51,12 +53,27 @@ classdef ClothoidList < CurveBase
       ClothoidListMexWrapper('push_back_G1', self.objectHandle, varargin{:});
     end
 
+    function push_back_biarc(self, varargin)
+      % list.push_back_biarc(x1, y1, theta1) appends the biarc (two circle arcs) from the end of the list (not empty)
+      % to (x1, y1) with angle theta1.
+      % list.push_back_biarc(x0, y0, theta0, x1, y1, theta1) appends the biarc from (x0, y0) with angle theta0.
+      ClothoidListMexWrapper('push_back_biarc', self.objectHandle, varargin{:});
+    end
+
     % -- Builders through points ---------------------------------------------------------------------------------------
 
     function build_G1(self, x, y, varargin)
       % list.build_G1(x, y, theta) joins the points (x(i), y(i)) with angles theta(i) by G1 clothoids.
       % list.build_G1(x, y) estimates the angles at the points with biarcs.
       ClothoidListMexWrapper('build_G1', self.objectHandle, x, y, varargin{:});
+    end
+
+    function build_biarc_G1(self, x, y, varargin)
+      % list.build_biarc_G1(x, y, theta) joins the points (x(i), y(i)) with angles theta(i) by biarcs: 2 (n - 1)
+      % circle arcs.
+      % list.build_biarc_G1(x, y) takes at each point the mean of the directions of the chords from it, weighted by
+      % the inverse of their lengths.
+      ClothoidListMexWrapper('build_biarc_G1', self.objectHandle, x, y, varargin{:});
     end
 
     function build_G2(self, x, y, varargin)
@@ -95,6 +112,18 @@ classdef ClothoidList < CurveBase
     end
 
     % -- G2 Hermite builders -------------------------------------------------------------------------------------------
+
+    function build_biarc(self, x0, y0, theta0, x1, y1, theta1)
+      % list.build_biarc(x0, y0, theta0, x1, y1, theta1) is the biarc from (x0, y0) with angle theta0 to (x1, y1)
+      % with angle theta1: two circle arcs with the same tangent where they meet.
+      ClothoidListMexWrapper('build_biarc', self.objectHandle, x0, y0, theta0, x1, y1, theta1);
+    end
+
+    function build_biarc_3P(self, x0, y0, x1, y1, x2, y2)
+      % list.build_biarc_3P(x0, y0, x1, y1, x2, y2) is the biarc from (x0, y0) to (x2, y2) whose arcs meet at
+      % (x1, y1).
+      ClothoidListMexWrapper('build_biarc_3P', self.objectHandle, x0, y0, x1, y1, x2, y2);
+    end
 
     function iter = build_G2_3arc(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)
       % iter = list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) joins the two states (position,

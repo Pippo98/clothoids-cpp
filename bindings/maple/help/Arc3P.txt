@@ -1,0 +1,21 @@
+Clothoids[Arc3P] - The circle arc through three points
+
+Calling Sequence
+    Arc3P(x0, y0, x1, y1, x2, y2)
+
+Parameters
+    x0, y0 - real constants; initial point
+    x1, y1 - real constants; intermediate point
+    x2, y2 - real constants; final point
+
+Description
+  - Arc3P returns the circle arc [x0, y0, theta0, kappa, 0, L] that goes from (x0, y0) through (x1, y1) to (x2, y2).
+  - Three points aligned in this order give a segment; two coincident points, or aligned points in another order, raise the error "Arc3P failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    Half of the unit circle:
+    > Arc3P(1, 0, 0, 1, -1, 0);
+
+See Also
+    Clothoids, Segment, ArcG1, Biarc3P

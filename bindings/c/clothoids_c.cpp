@@ -102,6 +102,21 @@ namespace {
     return code(sol.status);
   }
 
+  int write(const ArcResult &r, double *out) noexcept {
+    if (r.ok()) {
+      write(r.curve, out);
+    }
+    return code(r.status);
+  }
+
+  int write(const BiarcResult &r, double *out) noexcept {
+    if (r.ok()) {
+      write(r.segments[0], out);
+      write(r.segments[1], out + 6);
+    }
+    return code(r.status);
+  }
+
   int write(const ClothoidList &L, Status st, int capacity, double *out, int *nseg) noexcept {
     nseg[0] = 0;
     if (st != Status::ok) {
@@ -391,6 +406,61 @@ int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[1
 
 int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(solve_G2_CLC(state(p0), state(p1)), clothoids);
+}
+
+int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6]) noexcept {
+  return write(build_segment(x0, y0, x1, y1), clothoid);
+}
+
+int clothoids_arc_G1(double x0, double y0, double theta0, double x1, double y1, double clothoid[6]) noexcept {
+  return write(build_arc_G1(x0, y0, theta0, x1, y1), clothoid);
+}
+
+int clothoids_arc_3P(double x0, double y0, double x1, double y1, double x2, double y2, double clothoid[6]) noexcept {
+  return write(build_arc_3P(x0, y0, x1, y1, x2, y2), clothoid);
+}
+
+int clothoids_biarc(double x0,
+                    double y0,
+                    double theta0,
+                    double x1,
+                    double y1,
+                    double theta1,
+                    double clothoids[12]) noexcept {
+  return write(build_biarc(x0, y0, theta0, x1, y1, theta1), clothoids);
+}
+
+int clothoids_biarc_3P(double x0,
+                       double y0,
+                       double x1,
+                       double y1,
+                       double x2,
+                       double y2,
+                       double clothoids[12]) noexcept {
+  return write(build_biarc_3P(x0, y0, x1, y1, x2, y2), clothoids);
+}
+
+int clothoids_list_biarc(int npts,
+                         const double x[],
+                         const double y[],
+                         const double theta[],
+                         int capacity,
+                         double clothoids[],
+                         int nseg[1]) noexcept {
+  ClothoidList L;
+  const Status st = L.build_biarc_G1({ x, size(npts) }, { y, size(npts) }, { theta, size(npts) });
+  return write(L, st, capacity, clothoids, nseg);
+}
+
+int clothoids_list_biarc_guess(int npts,
+                               const double x[],
+                               const double y[],
+                               int capacity,
+                               double clothoids[],
+                               int nseg[1]) noexcept {
+  ClothoidList L;
+  const Status st = L.build_biarc_G1({ x, size(npts) }, { y, size(npts) });
+  return write(L, st, capacity, clothoids, nseg);
 }
 
 int clothoids_spline_angles(int npts,

@@ -23,7 +23,8 @@ Clothoids := module()
   description "G2 clothoids: Hermite interpolation, splines, evaluation and closest points";
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
-         G2_3arc, G2_2arc, G2_CLC, SplineAngles, SplineAnglesCyclic,
+         G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
+         ListBiarc, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -124,6 +125,42 @@ Clothoids := module()
     ext["G2_CLC"] := define_external('clothoids_G2_CLC',
       'arg_p0'::ARRAY(datatype = float[8]), 'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["segment"] := define_external('clothoids_segment',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8], 'arg_y1'::float[8],
+      'arg_clothoid'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["arc_G1"] := define_external('clothoids_arc_G1',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8],
+      'arg_clothoid'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["arc_3P"] := define_external('clothoids_arc_3P',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8],
+      'arg_y1'::float[8], 'arg_x2'::float[8], 'arg_y2'::float[8],
+      'arg_clothoid'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["biarc"] := define_external('clothoids_biarc',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["biarc_3P"] := define_external('clothoids_biarc_3P',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8],
+      'arg_y1'::float[8], 'arg_x2'::float[8], 'arg_y2'::float[8],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_biarc"] := define_external('clothoids_list_biarc',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_theta'::ARRAY(datatype = float[8]),
+      'arg_capacity'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_biarc_guess"] := define_external('clothoids_list_biarc_guess',
+      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["spline_angles"] := define_external('clothoids_spline_angles',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
@@ -389,7 +426,7 @@ Clothoids := module()
   # capacity it asks for when the first one is too small, and return the
   # intersections, 9 values each.
   IntersectOutput := proc(name::string, f)
-    local capacity, out, count, status, k;
+    local capacity, out, count, status, k, j;
     capacity := 16;
     do
       out    := Array(1 .. 9 * capacity, datatype = float[8]);
@@ -542,6 +579,78 @@ Clothoids := module()
     out := Array(1 .. 18, datatype = float[8]);
     Check(ext["G2_CLC"](Floats(p0), Floats(p1), out), "G2_CLC");
     Unflatten(out, 3)
+  end proc;
+
+  # Segments, circle arcs and biarcs: clothoids with dkappa = 0.
+  Segment := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons)
+    description "The segment between two points";
+    local c;
+    Init();
+    c := Array(1 .. 6, datatype = float[8]);
+    Check(ext["segment"](evalf(x0), evalf(y0), evalf(x1), evalf(y1), c), "Segment");
+    convert(c, list)
+  end proc;
+
+  ArcG1 := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+                y1::realcons)
+    description "The circle arc from a point with an angle to a point";
+    local c;
+    Init();
+    c := Array(1 .. 6, datatype = float[8]);
+    Check(ext["arc_G1"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                        evalf(y1), c), "ArcG1");
+    convert(c, list)
+  end proc;
+
+  Arc3P := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons,
+                x2::realcons, y2::realcons)
+    description "The circle arc through three points";
+    local c;
+    Init();
+    c := Array(1 .. 6, datatype = float[8]);
+    Check(ext["arc_3P"](evalf(x0), evalf(y0), evalf(x1), evalf(y1), evalf(x2),
+                        evalf(y2), c), "Arc3P");
+    convert(c, list)
+  end proc;
+
+  Biarc := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
+                y1::realcons, theta1::realcons)
+    description "Two circle arcs between two points with their angles";
+    local out;
+    Init();
+    out := Array(1 .. 12, datatype = float[8]);
+    Check(ext["biarc"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
+                       evalf(y1), evalf(theta1), out), "Biarc");
+    Unflatten(out, 2)
+  end proc;
+
+  Biarc3P := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons,
+                  x2::realcons, y2::realcons)
+    description "Two circle arcs through three points, meeting at the middle one";
+    local out;
+    Init();
+    out := Array(1 .. 12, datatype = float[8]);
+    Check(ext["biarc_3P"](evalf(x0), evalf(y0), evalf(x1), evalf(y1),
+                          evalf(x2), evalf(y2), out), "Biarc3P");
+    Unflatten(out, 2)
+  end proc;
+
+  ListBiarc := proc(x::list(realcons), y::list(realcons),
+                    theta::list(realcons) := [])
+    description "List of biarcs through points";
+    local n, X, Y, T;
+    Init();
+    n := nops(x);
+    X := Floats(x);
+    Y := Floats(y);
+    if nops(theta) > 0 then
+      T := Floats(theta);
+      ListOutput("ListBiarc", max(1, 2 * (n - 1)),
+                 (cap, out, nseg) -> ext["list_biarc"](n, X, Y, T, cap, out, nseg))
+    else
+      ListOutput("ListBiarc", max(1, 2 * (n - 1)),
+                 (cap, out, nseg) -> ext["list_biarc_guess"](n, X, Y, cap, out, nseg))
+    end if
   end proc;
 
   # Angles of the G2 spline through the points (x[i], y[i]).

@@ -1,0 +1,22 @@
+Clothoids[Biarc3P] - Two circle arcs through three points, meeting at the middle one
+
+Calling Sequence
+    Biarc3P(x0, y0, x1, y1, x2, y2)
+
+Parameters
+    x0, y0 - real constants; initial point
+    x1, y1 - real constants; middle point, where the arcs meet
+    x2, y2 - real constants; final point
+
+Description
+  - Biarc3P returns the list of two circle arcs from (x0, y0) to (x1, y1) and from (x1, y1) to (x2, y2), with the same tangent at (x1, y1), that minimizes a measure of their bending (Yang and Wang, "Planar point set fairing and fitting by arc splines").
+  - Two consecutive coincident points raise the error "Biarc3P failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > B := Biarc3P(0, 0, 1, 1, 2, 0);
+    The angle at the middle point:
+    > B[2][3];
+
+See Also
+    Clothoids, Biarc, Arc3P, ListBiarc

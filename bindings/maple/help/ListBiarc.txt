@@ -1,0 +1,24 @@
+Clothoids[ListBiarc] - List of biarcs through points
+
+Calling Sequence
+    ListBiarc(x, y)
+    ListBiarc(x, y, theta)
+
+Parameters
+    x, y  - lists of real constants; coordinates of the points, at least 2
+    theta - (optional) list of real constants; angles of the tangent at the points
+
+Description
+  - ListBiarc returns the list of 2 (nops(x) - 1) circle arcs made of the biarcs (see Biarc) from each point to the next one with the angles theta: the angle is continuous, the curvature jumps at the points and in the middle of each biarc.
+  - Without theta the angle at each inner point is the mean of the directions of the chords from it, weighted by the inverse of their lengths, and at the ends the direction of the chord; when the last point coincides with the first one the angle at the closing point is the same at both ends.
+  - A biarc that does not exist raises the error "ListBiarc failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > B := ListBiarc([0, 1, 2, 3], [0, 1, 0, 1]):
+    > nops(B), ListLength(B);
+    Every arc has a constant curvature:
+    > map(c -> c[5], B);
+
+See Also
+    Clothoids, Biarc, ListG1

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <span>
 
+#include "clothoids/arcs.hpp"
 #include "clothoids/clothoid_curve.hpp"
 #include "clothoids/config.hpp"
 #include "clothoids/g2_hermite.hpp"
@@ -146,6 +147,11 @@ namespace clothoids {
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const G2Solution<3> &sol) noexcept;
 
+    /// @brief Appends the two arcs of a biarc, or none of them.
+    /// @param biarc The biarc, see build_biarc().
+    /// @return As push_back(const ClothoidCurve &).
+    Status push_back(const BiarcResult &biarc) noexcept;
+
     /// @brief Appends the segments of another list, or of this one, or none of them; it is not checked that they
     /// start where the list ends, and the closure flag is not changed.
     /// @param other The list whose segments are appended.
@@ -176,6 +182,30 @@ namespace clothoids {
                         real_type y1,
                         real_type theta1) noexcept;
 
+    /// @brief Appends the biarc from the end of the list to (x1, y1) with angle theta1, see build_biarc().
+    /// @param x1 x coordinate of the final point.
+    /// @param y1 y coordinate of the final point.
+    /// @param theta1 Final tangent angle, in radians.
+    /// @return The status of build_biarc(), or that of push_back().
+    /// @pre The list is not empty.
+    Status push_back_biarc(real_type x1, real_type y1, real_type theta1) noexcept;
+
+    /// @brief Appends the biarc from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see build_biarc(); it
+    /// is not checked that it starts where the list ends.
+    /// @param x0 x coordinate of the initial point.
+    /// @param y0 y coordinate of the initial point.
+    /// @param theta0 Initial tangent angle, in radians.
+    /// @param x1 x coordinate of the final point.
+    /// @param y1 y coordinate of the final point.
+    /// @param theta1 Final tangent angle, in radians.
+    /// @return The status of build_biarc(), or that of push_back().
+    Status push_back_biarc(real_type x0,
+                           real_type y0,
+                           real_type theta0,
+                           real_type x1,
+                           real_type y1,
+                           real_type theta1) noexcept;
+
     /// @}
 
     /// @name Building through points
@@ -200,6 +230,26 @@ namespace clothoids {
     /// @param y y coordinates of the points, same size as x.
     /// @return As the other build_G1(), and Status::invalid_input when a biarc does not exist.
     Status build_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept;
+
+    /// @brief List of biarcs through the points with the given angles: 2 (n - 1) circle arcs, see build_biarc().
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta Angles at the points, same size as x.
+    /// @return Status::invalid_input when there are less than 2 points, the sizes differ or a biarc does not exist,
+    ///         Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the arcs.
+    Status build_biarc_G1(std::span<const real_type> x,
+                          std::span<const real_type> y,
+                          std::span<const real_type> theta) noexcept;
+
+    /// @brief List of biarcs through the points: 2 (n - 1) circle arcs, with the angles of guess_spline_angles().
+    ///
+    /// The angle at each inner point is the mean of the directions of the two chords from it, weighted by the
+    /// inverse of their lengths; at the ends it is the direction of the chord. When the last point coincides with the
+    /// first one, the angle at the closing point is the weighted mean of the last and of the first chord at both ends.
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @return As the other build_biarc_G1().
+    Status build_biarc_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept;
 
     /// @brief G2 spline with assigned initial and final angle (target P1): n - 1 segments.
     /// @param x x coordinates of the n >= 2 points.

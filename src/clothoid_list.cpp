@@ -194,6 +194,14 @@ namespace clothoids {
     return push_back(sol.segments[2]);
   }
 
+  Status ClothoidListBase::push_back(const BiarcResult &biarc) noexcept {
+    if (const Status st = reserve_storage(m_size + 2); st != Status::ok) {
+      return st;
+    }
+    push_back(biarc.segments[0]);
+    return push_back(biarc.segments[1]);
+  }
+
   Status ClothoidListBase::push_back(const ClothoidListBase &other) noexcept {
     const std::size_t n = other.m_size;
     if (const Status st = reserve_storage(m_size + n); st != Status::ok) {
@@ -224,6 +232,26 @@ namespace clothoids {
       return r.status;
     }
     return push_back(r.curve);
+  }
+
+  Status ClothoidListBase::push_back_biarc(real_type x1, real_type y1, real_type theta1) noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    const ClothoidCurve &e = m_segments[last()];
+    const Vec2 p           = e.end_point();
+    return push_back_biarc(p.x, p.y, e.theta_end(), x1, y1, theta1);
+  }
+
+  Status ClothoidListBase::push_back_biarc(real_type x0,
+                                           real_type y0,
+                                           real_type theta0,
+                                           real_type x1,
+                                           real_type y1,
+                                           real_type theta1) noexcept {
+    const BiarcResult r = build_biarc(x0, y0, theta0, x1, y1, theta1);
+    if (!r.ok()) {
+      return r.status;
+    }
+    return push_back(r);
   }
 
   // -- ClothoidListBase: building through points ----------------------------------------------------------------------
@@ -308,6 +336,85 @@ namespace clothoids {
     if (st != Status::ok) {
       clear();
       return st;
+    }
+    adjust_angles();
+    return Status::ok;
+  }
+
+  Status ClothoidListBase::build_biarc_G1(std::span<const real_type> x,
+                                          std::span<const real_type> y,
+                                          std::span<const real_type> theta) noexcept {
+    const std::size_t n = x.size();
+    if (n < 2 || y.size() != n || theta.size() != n) {
+      return Status::invalid_input;
+    }
+    clear();
+    if (const Status st = reserve_storage(2 * (n - 1)); st != Status::ok) {
+      return st;
+    }
+    for (std::size_t k = 1; k < n; ++k) {
+      const BiarcResult r = build_biarc(x[k - 1], y[k - 1], theta[k - 1], x[k], y[k], theta[k]);
+      if (!r.ok()) {
+        clear();
+        return r.status;
+      }
+      push_back(r);
+    }
+    adjust_angles();
+    return Status::ok;
+  }
+
+  Status ClothoidListBase::build_biarc_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept {
+    const std::size_t n = x.size();
+    if (n < 2 || y.size() != n) {
+      return Status::invalid_input;
+    }
+    clear();
+    if (const Status st = reserve_storage(2 * (n - 1)); st != Status::ok) {
+      return st;
+    }
+    // The angles of guess_spline_angles(), computed along the way: the mean of the directions of the chords at each
+    // point, weighted by the inverse of their lengths.
+    auto chord = [&](std::size_t k, real_type &omega, real_type &len) noexcept {
+      omega = std::atan2(y[k + 1] - y[k], x[k + 1] - x[k]);
+      len   = std::hypot(y[k + 1] - y[k], x[k + 1] - x[k]);
+    };
+    auto mean = [](real_type omega_L, real_type len_L, real_type omega_R, real_type len_R) noexcept {
+      omega_R = unwrap_angle(omega_R, omega_L);
+      return (omega_L / len_L + omega_R / len_R) / (1 / len_L + 1 / len_R);
+    };
+    real_type omega_L = 0;
+    real_type len_L   = 0;
+    chord(0, omega_L, len_L);
+    real_type theta0  = omega_L;
+    real_type theta_c = 0;  // angle at the closing point
+    const bool cyclic = n > 2 && coincide(x[0], y[0], x[n - 1], y[n - 1]);
+    if (cyclic) {
+      real_type omega = 0;
+      real_type len   = 0;
+      chord(n - 2, omega, len);
+      theta_c = mean(omega, len, omega_L, len_L);
+      theta0  = theta_c;
+    }
+    for (std::size_t k = 1; k < n; ++k) {
+      real_type theta1 = omega_L;
+      if (k + 1 < n) {
+        real_type omega_R = 0;
+        real_type len_R   = 0;
+        chord(k, omega_R, len_R);
+        theta1  = mean(omega_L, len_L, omega_R, len_R);
+        omega_L = omega_R;
+        len_L   = len_R;
+      } else if (cyclic) {
+        theta1 = theta_c;
+      }
+      const BiarcResult r = build_biarc(x[k - 1], y[k - 1], theta0, x[k], y[k], theta1);
+      if (!r.ok()) {
+        clear();
+        return r.status;
+      }
+      push_back(r);
+      theta0 = theta1;
     }
     adjust_angles();
     return Status::ok;
@@ -1578,18 +1685,46 @@ namespace clothoids {
     const real_type om  = std::acos(arg);
     real_type at        = (La / (La + Lb)) * om;
     real_type bt        = (Lb / (La + Lb)) * om;
-    // Halley iterations
-    real_type Delta = 0;
-    for (int iter = 0; iter < 10 && !r.ok; ++iter) {
+    // Halley iterations on the split Delta of the turn om between the arcs, as in the original: 10 steps from
+    // Delta = 0. They can wander off and fail; then the root between the ends -at and bt of the splits where both arcs
+    // turn the same way is taken (the equation changes sign there: f = -g(om) / Lb and g(om) / La), by Halley steps
+    // safeguarded by bisection.
+    auto step = [&](real_type Delta, real_type &f) noexcept {
       real_type ga[3], gb[3];
       g(at + Delta, ga);
       g(bt - Delta, gb);
-      const real_type f   = ga[0] / La - gb[0] / Lb;
+      f                   = ga[0] / La - gb[0] / Lb;
       const real_type df  = ga[1] / La + gb[1] / Lb;
       const real_type ddf = ga[2] / La - gb[2] / Lb;
-      const real_type h   = (df * f) / (df * df - 0.5 * f * ddf);
+      return (df * f) / (df * df - 0.5 * f * ddf);
+    };
+    real_type Delta = 0;
+    for (int iter = 0; iter < 10 && !r.ok; ++iter) {
+      real_type f       = 0;
+      const real_type h = step(Delta, f);
       Delta -= h;
       r.ok = std::abs(h) < 1e-10 && std::abs(f) < 1e-10;
+    }
+    const bool rising = std::sin(om) + om * std::cos(om) > 0;  // the sign of g(om)
+    real_type lo      = -at;
+    real_type hi      = bt;
+    if (!r.ok) {
+      Delta = 0;
+    }
+    for (int iter = 0; iter < 100 && !r.ok; ++iter) {
+      real_type f    = 0;
+      real_type next = Delta - step(Delta, f);
+      if ((f < 0) == rising) {
+        lo = Delta;
+      } else {
+        hi = Delta;
+      }
+      if (!(next >= lo && next <= hi)) {
+        next = (lo + hi) / 2;
+      }
+      const real_type h = Delta - next;
+      Delta             = next;
+      r.ok              = std::abs(h) < 1e-10 && std::abs(f) < 1e-10;
     }
     if (!r.ok) {
       return r;

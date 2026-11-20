@@ -3,6 +3,7 @@
 #pragma once
 
 #include "clothoids/angles.hpp"
+#include "clothoids/arcs.hpp"
 #include "clothoids/clothoid_curve.hpp"
 #include "clothoids/clothoid_list.hpp"
 #include "clothoids/config.hpp"

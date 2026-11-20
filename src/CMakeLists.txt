@@ -1,5 +1,6 @@
 set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/angles.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/arcs.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_curve.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/clothoid_list.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/fresnel.cpp

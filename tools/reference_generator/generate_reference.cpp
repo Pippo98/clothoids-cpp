@@ -600,6 +600,121 @@ namespace {
     std::fprintf(out, "};\n\n");
   }
 
+  // -- Circle arcs and biarcs -----------------------------------------------------------------------------------------
+
+  void emit_arc(const G2lib::CircleArc &c) {
+    std::fprintf(out,
+                 "{%.17g, %.17g, %.17g, %.17g, 0, %.17g}",
+                 c.x_begin(),
+                 c.y_begin(),
+                 c.theta_begin(),
+                 c.kappa_begin(),
+                 c.length());
+  }
+
+  void arcs() {
+    Uniform U;
+    std::fprintf(out, "inline constexpr ArcG1Row arcs_G1[] = {\n");
+    for (int k = 0; k < 40; ++k) {
+      // theta0 within 0.9 pi of the direction w of the chord: the original does not reduce the angle between them
+      // to [-pi, pi] (see TOFIX.md)
+      const real_type x0 = U(), y0 = U(), w = 3 * U(), d = 0.5 + 2 * (U() + 1);
+      const real_type theta0 = w + 0.9 * PI * U();
+      const real_type x1 = x0 + d * std::cos(w), y1 = y0 + d * std::sin(w);
+      G2lib::CircleArc C{ "C" };
+      C.build_G1(x0, y0, theta0, x1, y1);
+      std::fprintf(out, "  {%.17g, %.17g, %.17g, %.17g, %.17g, ", x0, y0, theta0, x1, y1);
+      emit_arc(C);
+      std::fprintf(out, "},\n");
+    }
+    std::fprintf(out, "};\n\n");
+
+    std::fprintf(out, "inline constexpr Arc3PRow arcs_3P[] = {\n");
+    for (int k = 0; k < 40; ++k) {
+      const real_type p[6] = { U(), U(), U() + 1.5, U(), U() + 3, U() + 0.5 * k / 40.0 };
+      G2lib::CircleArc C{ "C" };
+      C.build_3P(p[0], p[1], p[2], p[3], p[4], p[5]);
+      std::fprintf(out, "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, ", p[0], p[1], p[2], p[3], p[4], p[5]);
+      emit_arc(C);
+      std::fprintf(out, "},\n");
+    }
+    std::fprintf(out, "};\n\n");
+
+    std::fprintf(out, "inline constexpr BiarcRow biarcs[] = {\n");
+    for (int k = 0; k < 60; ++k) {
+      const real_type a[6] = { U(), U(), 4 * U(), U() + 2, U(), 4 * U() };
+      G2lib::Biarc B{ "B" };
+      const bool ok = B.build(a[0], a[1], a[2], a[3], a[4], a[5]);
+      std::fprintf(out, "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, {", a[0], a[1], a[2], a[3], a[4], a[5], ok);
+      emit_arc(B.C0());
+      std::fprintf(out, ", ");
+      emit_arc(B.C1());
+      std::fprintf(out, "}},\n");
+    }
+    std::fprintf(out, "};\n\n");
+
+    std::fprintf(out, "inline constexpr Biarc3PRow biarcs_3P[] = {\n");
+    for (int k = 0; k < 40; ++k) {
+      const real_type p[6] = { U(), U(), U() + 1.5, 2 * U(), U() + 3, 2 * U() };
+      G2lib::Biarc B{ "B" };
+      const bool ok = B.build_3P(p[0], p[1], p[2], p[3], p[4], p[5]);
+      std::fprintf(out, "  {%.17g, %.17g, %.17g, %.17g, %.17g, %.17g, %d, {", p[0], p[1], p[2], p[3], p[4], p[5], ok);
+      emit_arc(B.C0());
+      std::fprintf(out, ", ");
+      emit_arc(B.C1());
+      std::fprintf(out, "}},\n");
+    }
+    std::fprintf(out, "};\n\n");
+
+    std::vector<std::string> rows;
+    for (int k = 0; k < 8; ++k) {
+      const int n = 2 + k;
+      std::vector<real_type> x, y, theta;
+      for (int i = 0; i < n; ++i) {
+        x.push_back(i + 0.4 * U());
+        y.push_back(1.5 * U());
+        theta.push_back(U());
+      }
+      const bool given = k % 2 == 0;
+      G2lib::BiarcList L{ "L" };
+      if (given) {
+        L.build_G1(n, x.data(), y.data(), theta.data());
+      } else {
+        L.build_G1(n, x.data(), y.data());
+      }
+      const std::string name = "biarc_list_" + std::to_string(k);
+      emit_array((name + "_x").c_str(), x);
+      emit_array((name + "_y").c_str(), y);
+      if (given) {
+        emit_array((name + "_theta").c_str(), theta);
+      }
+      std::fprintf(out, "inline constexpr CurveParams %s[] = {\n", name.c_str());
+      for (int i = 0; i < L.num_segments(); ++i) {
+        std::fprintf(out, "  ");
+        emit_arc(L.get(i).C0());
+        std::fprintf(out, ",\n  ");
+        emit_arc(L.get(i).C1());
+        std::fprintf(out, ",\n");
+      }
+      std::fprintf(out, "};\n");
+      char buf[512];
+      std::snprintf(buf,
+                    sizeof(buf),
+                    "  {%s_x, %s_y, %s, %d, %s, %d},\n",
+                    name.c_str(),
+                    name.c_str(),
+                    given ? (name + "_theta").c_str() : "nullptr",
+                    n,
+                    name.c_str(),
+                    2 * L.num_segments());
+      rows.emplace_back(buf);
+    }
+    std::fprintf(out, "inline constexpr BiarcListRow biarc_lists[] = {\n");
+    for (const std::string &r : rows)
+      std::fprintf(out, "%s", r.c_str());
+    std::fprintf(out, "};\n\n");
+  }
+
   // -- Files ----------------------------------------------------------------------------------------------------------
   // A list saved by the original, to be loaded by this library, and the largest error on the parameters when the
   // original loads the same list saved by this library.
@@ -951,6 +1066,7 @@ int main(int argc, char **argv) {
   offset_lengths();
   list_trims();
   curvature_lists();
+  arcs();
 
   std::fprintf(out, "}  // namespace reference\n");
   std::fclose(out);

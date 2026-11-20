@@ -54,6 +54,10 @@ namespace clothoids {
   struct SplineOptions;
   struct SplineResult;
 
+  // arcs.hpp
+  struct ArcResult;
+  struct BiarcResult;
+
   // clothoid_list.hpp
   template <std::size_t N>
   struct ClothoidListBuffer;

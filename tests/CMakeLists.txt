@@ -2,6 +2,7 @@ include(Catch)
 
 # The test sources are compiled once and linked with each library variant.
 add_library(clothoids_test_objects OBJECT
+  test_arcs.cpp
   test_closest_point.cpp
   test_clothoid_curve.cpp
   test_clothoid_list.cpp

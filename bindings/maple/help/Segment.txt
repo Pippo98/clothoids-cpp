@@ -1,0 +1,19 @@
+Clothoids[Segment] - The segment between two points
+
+Calling Sequence
+    Segment(x0, y0, x1, y1)
+
+Parameters
+    x0, y0 - real constants; initial point
+    x1, y1 - real constants; final point
+
+Description
+  - Segment returns the clothoid [x0, y0, theta, 0, 0, L] from (x0, y0) to (x1, y1): theta is the direction of the segment and L its length.
+  - Coincident points raise the error "Segment failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > Segment(1, 2, 4, 6);
+
+See Also
+    Clothoids, ArcG1, Arc3P, Biarc
