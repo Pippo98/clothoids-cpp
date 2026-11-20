@@ -18,7 +18,7 @@ List of Clothoids Commands
     Arcs and biarcs          Segment, ArcG1, Arc3P, Biarc, Biarc3P, ListBiarc
     Polylines                ListPolyline, ListPolylineApprox
     Dubins paths             Dubins, Dubins3P
-    Reeds-Shepp paths        ReedsShepp, ReedsSheppLength
+    Reeds-Shepp paths        ReedsShepp, ReedsSheppLength, ReedsSheppToPoint, ReedsSheppLengthToPoint
     Angles of the splines    SplineAngles, SplineAnglesCyclic, SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic
     Lists of clothoids       ListG1, ListG2, ListG2Kappa, ListG2Cyclic, ListG2Optimal, ListFromCurvature, ListFromNodes
     Evaluation and geometry  ListEval, ListLength, ListBoundingBox, ListSample, ListTrim, ListJointGaps

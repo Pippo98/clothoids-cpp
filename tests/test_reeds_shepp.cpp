@@ -1,7 +1,9 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <random>
+#include <vector>
 
 #include "clothoids/angles.hpp"
 #include "clothoids/clothoid_list.hpp"
@@ -27,7 +29,7 @@ namespace {
                   double th1,
                   double k_max) {
     REQUIRE(r.ok());
-    REQUIRE(r.count >= 3);
+    REQUIRE(r.count >= 2);  // 2 or 3 with a free final heading
     REQUIRE(r.count <= 5);
     const double scale = 1 / k_max + std::hypot(x1 - x0, y1 - y0);
     double heading     = th0;
@@ -161,4 +163,93 @@ TEST_CASE("Reeds-Shepp paths on the boundaries of the partition", "[reeds_shepp]
     }
   }
   CHECK(n == 13 * 13 * 9 * 3);
+}
+
+// -- Free final heading -----------------------------------------------------------------------------------------------
+
+namespace {
+
+  // The shortest length over the final heading, by the exhaustive method: samples, then golden sections around the
+  // local minima of the samples.
+  double brute_force_to_point(double x0, double y0, double th0, double x1, double y1, double k_max, int samples) {
+    auto L = [&](double th) {
+      return clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th, k_max, ReedsSheppMethod::exhaustive);
+    };
+    std::vector<double> v(static_cast<std::size_t>(samples));
+    for (int i = 0; i < samples; ++i) {
+      v[static_cast<std::size_t>(i)] = L(-pi + 2 * pi * i / samples);
+    }
+    double best = 1e300;
+    for (int i = 0; i < samples; ++i) {
+      const double vi = v[static_cast<std::size_t>(i)];
+      if (vi > v[static_cast<std::size_t>((i + samples - 1) % samples)] ||
+          vi > v[static_cast<std::size_t>((i + 1) % samples)]) {
+        continue;
+      }
+      double a = -pi + 2 * pi * (i - 1) / samples;
+      double b = -pi + 2 * pi * (i + 1) / samples;
+      for (int k = 0; k < 60; ++k) {
+        const double m1 = a + (b - a) * 0.381966011250105;
+        const double m2 = b - (b - a) * 0.381966011250105;
+        if (L(m1) < L(m2)) {
+          b = m2;
+        } else {
+          a = m1;
+        }
+      }
+      best = std::min(best, L((a + b) / 2));
+    }
+    return best;
+  }
+
+  void check_to_point(double x0, double y0, double th0, double x1, double y1, double k_max) {
+    const double L           = clothoids::reeds_shepp_length_to_point(x0, y0, th0, x1, y1, k_max);
+    const ReedsSheppResult r = clothoids::build_reeds_shepp_to_point(x0, y0, th0, x1, y1, k_max);
+    REQUIRE(r.ok());
+    REQUIRE(r.count >= 2);
+    REQUIRE(r.count <= 3);
+    const clothoids::ClothoidCurve &last = r.segments[r.count - 1];
+    const double th1                     = last.theta_end() + (r.reverse[r.count - 1] ? pi : 0);
+    check_path(r, x0, y0, th0, x1, y1, th1, k_max);
+    CHECK_THAT(r.length(), WithinAbs(L, 1e-12 / k_max));
+    // no shorter path to the same final state
+    CHECK_THAT(clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th1, k_max, ReedsSheppMethod::exhaustive),
+               WithinAbs(L, 1e-12 / k_max));
+  }
+
+}  // namespace
+
+TEST_CASE("Reeds-Shepp paths to a point: the shortest over the final heading", "[reeds_shepp]") {
+  std::mt19937 gen(21);
+  std::uniform_real_distribution<double> U(-1, 1);
+  for (int k = 0; k < 150; ++k) {
+    const double reach = k % 3 == 0 ? 1.5 : k % 3 == 1 ? 4 : 12;  // the three regions are within 3 r of the start
+    const double k_max = std::exp(U(gen));
+    const double x0 = 3 * U(gen), y0 = 3 * U(gen), th0 = 4 * U(gen);
+    const double x1 = x0 + reach * U(gen) / k_max, y1 = y0 + reach * U(gen) / k_max;
+    INFO("case " << k);
+    check_to_point(x0, y0, th0, x1, y1, k_max);
+    const double L = clothoids::reeds_shepp_length_to_point(x0, y0, th0, x1, y1, k_max);
+    CHECK_THAT(L * k_max, WithinAbs(brute_force_to_point(x0, y0, th0, x1, y1, k_max, 1800) * k_max, 1e-9));
+  }
+}
+
+TEST_CASE("Reeds-Shepp paths to a point on the boundaries of the regions", "[reeds_shepp]") {
+  // on the axes, on the turning circles of the start and on the circle of radius sqrt(5) around them
+  const double coords[] = { -3, -std::sqrt(5.0), -2, -1, -0.5, -1e-9, 0, 1e-9, 0.5, 1, 2, std::sqrt(5.0), 3 };
+  for (const double x : coords) {
+    for (const double y : coords) {
+      INFO("goal " << x << " " << y);
+      check_to_point(0, 0, 0, x, y, 1);
+      // not longer than the shortest path with any of 720 final headings
+      const double L = clothoids::reeds_shepp_length_to_point(0, 0, 0, x, y, 1);
+      double best    = 1e300;
+      for (int i = 0; i < 720; ++i) {
+        best = std::min(best, clothoids::reeds_shepp_length(0, 0, 0, x, y, -pi + 2 * pi * i / 720, 1));
+      }
+      CHECK(L <= best + 1e-12);
+    }
+  }
+  CHECK(clothoids::build_reeds_shepp_to_point(0, 0, 0, 1, 1, 0).status == Status::invalid_input);
+  CHECK(std::isnan(clothoids::reeds_shepp_length_to_point(0, 0, NAN, 1, 1, 1)));
 }

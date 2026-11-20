@@ -22,4 +22,4 @@ Examples
     > ListLength(P), ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5);
 
 See Also
-    Clothoids, ReedsSheppLength, Dubins
+    Clothoids, ReedsSheppLength, ReedsSheppToPoint, Dubins

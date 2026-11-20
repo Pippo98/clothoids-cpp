@@ -423,6 +423,54 @@ namespace {
     }
   }
 
+  // [kinds, reverse] = list.build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max): as build_reeds_shepp, the final
+  // heading free.
+  void do_build_reeds_shepp_to_point(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 2, 8, 8);
+    ClothoidList &list = object<ClothoidList>(nrhs, prhs);
+    double a[6];
+    const char *names[] = { "x0", "y0", "theta0", "x1", "y1", "k_max" };
+    for (int i = 0; i < 6; ++i) {
+      a[i] = get_scalar(prhs[i + 2], names[i]);
+    }
+    const clothoids::ReedsSheppResult r = clothoids::build_reeds_shepp_to_point(a[0], a[1], a[2], a[3], a[4], a[5]);
+    check(r.status);
+    list.clear();
+    check(list.push_back(r));
+    double *kinds = nullptr;
+    plhs[0]       = new_matrix(1, r.count, kinds);
+    for (std::size_t i = 0; i < r.count; ++i) {
+      kinds[i] = static_cast<double>(r.word[i]);
+    }
+    if (nlhs > 1) {
+      double *back = nullptr;
+      plhs[1]      = new_matrix(1, r.count, back);
+      for (std::size_t i = 0; i < r.count; ++i) {
+        back[i] = r.reverse[i] ? 1 : 0;
+      }
+    }
+  }
+
+  // L = ClothoidList.reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max): x1 and y1 arrays of the same size.
+  void do_reeds_shepp_length_to_point(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 1, 7, 7);
+    const double x0                  = get_scalar(prhs[1], "x0");
+    const double y0                  = get_scalar(prhs[2], "y0");
+    const double theta0              = get_scalar(prhs[3], "theta0");
+    const std::span<const double> x1 = get_array(prhs[4], "x1");
+    const std::span<const double> y1 = get_array(prhs[5], "y1");
+    const double k_max               = get_scalar(prhs[6], "k_max");
+    if (y1.size() != x1.size()) {
+      raise("argument", "x1 and y1 must have the same number of elements");
+    }
+    require(k_max > 0, "k_max must be > 0");
+    double *L = nullptr;
+    plhs[0]   = new_matrix_like(prhs[4], L);
+    for (std::size_t i = 0; i < x1.size(); ++i) {
+      L[i] = clothoids::reeds_shepp_length_to_point(x0, y0, theta0, x1[i], y1[i], k_max);
+    }
+  }
+
   // L = ClothoidList.reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max [, method]): x1, y1 and theta1 arrays
   // of the same size, the rest scalars; L has their size.
   void do_reeds_shepp_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
@@ -833,6 +881,12 @@ namespace {
     { "reeds_shepp_length",
       do_reeds_shepp_length,
       "L = ClothoidList.reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max [, method])" },
+    { "build_reeds_shepp_to_point",
+      do_build_reeds_shepp_to_point,
+      "[word, reverse] = list.build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max)" },
+    { "reeds_shepp_length_to_point",
+      do_reeds_shepp_length_to_point,
+      "L = ClothoidList.reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max)" },
     { "build_dubins_3p",
       do_build_dubins_3p,
       "[types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max [, method [, tol]])" },

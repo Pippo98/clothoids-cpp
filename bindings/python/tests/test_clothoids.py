@@ -395,6 +395,16 @@ class TestReedsShepp(unittest.TestCase):
         lst.push_back(q)
         self.assertEqual(lst.num_segments, q.count)
 
+    def test_reeds_shepp_to_point(self):
+        p = cl.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1)
+        self.assertTrue(p.ok)
+        L = cl.reeds_shepp_length_to_point(0, 0, 0, 3, 1, 1)
+        self.assertAlmostEqual(p.length, L, places=13)
+        last = p.segments[-1]
+        heading = last.theta_end + (math.pi if p.reverse[-1] else 0)
+        self.assertAlmostEqual(cl.reeds_shepp_length(0, 0, 0, 3, 1, heading, 1), L, places=12)
+        self.assertLessEqual(L, min(cl.reeds_shepp_length(0, 0, 0, 3, 1, t / 10, 1) for t in range(-31, 32)) + 1e-12)
+
 
 class TestPolyline(unittest.TestCase):
     def test_polyline(self):

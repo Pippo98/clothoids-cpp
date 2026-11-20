@@ -432,6 +432,10 @@ namespace {
             "build_reeds_shepp");
       Result rl = call(CL, 1, { "reeds_shepp_length", 0.0, 0.0, 0.0, { -5.0, 1.0 }, { 0.0, 2.0 }, { 0.0, 1.0 }, 1.0 });
       check(rl.ok() && rl.out[0]->n == 2 && near(rl.at(0), 5, 1e-14), "reeds_shepp_length");
+      Result rp = call(CL, 2, { "build_reeds_shepp_to_point", bi, 0.0, 0.0, 0.0, 3.0, 1.0, 1.0 });
+      Result lp = call(CL, 1, { "reeds_shepp_length_to_point", 0.0, 0.0, 0.0, { 3.0 }, { 1.0 }, 1.0 });
+      check(rp.ok() && lp.ok() && near(call(CL, 1, { "length", bi }).at(0), lp.at(0), 1e-13),
+            "build_reeds_shepp_to_point");
       check(call(CL, 0, { "delete", bi }).ok(), "delete the biarcs");
       Result gaps = call(CL, 4, { "joint_gaps", l });
       check(gaps.ok() && gaps.out[0]->m == 5 && near(gaps.at(0, 4), 0, 1e-12) && near(gaps.at(3, 4), 0, 1e-9),

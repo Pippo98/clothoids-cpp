@@ -512,6 +512,53 @@ CLOTHOIDS_C_API int clothoids_reeds_shepp_length(double x0,
                                                  int method,
                                                  double lengths[]) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief The shortest path from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free, see
+ *        clothoids::build_reeds_shepp_to_point().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial heading, in radians.
+ * @param x1 x coordinate of the final point.
+ * @param y1 y coordinate of the final point.
+ * @param k_max Largest curvature, > 0.
+ * @param[out] clothoids The segments, in the direction of travel: count of them.
+ * @param[out] reverse For each segment, 1 when it is driven backward, else 0.
+ * @param[out] count The number of segments, 2 or 3.
+ * @return The status of clothoids::build_reeds_shepp_to_point().
+ */
+CLOTHOIDS_C_API int clothoids_reeds_shepp_to_point(double x0,
+                                                   double y0,
+                                                   double theta0,
+                                                   double x1,
+                                                   double y1,
+                                                   double k_max,
+                                                   double clothoids[18],
+                                                   int reverse[3],
+                                                   int count[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief The lengths of the Reeds-Shepp paths from (x0, y0, theta0) to n points, the final headings free, see
+ *        clothoids::reeds_shepp_length_to_point().
+ * @param x0 x coordinate of the initial point.
+ * @param y0 y coordinate of the initial point.
+ * @param theta0 Initial heading, in radians.
+ * @param n Number of points.
+ * @param x1 x coordinates of the points.
+ * @param y1 y coordinates of the points.
+ * @param k_max Largest curvature, > 0.
+ * @param[out] lengths The n lengths.
+ * @return CLOTHOIDS_INVALID_INPUT when n < 0, k_max is not positive or an argument is not finite (the lengths of the
+ *         invalid points are NaN), else CLOTHOIDS_OK.
+ */
+CLOTHOIDS_C_API int clothoids_reeds_shepp_length_to_point(double x0,
+                                                          double y0,
+                                                          double theta0,
+                                                          int n,
+                                                          const double x1[],
+                                                          const double y1[],
+                                                          double k_max,
+                                                          double lengths[]) CLOTHOIDS_C_NOEXCEPT;
+
 /** @} */
 
 /** @name Spline angles

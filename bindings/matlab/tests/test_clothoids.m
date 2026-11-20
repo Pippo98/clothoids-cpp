@@ -319,6 +319,14 @@ L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5, 'exhaustive');
 tc.verifyEqual(L.length(), La(1, 1), 'AbsTol', 1e-12);
 tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
 tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 1, 'fast'), 'clothoids:argument');
+% to a point, the final heading free
+[word, reverse] = L.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1);
+tc.verifyEqual(numel(word), numel(reverse));
+Lp = ClothoidList.reeds_shepp_length_to_point(0, 0, 0, [3 0.5], [1 -0.2], 1);
+tc.verifySize(Lp, [1 2]);
+tc.verifyEqual(L.length(), Lp(1), 'AbsTol', 1e-13);
+tc.verifyLessThanOrEqual(Lp(2), min(ClothoidList.reeds_shepp_length(0, 0, 0, 0.5 + 0 * (1:64), -0.2 + 0 * (1:64), ...
+                                                                     linspace(-pi, pi, 64), 1)) + 1e-12);
 end
 
 function testDubins(tc)

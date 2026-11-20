@@ -839,6 +839,24 @@ PYBIND11_MODULE(clothoids, m) {
         py::arg("k_max"),
         py::arg("method") = ReedsSheppMethod::accelerated,
         "The length of the path of build_reeds_shepp; nan for invalid input.");
+  m.def("build_reeds_shepp_to_point",
+        &build_reeds_shepp_to_point,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("k_max"),
+        "The shortest Reeds-Shepp path from (x0, y0, theta0) to the point (x1, y1), the final heading free.");
+  m.def("reeds_shepp_length_to_point",
+        &reeds_shepp_length_to_point,
+        py::arg("x0"),
+        py::arg("y0"),
+        py::arg("theta0"),
+        py::arg("x1"),
+        py::arg("y1"),
+        py::arg("k_max"),
+        "The length of the path of build_reeds_shepp_to_point; nan for invalid input.");
 
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");

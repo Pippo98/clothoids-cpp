@@ -1,0 +1,23 @@
+Clothoids[ReedsSheppToPoint] - The shortest path from a state to a point driving forward and backward, the final heading free
+
+Calling Sequence
+    ReedsSheppToPoint(x0, y0, theta0, x1, y1, k_max)
+
+Parameters
+    x0, y0 - real constants; initial point
+    theta0 - real constant; initial heading
+    x1, y1 - real constants; final point
+    k_max  - positive real constant; largest curvature
+
+Description
+  - ReedsSheppToPoint returns [P, word, rev] as ReedsShepp, for the shortest path to (x1, y1) over every final heading (the under-specified problem of Ibrahim, Decré and Swevers, 2025): 2 or 3 clothoids with dkappa = 0. The final heading is the angle at the end of the last clothoid, plus Pi when it is driven backward.
+  - Around the start the plane splits into three regions with a path of a fixed kind each (a turn and a segment; a turn back, a quarter turn and a segment; two turns with a cusp), computed in closed form.
+  - A k_max that is not positive raises the error "ReedsSheppToPoint failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > P, word, rev := op(ReedsSheppToPoint(0, 0, 0, 3, 1, 1));
+    > ListLength(P), ReedsSheppLengthToPoint(0, 0, 0, 3, 1, 1);
+
+See Also
+    Clothoids, ReedsSheppLengthToPoint, ReedsShepp

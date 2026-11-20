@@ -52,7 +52,7 @@ namespace clothoids {
     /// The kind of each segment: 'L' a left turn, 'R' a right turn, 'S' a segment (as the vehicle steers, also when it
     /// drives backward), then '\0'.
     std::array<char, 6> word{};
-    std::size_t count{ 0 };  ///< Number of segments: 3, 4 or 5.
+    std::size_t count{ 0 };  ///< Number of segments: 3, 4 or 5 (2 or 3 with a free final heading).
 
     /// @brief True when status is Status::ok.
     [[nodiscard]] bool ok() const noexcept;
@@ -101,6 +101,44 @@ namespace clothoids {
                                              real_type theta1,
                                              real_type k_max,
                                              ReedsSheppMethod method = ReedsSheppMethod::accelerated) noexcept;
+
+  /// @brief The shortest path from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free: the
+  /// under-specified problem of Ibrahim, Decré and Swevers.
+  ///
+  /// The plane around the start splits into three regions with a shortest path of a fixed kind each, a turn and a
+  /// segment (r+ s+), a turn back, a quarter turn and a segment (l- r+ s+), two turns with a cusp (l- r+), or their
+  /// mirrors: the path follows in closed form, without a search. The final heading is the one of the last segment
+  /// (plus pi when it is driven backward).
+  /// @param x0 x coordinate of the initial point.
+  /// @param y0 y coordinate of the initial point.
+  /// @param theta0 Initial heading, in radians.
+  /// @param x1 x coordinate of the final point.
+  /// @param y1 y coordinate of the final point.
+  /// @param k_max Largest curvature, > 0.
+  /// @return The path, 2 or 3 segments; the status is Status::invalid_input when k_max is not positive or an argument
+  ///         is not finite.
+  [[nodiscard]] ReedsSheppResult build_reeds_shepp_to_point(real_type x0,
+                                                            real_type y0,
+                                                            real_type theta0,
+                                                            real_type x1,
+                                                            real_type y1,
+                                                            real_type k_max) noexcept;
+
+  /// @brief The length of the path of build_reeds_shepp_to_point(): the Reeds-Shepp distance from a state to a point,
+  /// e.g. for a distance transform on a grid.
+  /// @param x0 x coordinate of the initial point.
+  /// @param y0 y coordinate of the initial point.
+  /// @param theta0 Initial heading, in radians.
+  /// @param x1 x coordinate of the final point.
+  /// @param y1 y coordinate of the final point.
+  /// @param k_max Largest curvature, > 0.
+  /// @return The length, or NaN when k_max is not positive or an argument is not finite.
+  [[nodiscard]] real_type reeds_shepp_length_to_point(real_type x0,
+                                                      real_type y0,
+                                                      real_type theta0,
+                                                      real_type x1,
+                                                      real_type y1,
+                                                      real_type k_max) noexcept;
 
   /// @}
 

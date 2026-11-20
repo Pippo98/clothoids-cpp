@@ -172,6 +172,17 @@ classdef ClothoidList < CurveBase
       reverse = logical(back);
     end
 
+    function [word, reverse] = build_reeds_shepp_to_point(self, x0, y0, theta0, x1, y1, k_max)
+      % [word, reverse] = list.build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max) is the shortest Reeds-Shepp
+      % path (see build_reeds_shepp) from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free:
+      % 2 or 3 segments in closed form. The final heading is the angle at the end of the list, plus pi when the last
+      % segment is driven backward.
+      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp_to_point', self.objectHandle, x0, y0, theta0, x1, y1, ...
+                                             k_max);
+      word = char(codes);
+      reverse = logical(back);
+    end
+
     function [types, evaluations] = build_dubins_3p(self, xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin)
       % [types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) is the shortest path
       % from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose curvature is at most k_max:
@@ -364,6 +375,12 @@ classdef ClothoidList < CurveBase
       % Reeds-Shepp paths (see build_reeds_shepp) from one start to the goals (x1, y1, theta1), arrays of the same
       % size.
       L = ClothoidListMexWrapper('reeds_shepp_length', x0, y0, theta0, x1, y1, theta1, k_max, varargin{:});
+    end
+
+    function L = reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max)
+      % L = ClothoidList.reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max) are the lengths of the shortest
+      % Reeds-Shepp paths from one start to the points (x1, y1), arrays of the same size, the final heading free.
+      L = ClothoidListMexWrapper('reeds_shepp_length_to_point', x0, y0, theta0, x1, y1, k_max);
     end
 
     function [theta, iter] = spline_angles_G2(x, y, theta0, theta1, guess)

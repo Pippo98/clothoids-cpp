@@ -603,6 +603,46 @@ int clothoids_reeds_shepp_length(double x0,
   return code(ok ? Status::ok : Status::invalid_input);
 }
 
+int clothoids_reeds_shepp_to_point(double x0,
+                                   double y0,
+                                   double theta0,
+                                   double x1,
+                                   double y1,
+                                   double k_max,
+                                   double clothoids[18],
+                                   int reverse[3],
+                                   int count[1]) noexcept {
+  count[0]                 = 0;
+  const ReedsSheppResult r = build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max);
+  if (r.ok()) {
+    for (std::size_t i = 0; i < r.count; ++i) {
+      write(r.segments[i], clothoids + 6 * i);
+      reverse[i] = r.reverse[i] ? 1 : 0;
+    }
+    count[0] = static_cast<int>(r.count);
+  }
+  return code(r.status);
+}
+
+int clothoids_reeds_shepp_length_to_point(double x0,
+                                          double y0,
+                                          double theta0,
+                                          int n,
+                                          const double x1[],
+                                          const double y1[],
+                                          double k_max,
+                                          double lengths[]) noexcept {
+  if (n < 0) {
+    return code(Status::invalid_input);
+  }
+  bool ok = true;
+  for (std::size_t i = 0; i < size(n); ++i) {
+    lengths[i] = reeds_shepp_length_to_point(x0, y0, theta0, x1[i], y1[i], k_max);
+    ok         = ok && !std::isnan(lengths[i]);
+  }
+  return code(ok ? Status::ok : Status::invalid_input);
+}
+
 int clothoids_spline_angles(int npts,
                             const double x[],
                             const double y[],

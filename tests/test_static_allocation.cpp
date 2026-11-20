@@ -140,6 +140,8 @@ TEST_CASE("the static API does not allocate", "[static]") {
   // Reeds-Shepp paths
   const clothoids::ReedsSheppResult rs = clothoids::build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);
   sum += rs.length() + clothoids::reeds_shepp_length(0, 0, 0, 3, 1, -2, 1, clothoids::ReedsSheppMethod::exhaustive);
+  sum += clothoids::build_reeds_shepp_to_point(0, 0, 0, 0.3, -0.2, 1).length() +
+         clothoids::reeds_shepp_length_to_point(1, 2, 3, -1, 0, 0.5);
   // polylines
   clothoids::ClothoidListBuffer<128> poly_buffer;
   clothoids::FixedClothoidList poly(poly_buffer.segments, poly_buffer.abscissae, poly_buffer.index);

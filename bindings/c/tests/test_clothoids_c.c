@@ -102,6 +102,9 @@ typedef int (*reeds_shepp_length_fn)(double,
                                      double,
                                      int,
                                      double *);
+typedef int (*reeds_shepp_to_point_fn)(double, double, double, double, double, double, double *, int *, int *);
+typedef int (
+    *reeds_shepp_length_to_point_fn)(double, double, double, int, const double *, const double *, double, double *);
 typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
 typedef int (*dubins_3p_fn)(double,
                             double,
@@ -162,6 +165,8 @@ int main(int argc, char **argv) {
   dubins_fn dubins;
   reeds_shepp_fn reeds_shepp;
   reeds_shepp_length_fn reeds_shepp_length;
+  reeds_shepp_to_point_fn reeds_shepp_to_point;
+  reeds_shepp_length_to_point_fn reeds_shepp_length_to_point;
   list_g1_guess_fn list_polyline;
   list_polyline_approx_fn list_polyline_approx;
   dubins_3p_fn dubins_3p;
@@ -223,6 +228,8 @@ int main(int argc, char **argv) {
   LOAD(dubins, "clothoids_dubins");
   LOAD(reeds_shepp, "clothoids_reeds_shepp");
   LOAD(reeds_shepp_length, "clothoids_reeds_shepp_length");
+  LOAD(reeds_shepp_to_point, "clothoids_reeds_shepp_to_point");
+  LOAD(reeds_shepp_length_to_point, "clothoids_reeds_shepp_length_to_point");
   LOAD(list_polyline, "clothoids_list_polyline");
   LOAD(list_polyline_approx, "clothoids_list_polyline_approx");
   LOAD(dubins_3p, "clothoids_dubins_3p");
@@ -434,6 +441,20 @@ int main(int argc, char **argv) {
               near(la[1], le[1], 1e-12) && near(la[2], le[2], 1e-12),
           "Reeds-Shepp lengths");
     check(reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 0, 0, la) == CLOTHOIDS_INVALID_INPUT, "Reeds-Shepp k_max = 0");
+    /* to a point: the length of the path, at most that with any final heading of the three goals */
+    double pts[18], lp[3];
+    int prev[3], pcount = 0;
+    check(reeds_shepp_to_point(0, 0, 0, gx[0], gy[0], 1.5, pts, prev, &pcount) == CLOTHOIDS_OK && pcount >= 2 &&
+              reeds_shepp_length_to_point(0, 0, 0, 3, gx, gy, 1.5, lp) == CLOTHOIDS_OK && lp[0] <= le[0] + 1e-12 &&
+              lp[1] <= le[1] + 1e-12 && lp[2] <= le[2] + 1e-12,
+          "Reeds-Shepp to a point");
+    {
+      double total = 0;
+      for (int i = 0; i < pcount; ++i) {
+        total += pts[6 * i + 5];
+      }
+      check(near(total, lp[0], 1e-12), "Reeds-Shepp to a point: length of the path");
+    }
   }
 
   /* Dubins paths: a half circle to the left */

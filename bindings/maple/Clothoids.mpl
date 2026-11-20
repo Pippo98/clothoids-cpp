@@ -25,7 +25,7 @@ Clothoids := module()
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
          G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
          ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P,
-         ReedsShepp, ReedsSheppLength, SplineAngles, SplineAnglesCyclic,
+         ReedsShepp, ReedsSheppLength, ReedsSheppToPoint, ReedsSheppLengthToPoint, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -188,6 +188,20 @@ Clothoids := module()
       'arg_n'::integer[4], 'arg_x1'::ARRAY(datatype = float[8]),
       'arg_y1'::ARRAY(datatype = float[8]), 'arg_theta1'::ARRAY(datatype = float[8]),
       'arg_k_max'::float[8], 'arg_method'::integer[4],
+      'arg_lengths'::ARRAY(datatype = float[8]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["reeds_shepp_to_point"] := define_external('clothoids_reeds_shepp_to_point',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_k_max'::float[8],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_reverse'::ARRAY(datatype = integer[4]),
+      'arg_count'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["reeds_shepp_length_to_point"] := define_external(
+      'clothoids_reeds_shepp_length_to_point',
+      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
+      'arg_n'::integer[4], 'arg_x1'::ARRAY(datatype = float[8]),
+      'arg_y1'::ARRAY(datatype = float[8]), 'arg_k_max'::float[8],
       'arg_lengths'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["dubins"] := define_external('clothoids_dubins',
@@ -808,6 +822,37 @@ Clothoids := module()
     Check(ext["reeds_shepp_length"](evalf(x0), evalf(y0), evalf(theta0), 1,
                                     Floats([x1]), Floats([y1]), Floats([theta1]),
                                     evalf(k_max), m - 1, L), "ReedsSheppLength");
+    L[1]
+  end proc;
+
+  ReedsSheppToPoint := proc(x0::realcons, y0::realcons, theta0::realcons,
+                            x1::realcons, y1::realcons, k_max::realcons)
+    description "The shortest path from a state to a point driving forward and backward, the final heading free";
+    local out, rev, count, n, i, P, word;
+    Init();
+    out   := Array(1 .. 18, datatype = float[8]);
+    rev   := Array(1 .. 3, datatype = integer[4]);
+    count := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["reeds_shepp_to_point"](evalf(x0), evalf(y0), evalf(theta0),
+                                      evalf(x1), evalf(y1), evalf(k_max), out,
+                                      rev, count), "ReedsSheppToPoint");
+    n := count[1];
+    P := Unflatten(out, n);
+    word := cat(seq(`if`(P[i][4] = 0, "S",
+                         `if`((P[i][4] > 0) = (rev[i] = 0), "L", "R")), i = 1 .. n));
+    [P, word, [seq(evalb(rev[i] = 1), i = 1 .. n)]]
+  end proc;
+
+  ReedsSheppLengthToPoint := proc(x0::realcons, y0::realcons, theta0::realcons,
+                                  x1::realcons, y1::realcons, k_max::realcons)
+    description "The length of the shortest path from a state to a point driving forward and backward";
+    local L;
+    Init();
+    L := Array(1 .. 1, datatype = float[8]);
+    Check(ext["reeds_shepp_length_to_point"](evalf(x0), evalf(y0), evalf(theta0),
+                                             1, Floats([x1]), Floats([y1]),
+                                             evalf(k_max), L),
+          "ReedsSheppLengthToPoint");
     L[1]
   end proc;
 

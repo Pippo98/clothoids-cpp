@@ -466,6 +466,11 @@ Expect(Near(ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5),
        "ReedsSheppLength with both methods"):
 Expect(ErrorOf(() -> ReedsShepp(0, 0, 0, 1, 1, 0, 0)) = "ReedsShepp failed: invalid_input",
        "ReedsShepp with k_max = 0"):
+RS := ReedsSheppToPoint(0, 0, 0, 3, 1, 1):
+Expect(Near(ListLength(RS[1]), ReedsSheppLengthToPoint(0, 0, 0, 3, 1, 1), 1e-13) and
+       nops(RS[1]) >= 2 and
+       ReedsSheppLengthToPoint(0, 0, 0, 3, 1, 1) <= ReedsSheppLength(0, 0, 0, 3, 1, 0.7, 1) + 1e-12,
+       "ReedsSheppToPoint"):
 
 # polylines
 PL := ListPolyline([0, 1, 2, 3], [0, 0, 1, 1]):

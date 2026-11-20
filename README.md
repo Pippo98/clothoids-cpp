@@ -24,7 +24,9 @@ A small, fast C++20 library for G2 clothoid curves:
   clothoids with constant curvature, and lists of biarcs through points;
 - Reeds-Shepp paths: the shortest path between two states for a vehicle that
   also drives backward, with the accelerated partition of Ibrahim, Decré and
-  Swevers (2025), about ten times faster than an exhaustive search;
+  Swevers (2025), about ten times faster than an exhaustive search, and the
+  shortest path from a state to a point (the final heading free) in closed
+  form;
 - polylines, as lists of segments: through points, or approximating a curve
   or a list within a tolerance;
 - Dubins paths: the shortest path between two states with bounded curvature,
@@ -428,6 +430,9 @@ clothoids::ReedsSheppResult p = clothoids::build_reeds_shepp(x0, y0, theta0, x1,
 // p.count segments (3 to 5) in the direction of travel, p.reverse[i] for those driven backward, p.word ("LRSLR")
 double d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max);  // the length only: for planners
 d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max, clothoids::ReedsSheppMethod::exhaustive);
+// to the point (x1, y1), the final heading free: 2 or 3 segments
+clothoids::ReedsSheppResult q = clothoids::build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max);
+d = clothoids::reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max);  // e.g. a distance transform of a grid
 ```
 
 The default method follows I. Ibrahim, W. Decré, J. Swevers, *Accelerated
@@ -449,6 +454,18 @@ the shortest by up to that distance, as the code of the authors does (5e-10 r
 for the goal (1e-9 r, 2 r, π)). In the text of the paper the path of type P18
 is written l⁻r⁺l⁻; the formulas of the paper and its code give r⁺l⁻r±.
 `benchmarks/benchmark_reeds_shepp.cpp` times the two methods.
+
+With the final heading free (section III of the paper) the plane around the
+start splits into three regions with a shortest path of a fixed kind each: a
+turn and a segment (r⁺s⁺), a turn back, a quarter turn and a segment
+(l⁻r⁺s⁺), two turns with a cusp (l⁻r⁺), or their mirrors. The path follows in
+closed form from the tangents to the turning circles of the start and from the
+intersection of two circles (0.06 µs for the length). On 3000 random goals
+its length equals the minimum over the final heading found by a brute force
+search with the exhaustive method. The code of the authors for this problem
+gets the third region wrong: on those 3000 goals its heading gives a longer
+path for 440, all of them in that region (every goal of the region we tried),
+up to 0.77 r longer in our tests.
 
 ### Files
 
@@ -548,6 +565,7 @@ poly = cl.ClothoidList()
 poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment(x, y)
 q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
 rs = cl.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5)  # rs.segments, rs.reverse, rs.word; also cl.reeds_shepp_length
+rp = cl.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1)  # the final heading free; also cl.reeds_shepp_length_to_point
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
@@ -579,6 +597,7 @@ L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C
 [type, grad] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);      % Dubins path: 'LSL', ..., and dL/dtheta0, dL/dtheta1
 types = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);          % through (2, 1); optional method and tolerance
 [word, rev] = L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);      % forward and backward; ClothoidList.reeds_shepp_length
+L.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1);                 % free final heading; ClothoidList.reeds_shepp_length_to_point
 P = ClothoidList(); P.build_polyline(L, 0.01);                  % also P.build_polyline(x, y), P.push_back_segment
 [s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
 ```
@@ -650,6 +669,7 @@ Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Ar
 Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);                    # [path, kind, gradient]
 Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1);                  # [path, kinds, evaluations]; method = "ellipse", ...
 ReedsShepp(0, 0, 0, -1, 2, 1, 1.5);                    # [path, word, reverse]; also ReedsSheppLength
+ReedsSheppToPoint(0, 0, 0, 3, 1, 1);                   # free final heading; also ReedsSheppLengthToPoint
 ListPolylineApprox(S, 0.01);                           # also ListPolyline(x, y)
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision

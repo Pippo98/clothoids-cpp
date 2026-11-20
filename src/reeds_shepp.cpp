@@ -589,6 +589,122 @@ namespace clothoids {
       return std::isfinite(q.x) && std::isfinite(q.y);
     }
 
+    // -- Free final heading -------------------------------------------------------------------------------------------
+
+    // The shortest word to the point (x, y), in the frame and units of the start, with the final heading free: section
+    // III of the paper. In its frame (start heading pi / 2, the point (px, py) = (-y, x) mirrored into px, py >= 0,
+    // right circle centered at (1, 0), left one at (-1, 0)) the shortest path is
+    //   R1, outside the right circle, ahead of it or left of its center: r+ T s+ U, the segment tangent to it;
+    //   R2, at distance >= sqrt(5) from the left center, to the right of the right center and less than 1 ahead:
+    //       l- T r+ pi/2 s+ U, the segment tangent to the left circle;
+    //   R3, the rest (inside the right circle): l- T r+ U, the final right center at distance 2 from the left one and
+    //       1 from the point.
+    // The closed forms of the paper (Table II) are written here with the real geometry of its equations (4), (6), (8).
+    Word to_point(real_type x, real_type y) noexcept {
+      real_type px       = -y;
+      real_type py       = x;
+      const bool swap    = px < 0;            // left and right: the symmetry reflect
+      const bool flip    = py < 0;            // ahead and behind: the symmetry timeflip
+      px                 = std::abs(px);
+      py                 = std::abs(py);
+      const real_type d1 = norm(px - 1, py);  // from the right center
+      const real_type d2 = norm(px + 1, py);  // from the left center
+      Word w;
+      auto set = [&](std::initializer_list<char> kinds, std::initializer_list<real_type> lens) noexcept {
+        int i = 0;
+        for (const char k : kinds) {
+          w.kind[i++] = k;
+        }
+        w.n = i;
+        i   = 0;
+        for (const real_type l : lens) {
+          w.len[i++] = l;
+        }
+      };
+      if (d1 >= 1 && (py >= 1 || px < 1)) {  // R1
+        const real_type U = std::sqrt(std::max(real_type{ 0 }, d1 * d1 - 1));
+        const real_type T = std::atan2(U, real_type{ -1 }) - std::atan2(py, px - 1);
+        set({ 'R', 'S' }, { T, U });
+      } else if (d2 >= std::sqrt(real_type{ 5 }) && py < 1 && px > 1) {  // R2
+        // the segment starts 2 past the point where its line touches the left circle: V = 2 + U from there
+        const real_type V = std::sqrt(d2 * d2 - 1);
+        const real_type T = std::atan2(real_type{ 1 }, V) - std::atan2(py, px + 1);
+        set({ 'L', 'R', 'S' }, { -T, half_pi, V - 2 });
+      } else {  // R3: of the two intersections of the circles the one of the shorter path
+        const real_type a  = (3 + d2 * d2) / (2 * d2);
+        const real_type h  = std::sqrt(std::max(real_type{ 0 }, 4 - a * a));
+        const real_type ux = (px + 1) / d2;
+        const real_type uy = py / d2;
+        real_type best_T = 0, best_U = 0, best = std::numeric_limits<real_type>::infinity();
+        for (const real_type sgn : { real_type{ 1 }, real_type{ -1 } }) {
+          const real_type fx = -1 + a * ux - sgn * h * uy;  // final right center
+          const real_type fy = a * uy + sgn * h * ux;
+          const real_type T  = wrap_to_2pi(-std::atan2(fy, fx + 1));
+          // the right arc from the end of l- T, (-cos T, sin T) from the center, clockwise to the point
+          const real_type U = wrap_to_2pi(std::atan2(std::sin(T), -std::cos(T)) - std::atan2(py - fy, px - fx));
+          if (T + U < best) {
+            best   = T + U;
+            best_T = T;
+            best_U = U;
+          }
+        }
+        set({ 'L', 'R' }, { -best_T, best_U });
+      }
+      w.length = 0;
+      for (int k = 0; k < w.n; ++k) {
+        if (swap) {
+          w.kind[k] = w.kind[k] == 'L' ? 'R' : w.kind[k] == 'R' ? 'L' : 'S';
+        }
+        if (flip) {
+          w.len[k] = -w.len[k];
+        }
+        w.length += std::abs(w.len[k]);
+      }
+      return w;
+    }
+
+    // The segments of a word in the direction of travel, from the start; the end of an arc of radius 1 / k turning by
+    // a from the heading h is the start plus (sin(h + a) - sin(h), cos(h) - cos(h + a)) / k.
+    ReedsSheppResult make_result(const Word &w,
+                                 real_type x0,
+                                 real_type y0,
+                                 real_type theta0,
+                                 real_type k_max) noexcept {
+      ReedsSheppResult r;
+      const real_type radius = 1 / k_max;
+      real_type px = x0, py = y0, heading = theta0;
+      real_type sh = std::sin(heading), ch = std::cos(heading);
+      for (int i = 0; i < w.n; ++i) {
+        const real_type l    = w.len[i];
+        const bool back      = l < 0;
+        const real_type turn = w.kind[i] == 'L' ? 1 : w.kind[i] == 'R' ? -1 : 0;
+        const auto k         = static_cast<std::size_t>(i);
+        r.segments[k]        = ClothoidCurve(px,
+                                             py,
+                                             back ? heading + pi : heading,
+                                             (back ? -turn : turn) * k_max,
+                                             0,
+                                             std::abs(l) * radius);
+        r.reverse[k]         = back;
+        r.word[k]            = w.kind[i];
+        if (turn == 0) {
+          px += l * radius * ch;
+          py += l * radius * sh;
+        } else {
+          heading += turn * l;
+          const real_type sn = std::sin(heading);
+          const real_type cn = std::cos(heading);
+          px += turn * radius * (sn - sh);
+          py += turn * radius * (ch - cn);
+          sh = sn;
+          ch = cn;
+        }
+      }
+      r.count  = static_cast<std::size_t>(w.n);
+      r.status = Status::ok;
+      return r;
+    }
+
   }  // namespace
 
   ReedsSheppResult build_reeds_shepp(real_type x0,
@@ -599,50 +715,43 @@ namespace clothoids {
                                      real_type theta1,
                                      real_type k_max,
                                      ReedsSheppMethod method) noexcept {
-    ReedsSheppResult r;
     Query q{};
     if (!normalize(x0, y0, theta0, x1, y1, theta1, k_max, q)) {
-      return r;
+      return {};
     }
     const Word w = shortest(q, method);
     if (w.n == 0) {
+      ReedsSheppResult r;
       r.status = Status::not_converged;  // not reached: some candidate always exists
       return r;
     }
-    // the segments in the direction of travel, from the start; the end of an arc of radius 1 / k turning by a from the
-    // heading h is the start plus (sin(h + a) - sin(h), cos(h) - cos(h + a)) / k
-    const real_type radius = 1 / k_max;
-    real_type px = x0, py = y0, heading = theta0;
-    real_type sh = std::sin(heading), ch = std::cos(heading);
-    for (int i = 0; i < w.n; ++i) {
-      const real_type l    = w.len[i];
-      const bool back      = l < 0;
-      const real_type turn = w.kind[i] == 'L' ? 1 : w.kind[i] == 'R' ? -1 : 0;
-      const auto k         = static_cast<std::size_t>(i);
-      r.segments[k]        = ClothoidCurve(px,
-                                           py,
-                                           back ? heading + pi : heading,
-                                           (back ? -turn : turn) * k_max,
-                                           0,
-                                           std::abs(l) * radius);
-      r.reverse[k]         = back;
-      r.word[k]            = w.kind[i];
-      if (turn == 0) {
-        px += l * radius * ch;
-        py += l * radius * sh;
-      } else {
-        heading += turn * l;
-        const real_type sn = std::sin(heading);
-        const real_type cn = std::cos(heading);
-        px += turn * radius * (sn - sh);
-        py += turn * radius * (ch - cn);
-        sh = sn;
-        ch = cn;
-      }
+    return make_result(w, x0, y0, theta0, k_max);
+  }
+
+  ReedsSheppResult build_reeds_shepp_to_point(real_type x0,
+                                              real_type y0,
+                                              real_type theta0,
+                                              real_type x1,
+                                              real_type y1,
+                                              real_type k_max) noexcept {
+    Query q{};
+    if (!normalize(x0, y0, theta0, x1, y1, theta0, k_max, q)) {
+      return {};
     }
-    r.count  = static_cast<std::size_t>(w.n);
-    r.status = Status::ok;
-    return r;
+    return make_result(to_point(q.x, q.y), x0, y0, theta0, k_max);
+  }
+
+  real_type reeds_shepp_length_to_point(real_type x0,
+                                        real_type y0,
+                                        real_type theta0,
+                                        real_type x1,
+                                        real_type y1,
+                                        real_type k_max) noexcept {
+    Query q{};
+    if (!normalize(x0, y0, theta0, x1, y1, theta0, k_max, q)) {
+      return std::numeric_limits<real_type>::quiet_NaN();
+    }
+    return to_point(q.x, q.y).length / k_max;
   }
 
   real_type reeds_shepp_length(real_type x0,
