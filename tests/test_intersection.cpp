@@ -491,4 +491,53 @@ TEST_CASE("intersections of lists", "[intersection]") {
       CHECK(A.collision_SAE(B.segment(1), -oa, -ob) == (ra.count > 0));
     }
   }
+  SECTION("a collision hint changes where the search starts, not the result") {
+    // a path rotated a little at a time about a point that moves along it: the crossing moves from one pair of
+    // segments to the next
+    std::vector<double> x, y;
+    for (int i = 0; i < 31; ++i) {
+      x.push_back(0.4 * i);
+      y.push_back(std::sin(0.4 * i));
+    }
+    ClothoidList L;
+    REQUIRE(L.build_G2(x, y, 0.0, 0.0) == Status::ok);
+    clothoids::CollisionHint hint;
+    clothoids::CollisionHint arc_hint;
+    std::size_t moves = 0;
+    for (int k = 0; k < 40; ++k) {
+      ClothoidList M = L;
+      M.rotate(0.2 + 0.01 * k, 4 + 0.1 * k, 0);
+      INFO("step " << k);
+      const double o                        = k % 3 == 0 ? 0 : 0.1;
+      const clothoids::CollisionHint before = hint;
+      const bool hit                        = L.collision_ISO(M, hint, o, o);
+      CHECK(hit == L.collision_ISO(M, o, o));
+      CHECK(hit == L.collision_SAE(M, hint, -o, -o));
+      REQUIRE(hit);
+      // the hint names a pair of segments that meet
+      REQUIRE(hint.segment1 < L.num_segments());
+      REQUIRE(hint.segment2 < M.num_segments());
+      CHECK(L.segment(hint.segment1).collision_ISO(M.segment(hint.segment2), o, o));
+      moves += before.segment1 != hint.segment1 || before.segment2 != hint.segment2 ? 1 : 0;
+      // with an arc: segment2 is 0
+      const ClothoidCurve &arc = M.segment(hint.segment2);
+      CHECK(L.collision_ISO(arc, arc_hint, o, o));
+      CHECK(arc_hint.segment2 == 0);
+    }
+    CHECK(moves > 2);   // the crossing moved
+    CHECK(moves < 20);  // and the hint was mostly right
+    // no collision: the hint stays as it was
+    ClothoidList far = L;
+    far.translate(0, 10);
+    const clothoids::CollisionHint before = hint;
+    CHECK_FALSE(L.collision_ISO(far, hint));
+    CHECK(hint.segment1 == before.segment1);
+    CHECK(hint.segment2 == before.segment2);
+    // a hint past the end of the lists is ignored
+    clothoids::CollisionHint stale{ 1000, 1000 };
+    ClothoidList M = L;
+    M.rotate(0.3, 6, 0);
+    CHECK(L.collision_ISO(M, stale));
+    CHECK(stale.segment1 < L.num_segments());
+  }
 }

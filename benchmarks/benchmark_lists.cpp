@@ -205,5 +205,55 @@ int main() {
         N);
     std::printf("\nClothoidCurve: theta + kappa %.2f ns, eval %.2f ns\n", t_tk, t_eval);
   }
+
+  // Collision checks of a path of 50 segments with moved copies of itself, and the same checks repeated with a
+  // CollisionHint, as a planner checks a path that moves a little at a time.
+  {
+    std::vector<double> px, py;
+    for (int i = 0; i <= 50; ++i) {
+      px.push_back(1.6 * i);
+      py.push_back(3 * std::sin(0.4 * i));
+    }
+    clothoids::ClothoidList L;
+    static_cast<void>(L.build_G2(px, py, 0.0, 0.0));
+    std::printf("\nnanoseconds per collision check, a path of %zu segments\n", L.num_segments());
+    auto copies = [&](double angle, double step, double dy) {
+      std::vector<clothoids::ClothoidList> v(64);
+      for (std::size_t k = 0; k < v.size(); ++k) {
+        static_cast<void>(v[k].assign(L));
+        v[k].rotate(angle + step * static_cast<double>(k), 40 + 0.05 * static_cast<double>(k), 0);
+        v[k].translate(0, dy);
+      }
+      return v;
+    };
+    auto check = [&](const char *name, const std::vector<clothoids::ClothoidList> &v, double offset) {
+      constexpr int reps = 200;
+      const int ops      = reps * static_cast<int>(v.size());
+      const double plain = ns_per_op(
+          [&] {
+            for (int r = 0; r < reps; ++r) {
+              for (const clothoids::ClothoidList &m : v) {
+                sink = sink + static_cast<double>(L.collision_ISO(m, offset, offset));
+              }
+            }
+          },
+          ops);
+      clothoids::CollisionHint hint;
+      const double hinted = ns_per_op(
+          [&] {
+            for (int r = 0; r < reps; ++r) {
+              for (const clothoids::ClothoidList &m : v) {
+                sink = sink + static_cast<double>(L.collision_ISO(m, hint, offset, offset));
+              }
+            }
+          },
+          ops);
+      std::printf("%-60s %10.1f %10.1f (hint)\n", name, plain, hinted);
+    };
+    check("far apart", copies(0, 0, 100), 0);
+    check("parallel, 1 apart, no collision", copies(0, 0, 1), 0);
+    check("crossing at 3 to 9 degrees, offsets 0.3", copies(0.05, 0.001, 0), 0.3);
+    check("crossing at 34 to 41 degrees, offsets 0.3", copies(0.6, 0.002, 0), 0.3);
+  }
   return 0;
 }

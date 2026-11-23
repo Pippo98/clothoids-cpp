@@ -32,6 +32,9 @@ namespace clothoids {
   // -- Position and derivatives ---------------------------------------------------------------------------------------
 
   Vec2 ClothoidCurve::eval(real_type s) const noexcept {
+    if (s == 0) {  // the same point, without the Fresnel integrals
+      return { m_x0, m_y0 };
+    }
     const FresnelCS f = generalized_fresnel_cs(m_dkappa * s * s, m_kappa0 * s, m_theta0);
     return { m_x0 + s * f.C, m_y0 + s * f.S };
   }
@@ -232,7 +235,7 @@ namespace clothoids {
 
   BoundingBox ClothoidCurve::bounding_box() const noexcept {
     return arc_box(*this, std::numeric_limits<real_type>::quiet_NaN(), [this](real_type s) noexcept {
-      return s == 0 ? begin_point() : eval(s);
+      return eval(s);
     });
   }
 

@@ -93,6 +93,18 @@ namespace clothoids {
     real_type s{ 0 };        ///< Abscissa on the segment.
   };
 
+  /// @brief The pair of segments where a collision check of two lists, or of a list and an arc, last found a
+  /// collision: see ClothoidListBase::collision_ISO(const ClothoidListBase &, CollisionHint &, real_type, real_type).
+  ///
+  /// Checks repeated on lists that move or change little mostly collide where they did before: a check with a hint
+  /// solves that pair first, and stores in it the pair where it finds a collision. A hint is kept by the caller, one
+  /// per pair of lists; a default one, or one with a segment past the end of its list, is ignored.
+  struct CollisionHint {
+    static constexpr std::size_t none = static_cast<std::size_t>(-1);  ///< No segment.
+    std::size_t segment1{ none };                                      ///< Segment of the list checked.
+    std::size_t segment2{ none };                                      ///< Segment of the other list, 0 for an arc.
+  };
+
   /// @brief Jumps at a joint of a list: the start of a segment minus the end of the previous one, see
   /// ClothoidListBase::joint_gap().
   struct JointGap {
@@ -815,6 +827,49 @@ namespace clothoids {
                                      real_type offset       = 0,
                                      real_type other_offset = 0) const noexcept;
 
+    /// @brief As collision_ISO(), for checks repeated on lists that move or change little: the pair of segments of
+    /// the hint is solved first, and a collision found is stored in the hint.
+    ///
+    /// The result is the same as without the hint; only the time to find a collision changes.
+    /// @param other The other list.
+    /// @param hint Where the last collision of these lists was found; updated when a collision is found.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the other list, positive on the left.
+    [[nodiscard]] bool collision_ISO(const ClothoidListBase &other,
+                                     CollisionHint &hint,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO() with a hint, with the offsets positive on the right.
+    /// @param other The other list.
+    /// @param hint Where the last collision of these lists was found; updated when a collision is found.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the other list, positive on the right.
+    [[nodiscard]] bool collision_SAE(const ClothoidListBase &other,
+                                     CollisionHint &hint,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO() with a list and a hint, with an arc: segment2 of the hint is 0.
+    /// @param other The arc.
+    /// @param hint Where the last collision with the arc was found; updated when a collision is found.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the arc, positive on the left.
+    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
+                                     CollisionHint &hint,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
+    /// @brief As collision_ISO() with an arc and a hint, with the offsets positive on the right.
+    /// @param other The arc.
+    /// @param hint Where the last collision with the arc was found; updated when a collision is found.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the arc, positive on the right.
+    [[nodiscard]] bool collision_SAE(const ClothoidCurve &other,
+                                     CollisionHint &hint,
+                                     real_type offset       = 0,
+                                     real_type other_offset = 0) const noexcept;
+
     /// @}
 
     /// @name Spatial index
@@ -969,13 +1024,14 @@ namespace clothoids {
                                                 SegmentLocation first,
                                                 SegmentLocation last) const noexcept;
     // Intersections with other_list, or with other_curve when other_list is null; out is empty for a collision test,
-    // which stops at the first intersection.
+    // which stops at the first intersection, and then can start from the pair of segments of a hint.
     [[nodiscard]] IntersectionResult intersect(const ClothoidListBase *other_list,
                                                const ClothoidCurve *other_curve,
                                                std::span<Intersection> out,
                                                real_type offset,
                                                real_type other_offset,
-                                               bool stop_at_first) const noexcept;
+                                               bool stop_at_first,
+                                               CollisionHint *hint) const noexcept;
 
     ClothoidCurve *m_segments{ nullptr };
     real_type *m_s{ nullptr };  // m_s[i] = abscissa of the start of segment i

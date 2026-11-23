@@ -56,33 +56,6 @@ namespace clothoids::detail {
       }
     };
 
-    // The parts of an arc where the angle is monotone and the offset curve has no cusp: their ends in [0, L].
-    struct Parts {
-      std::array<real_type, 4> s{};
-      std::size_t n{ 0 };
-    };
-
-    Parts parts(const Arc &A) noexcept {
-      const real_type L  = A.length();
-      const real_type dk = A.c.dkappa();
-      Parts p;
-      p.s[p.n++] = 0;
-      if (dk != 0) {
-        std::array<real_type, 2> cut{ -A.c.kappa_begin() / dk, -1 };
-        if (A.o != 0) {
-          cut[1] = (1 / A.o - A.c.kappa_begin()) / dk;
-        }
-        std::sort(cut.begin(), cut.end());
-        for (const real_type s : cut) {
-          if (s > p.s[p.n - 1] && s < L) {
-            p.s[p.n++] = s;
-          }
-        }
-      }
-      p.s[p.n++] = L;
-      return p;
-    }
-
     // A piece [a, b] of the part `part`, with its end points on the offset curve; sigma is the sign of the speed on
     // the part, so that the offset curve moves along sigma times the tangent of the arc. Trivially constructible: the
     // stack of the search is not initialized.
@@ -292,11 +265,16 @@ namespace clothoids::detail {
 
     class Search {
      public:
-      Search(const Arc &A, const Arc &B, const IntersectionTolerance &tol, IntersectionSink &sink) noexcept
+      Search(const Arc &A,
+             const ArcParts &PA,
+             const Arc &B,
+             const ArcParts &PB,
+             const IntersectionTolerance &tol,
+             IntersectionSink &sink) noexcept
           : m_A(A),
             m_B(B),
-            m_PA(parts(A)),
-            m_PB(parts(B)),
+            m_PA(PA),
+            m_PB(PB),
             m_tol(tol),
             m_sink(sink) {}
 
@@ -313,8 +291,8 @@ namespace clothoids::detail {
             }
             const std::int8_t sa = m_A.speed((a0 + a1) / 2) < 0 ? -1 : 1;
             const std::int8_t sb = m_B.speed((b0 + b1) / 2) < 0 ? -1 : 1;
-            if (!pairs(make_piece(m_A, a0, a1, sa, static_cast<std::uint8_t>(i)),
-                       make_piece(m_B, b0, b1, sb, static_cast<std::uint8_t>(j)))) {
+            if (!pairs(Piece{ a0, a1, m_PA.point(i), m_PA.point(i + 1), sa, static_cast<std::uint8_t>(i) },
+                       Piece{ b0, b1, m_PB.point(j), m_PB.point(j + 1), sb, static_cast<std::uint8_t>(j) })) {
               return false;
             }
           }
@@ -329,8 +307,8 @@ namespace clothoids::detail {
 
       const Arc &m_A;
       const Arc &m_B;
-      const Parts m_PA;
-      const Parts m_PB;
+      const ArcParts &m_PA;
+      const ArcParts &m_PB;
       const IntersectionTolerance &m_tol;
       IntersectionSink &m_sink;
       // Each step pops a pair and pushes at most two, the halves of one of its pieces: the stack holds at most one
@@ -512,7 +490,7 @@ namespace clothoids::detail {
       }
 
       // The piece and its neighbors on each side, as long as itself, within its part.
-      static Piece widen(const Arc &A, const Parts &P, const Piece &p) noexcept {
+      static Piece widen(const Arc &A, const ArcParts &P, const Piece &p) noexcept {
         const real_type w = p.b - p.a;
         return make_piece(A, std::max(P.s[p.part], p.a - w), std::min(P.s[p.part + 1u], p.b + w), p.sigma, p.part);
       }
@@ -611,10 +589,48 @@ namespace clothoids::detail {
     return std::max(std::abs(c.x_begin()), std::abs(c.y_begin())) + c.length() + std::abs(offset);
   }
 
+  ArcParts arc_parts(const ClothoidCurve &c, real_type offset) noexcept {
+    const real_type L  = c.length();
+    const real_type dk = c.dkappa();
+    ArcParts p;
+    p.n        = 0;
+    p.s[p.n++] = 0;
+    if (dk != 0) {
+      std::array<real_type, 2> cut{ -c.kappa_begin() / dk, -1 };
+      if (offset != 0) {
+        cut[1] = (1 / offset - c.kappa_begin()) / dk;
+      }
+      std::sort(cut.begin(), cut.end());
+      for (const real_type s : cut) {
+        if (s > p.s[p.n - 1] && s < L) {
+          p.s[p.n++] = s;
+        }
+      }
+    }
+    p.s[p.n++] = L;
+    for (std::size_t i = 0; i < p.n; ++i) {
+      const Vec2 q = c.eval_ISO(p.s[i], offset);
+      p.x[i]       = q.x;
+      p.y[i]       = q.y;
+    }
+    return p;
+  }
+
   bool intersect_arcs(const ClothoidCurve &c1,
                       real_type o1,
                       const ClothoidCurve &c2,
                       real_type o2,
+                      const IntersectionTolerance &tol,
+                      IntersectionSink &sink) noexcept {
+    return intersect_arcs(c1, o1, arc_parts(c1, o1), c2, o2, arc_parts(c2, o2), tol, sink);
+  }
+
+  bool intersect_arcs(const ClothoidCurve &c1,
+                      real_type o1,
+                      const ArcParts &parts1,
+                      const ClothoidCurve &c2,
+                      real_type o2,
+                      const ArcParts &parts2,
                       const IntersectionTolerance &tol,
                       IntersectionSink &sink) noexcept {
     const Arc A{ c1, o1 };
@@ -638,7 +654,7 @@ namespace clothoids::detail {
       }
       return pa ? sink.add({ 0, s, 0, s, false }) : sink.add({ s, 0, s, 0, false });
     }
-    Search search(A, B, tol, sink);
+    Search search(A, parts1, B, parts2, tol, sink);
     return search.run();
   }
 

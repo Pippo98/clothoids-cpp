@@ -301,6 +301,26 @@ pairs of curves and lists (all the crossings, no others) and against the
 original library, which misses some crossings and reports others more than
 once (see [Fixed](#fixed), rows 24-26).
 
+Repeated collision checks of a path that moves a little at a time (a planner
+trying nearby poses) can keep a `CollisionHint`, one per pair of lists:
+
+```cpp
+clothoids::CollisionHint hint;                       // kept by the caller between the checks
+for (const clothoids::ClothoidList &pose : candidates) {
+  const bool hit = path.collision_ISO(pose, hint, 0.5, 0.5);  // also with an arc, and _SAE
+}
+```
+
+The check solves the pair of segments of the hint first, and stores in it the
+pair where it finds a collision; the result is the same as without the hint.
+It saves the pairs whose boxes overlap but do not meet, visited before the
+colliding one: a path crossing a moved copy of itself at a small angle is
+checked in about half the time (see [Fixed or dynamic list, static or shared
+library](#fixed-or-dynamic-list-static-or-shared-library)). A search also
+evaluates the parts of each segment (their end points on the offset curve)
+once, for all the segments of the other list it meets, without keeping
+anything after it returns.
+
 ### Spline targets
 
 | `SplineTarget`    | Paper | Minimized functional |
@@ -719,12 +739,12 @@ Produced by `tools/reference_generator/compare_performance`.
 | same, in a range of 5 segments | 9.31 | 1.33 | 7.0x |
 | `ClothoidList` closest point, 9999 segments (2500 points) | 12.5 | 3.88 | 3.2x |
 | same, in a range of 5 segments | 7.27 | 1.41 | 5.2x |
-| `ClothoidCurve` intersect, 200 pairs, first query | 23.6 | 4.44 | 5.3x |
-| same, again on the same curves | 1.97 | 4.44 | 0.44x |
-| same, offsets 0.2 and -0.2, again | 8.71 | 4.94 | 1.8x |
-| `ClothoidList` intersect, 199 x 199 segments | 157 | 35.5 | 4.4x |
-| same, offsets 0.1 and -0.1 | 589 | 426 | 1.4x |
-| `ClothoidList` intersect, spiral of 199 segments and a rotated copy | 14194 | 4272 | 3.3x |
+| `ClothoidCurve` intersect, 200 pairs, first query | 23.3 | 4.13 | 5.6x |
+| same, again on the same curves | 1.85 | 4.13 | 0.45x |
+| same, offsets 0.2 and -0.2, again | 8.03 | 4.62 | 1.7x |
+| `ClothoidList` intersect, 199 x 199 segments | 142 | 28.9 | 4.9x |
+| same, offsets 0.1 and -0.1 | 549 | 116 | 4.7x |
+| `ClothoidList` intersect, spiral of 199 segments and a rotated copy | 13360 | 3763 | 3.6x |
 
 The optimal targets compare PIPAL, which prints its iterations (redirected to
 `/dev/null` during the measure), with the reduced BFGS of this library. The
@@ -768,6 +788,23 @@ built: the bounding box of each segment, about 80 ns, which is most of a
 `push_back` and 5-10% of a spline; without it the closest point queries scan
 the segments. The reason to use `FixedClothoidList` is a bounded, heap-free
 memory use, not speed.
+
+Collision checks of a path of 50 segments with 64 moved copies of itself,
+nanoseconds per check, without and with a `CollisionHint` kept across the
+checks:
+
+| Copies | no hint | hint |
+|--------|--------:|-----:|
+| far apart | 10.1 | 10.1 |
+| parallel, 1 apart: no collision | 11127 | 11140 |
+| crossing at 3 to 9 degrees, offsets 0.3 | 13000 | 7199 |
+| crossing at 34 to 41 degrees, offsets 0.3 | 1897 | 1526 |
+
+Most of the time goes to the Fresnel integrals of the points on the arcs,
+about 90 ns each: a check solves each pair of segments whose boxes overlap,
+and the parallel copy has 55 of them. Near the crossing at a small angle the
+pieces are halved many times, so even the pair of the hint costs a few
+microseconds.
 
 The static and the shared library give the same times (within 3%) on all
 the rows above. The calls that do almost nothing are inline (next section), so

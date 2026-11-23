@@ -1,6 +1,7 @@
 // Intersections of two clothoid arcs, or of their offset curves (private header). Nothing here allocates.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <span>
 
@@ -44,6 +45,22 @@ namespace clothoids::detail {
   // Size of an offset arc for intersection_tolerance(): a bound on its coordinates, at least its length.
   [[nodiscard]] real_type intersection_scale(const ClothoidCurve &c, real_type offset) noexcept;
 
+  // The parts of an arc where the angle is monotone and its offset curve has no cusp: their ends in [0, L], and the
+  // points of the offset curve there. A list prepares them once for all the pairs of segments where one takes part.
+  // Trivially constructible, so that a cache of them on the stack costs nothing until it is used.
+  struct ArcParts {
+    std::array<real_type, 4> s;
+    std::array<real_type, 4> x;
+    std::array<real_type, 4> y;
+    std::size_t n;
+
+    [[nodiscard]] Vec2 point(std::size_t i) const noexcept {
+      return { x[i], y[i] };
+    }
+  };
+
+  [[nodiscard]] ArcParts arc_parts(const ClothoidCurve &c, real_type offset) noexcept;
+
   // Calls sink.add() for each intersection of the offset curves c1.eval_ISO(s, o1), s in [0, c1.length()], and
   // c2.eval_ISO(t, o2), t in [0, c2.length()]: each crossing and tangent contact once (up to rounding), each shared
   // stretch in one or more consecutive pieces (normalize_intersections() joins them). Returns false when the sink
@@ -52,6 +69,16 @@ namespace clothoids::detail {
                       real_type o1,
                       const ClothoidCurve &c2,
                       real_type o2,
+                      const IntersectionTolerance &tol,
+                      IntersectionSink &sink) noexcept;
+
+  // As above, with the parts of the arcs prepared by arc_parts(c1, o1) and arc_parts(c2, o2).
+  bool intersect_arcs(const ClothoidCurve &c1,
+                      real_type o1,
+                      const ArcParts &parts1,
+                      const ClothoidCurve &c2,
+                      real_type o2,
+                      const ArcParts &parts2,
                       const IntersectionTolerance &tol,
                       IntersectionSink &sink) noexcept;
 
