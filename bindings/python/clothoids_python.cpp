@@ -1095,6 +1095,47 @@ PYBIND11_MODULE(clothoids, m) {
         return os.str();
       });
 
+  py::class_<CollisionHint>(m,
+                            "CollisionHint",
+                            "Where the last collision check of two lists found a collision: pass the same hint to the "
+                            "checks repeated on lists that move or change little, which solve that pair of segments "
+                            "first. None (-1) for no segment.")
+      .def(py::init<>())
+      .def_property(
+          "segment1",
+          [](const CollisionHint &h) -> py::object {
+            return h.segment1 == CollisionHint::none ? py::none() : py::cast(h.segment1);
+          },
+          [](CollisionHint &h, std::optional<std::size_t> v) {
+            h.segment1 = v.value_or(CollisionHint::none);
+          },
+          "Segment of the list checked, or None.")
+      .def_property(
+          "segment2",
+          [](const CollisionHint &h) -> py::object {
+            return h.segment2 == CollisionHint::none ? py::none() : py::cast(h.segment2);
+          },
+          [](CollisionHint &h, std::optional<std::size_t> v) {
+            h.segment2 = v.value_or(CollisionHint::none);
+          },
+          "Segment of the other list (0 for an arc), or None.")
+      .def("__repr__", [](const CollisionHint &h) {
+        std::ostringstream os;
+        auto put = [&](std::size_t k) {
+          if (k == CollisionHint::none) {
+            os << "None";
+          } else {
+            os << k;
+          }
+        };
+        os << "CollisionHint(segment1=";
+        put(h.segment1);
+        os << ", segment2=";
+        put(h.segment2);
+        os << ")";
+        return os.str();
+      });
+
   py::class_<ClothoidList>(m, "ClothoidList")
       .def(py::init<>())
       .def("clear", &ClothoidList::clear)
@@ -1563,36 +1604,60 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("other_offset") = 0.0)
       .def(
           "collision_ISO",
-          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
-            return L.collision_ISO(other, offset, other_offset);
+          [](const ClothoidList &L,
+             const ClothoidList &other,
+             double offset,
+             double other_offset,
+             CollisionHint *hint) {
+            return hint != nullptr ? L.collision_ISO(other, *hint, offset, other_offset)
+                                   : L.collision_ISO(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
-          py::arg("other_offset") = 0.0)
+          py::arg("other_offset") = 0.0,
+          py::arg("hint")         = nullptr)
       .def(
           "collision_ISO",
-          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
-            return L.collision_ISO(other, offset, other_offset);
+          [](const ClothoidList &L,
+             const ClothoidCurve &other,
+             double offset,
+             double other_offset,
+             CollisionHint *hint) {
+            return hint != nullptr ? L.collision_ISO(other, *hint, offset, other_offset)
+                                   : L.collision_ISO(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
-          py::arg("other_offset") = 0.0)
+          py::arg("other_offset") = 0.0,
+          py::arg("hint")         = nullptr)
       .def(
           "collision_SAE",
-          [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
-            return L.collision_SAE(other, offset, other_offset);
+          [](const ClothoidList &L,
+             const ClothoidList &other,
+             double offset,
+             double other_offset,
+             CollisionHint *hint) {
+            return hint != nullptr ? L.collision_SAE(other, *hint, offset, other_offset)
+                                   : L.collision_SAE(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
-          py::arg("other_offset") = 0.0)
+          py::arg("other_offset") = 0.0,
+          py::arg("hint")         = nullptr)
       .def(
           "collision_SAE",
-          [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
-            return L.collision_SAE(other, offset, other_offset);
+          [](const ClothoidList &L,
+             const ClothoidCurve &other,
+             double offset,
+             double other_offset,
+             CollisionHint *hint) {
+            return hint != nullptr ? L.collision_SAE(other, *hint, offset, other_offset)
+                                   : L.collision_SAE(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
-          py::arg("other_offset") = 0.0)
+          py::arg("other_offset") = 0.0,
+          py::arg("hint")         = nullptr)
       .def(
           "closest_point_in_range_ISO",
           [](const ClothoidList &L, double qx, double qy, std::size_t first, std::size_t last, double offset) {

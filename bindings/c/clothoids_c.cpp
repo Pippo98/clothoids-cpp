@@ -1135,6 +1135,43 @@ int clothoids_list_collision(int nseg1,
   return CLOTHOIDS_OK;
 }
 
+int clothoids_list_collision_hint(int nseg1,
+                                  const double clothoids1[],
+                                  int closed1,
+                                  int nseg2,
+                                  const double clothoids2[],
+                                  int closed2,
+                                  double offset1,
+                                  double offset2,
+                                  int convention,
+                                  int hint[2],
+                                  int collide[1]) noexcept {
+  collide[0] = 0;
+  if (!valid_convention(convention)) {
+    return CLOTHOIDS_INVALID_INPUT;
+  }
+  ClothoidList A;
+  ClothoidList B;
+  if (const Status st = read(nseg1, clothoids1, closed1, A); st != Status::ok) {
+    return code(st);
+  }
+  if (const Status st = read(nseg2, clothoids2, closed2, B); st != Status::ok) {
+    return code(st);
+  }
+  // a negative index is no segment
+  auto segment = [](int k) noexcept {
+    return k >= 0 ? static_cast<std::size_t>(k) : CollisionHint::none;
+  };
+  CollisionHint h{ segment(hint[0]), segment(hint[1]) };
+  const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
+  collide[0]        = A.collision_ISO(B, h, sign * offset1, sign * offset2) ? 1 : 0;
+  if (collide[0] != 0) {
+    hint[0] = static_cast<int>(h.segment1);
+    hint[1] = static_cast<int>(h.segment2);
+  }
+  return CLOTHOIDS_OK;
+}
+
 int clothoids_list_save(const char *path, int nseg, const double clothoids[]) noexcept {
   return write_file(path, nseg, clothoids, [](std::ostream &out, const ClothoidList &L) {
     return save(out, L);

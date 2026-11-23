@@ -1081,6 +1081,38 @@ CLOTHOIDS_C_API int clothoids_list_collision(int nseg1,
                                              int convention,
                                              int collide[1]) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief As clothoids_list_collision(), for checks repeated on lists that move or change little: the pair of segments
+ * of the hint is solved first, and the pair where a collision is found is stored in it, see clothoids::CollisionHint.
+ *
+ * The result is the same as without the hint. The lists are built from the arrays at each call, which costs about as
+ * much as checking lists that are far apart.
+ * @param nseg1 Number of clothoids of the first list, at least 1.
+ * @param clothoids1 The clothoids of the first list, 6 nseg1 doubles.
+ * @param closed1 Nonzero for a closed first list.
+ * @param nseg2 Number of clothoids of the second list, at least 1.
+ * @param clothoids2 The clothoids of the second list, 6 nseg2 doubles.
+ * @param closed2 Nonzero for a closed second list.
+ * @param offset1 Offset of the first list.
+ * @param offset2 Offset of the second list.
+ * @param convention #CLOTHOIDS_ISO or #CLOTHOIDS_SAE.
+ * @param[in,out] hint The segment of the first list and of the second one where the last collision of these lists was
+ *                found, {-1, -1} at the first call; ignored when out of range, updated when a collision is found.
+ * @param[out] collide 1 when they have a point in common, else 0.
+ * @return #CLOTHOIDS_INVALID_INPUT when nseg1 < 1, nseg2 < 1 or the convention is unknown.
+ */
+CLOTHOIDS_C_API int clothoids_list_collision_hint(int nseg1,
+                                                  const double clothoids1[],
+                                                  int closed1,
+                                                  int nseg2,
+                                                  const double clothoids2[],
+                                                  int closed2,
+                                                  double offset1,
+                                                  double offset2,
+                                                  int convention,
+                                                  int hint[2],
+                                                  int collide[1]) CLOTHOIDS_C_NOEXCEPT;
+
 /** @} */
 
 /**

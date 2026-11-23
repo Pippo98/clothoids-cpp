@@ -319,7 +319,10 @@ checked in about half the time (see [Fixed or dynamic list, static or shared
 library](#fixed-or-dynamic-list-static-or-shared-library)). A search also
 evaluates the parts of each segment (their end points on the offset curve)
 once, for all the segments of the other list it meets, without keeping
-anything after it returns.
+anything after it returns. Python has `cl.CollisionHint()` and the keyword
+`hint=` of the collision methods of a list; C has
+`clothoids_list_collision_hint`, with the hint as two ints (`{-1, -1}` at the
+first call).
 
 ### Spline targets
 
@@ -583,6 +586,8 @@ b = cl.build_biarc(0, 0, 0.3, 2, 1, -0.4)  # b.segments: two circle arcs; also b
 p = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)  # p.type, p.segments, p.length_gradient
 poly = cl.ClothoidList()
 poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment(x, y)
+hint = cl.CollisionHint()                  # kept across repeated checks of lists that move a little
+hit = path.collision_ISO(poly, 0.1, 0.1, hint=hint)  # hint.segment1, hint.segment2: where it collided
 q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
 rs = cl.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5)  # rs.segments, rs.reverse, rs.word; also cl.reeds_shepp_length
 rp = cl.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1)  # the final heading free; also cl.reeds_shepp_length_to_point

@@ -301,6 +301,40 @@ class TestIntersections(unittest.TestCase):
         self.assertTrue(b.collision_SAE(cl.ClothoidCurve(-1, 1, 0.2, 0, 0, 3)))
         self.assertIn("Intersection(", repr(many[0]))
 
+    def test_collision_hint(self):
+        xs = [0.4 * i for i in range(31)]
+        path = cl.ClothoidList()
+        path.build_G2(xs, [math.sin(x) for x in xs], 0.0, 0.0)
+        hint = cl.CollisionHint()
+        self.assertIsNone(hint.segment1)
+        self.assertEqual(repr(hint), "CollisionHint(segment1=None, segment2=None)")
+        for k in range(10):
+            moved = cl.ClothoidList()
+            moved.push_back(path)
+            moved.rotate(0.2 + 0.01 * k, 4 + 0.1 * k, 0)
+            hit = path.collision_ISO(moved, 0.1, 0.1, hint=hint)
+            self.assertEqual(hit, path.collision_ISO(moved, 0.1, 0.1))
+            self.assertTrue(hit)
+            # the hint names a pair of segments that meet
+            s1, s2 = hint.segment1, hint.segment2
+            self.assertTrue(path[s1].collision_ISO(moved[s2], 0.1, 0.1))
+            self.assertEqual(path.collision_SAE(moved, -0.1, -0.1, hint), hit)
+        # with an arc the second segment is 0
+        arc_hint = cl.CollisionHint()
+        self.assertTrue(path.collision_ISO(moved[s2], 0.1, 0.1, hint=arc_hint))
+        self.assertEqual(arc_hint.segment2, 0)
+        # no collision leaves the hint as it was, and a stale hint is ignored
+        far = cl.ClothoidList()
+        far.push_back(path)
+        far.translate(0, 10)
+        self.assertFalse(path.collision_ISO(far, hint=hint))
+        self.assertEqual((hint.segment1, hint.segment2), (s1, s2))
+        hint.segment1 = 1000
+        self.assertTrue(path.collision_ISO(moved, 0.1, 0.1, hint=hint))
+        self.assertLess(hint.segment1, path.num_segments)
+        hint.segment1 = None
+        self.assertIsNone(hint.segment1)
+
 
 class TestFiles(unittest.TestCase):
     def setUp(self):

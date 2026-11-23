@@ -69,6 +69,8 @@ typedef int (
     *list_intersect_fn)(int, const double *, int, int, const double *, int, double, double, int, int, double *, int *);
 typedef int (*collision_fn)(const double *, const double *, double, double, int, int *);
 typedef int (*list_collision_fn)(int, const double *, int, int, const double *, int, double, double, int, int *);
+typedef int (
+    *list_collision_hint_fn)(int, const double *, int, int, const double *, int, double, double, int, int *, int *);
 typedef int (*list_save_fn)(const char *, int, const double *);
 typedef int (*list_load_fn)(const char *, double, int, double *, int *, int *);
 typedef int (*list_import_fn)(const char *, int, double *, int *, int *);
@@ -181,6 +183,7 @@ int main(int argc, char **argv) {
   list_intersect_fn list_intersect;
   collision_fn collision;
   list_collision_fn list_collision;
+  list_collision_hint_fn list_collision_hint;
   list_save_fn list_save, list_export;
   list_load_fn list_load;
   list_import_fn list_import;
@@ -199,6 +202,7 @@ int main(int argc, char **argv) {
   LOAD(list_intersect, "clothoids_list_intersect");
   LOAD(collision, "clothoids_collision");
   LOAD(list_collision, "clothoids_list_collision");
+  LOAD(list_collision_hint, "clothoids_list_collision_hint");
   LOAD(list_save, "clothoids_list_save");
   LOAD(list_load, "clothoids_list_load");
   LOAD(list_export, "clothoids_list_export_table");
@@ -543,6 +547,28 @@ int main(int argc, char **argv) {
           "list intersect with the capacity it asked for");
     }
     check(list_collision(nseg, segs, 0, 1, lx, 0, 0, 0, CLOTHOIDS_ISO, &collide) == CLOTHOIDS_OK, "list collision");
+    {
+      /* the hint: the same result, and the pair of segments where the collision was found */
+      int hint[2] = { -1, -1 }, hinted = -1;
+      check(list_collision_hint(nseg, segs, 0, 1, lx, 0, 0, 0, CLOTHOIDS_ISO, hint, &hinted) == CLOTHOIDS_OK &&
+                hinted == collide && (collide == 0 || (hint[0] >= 0 && hint[0] < nseg && hint[1] == 0)),
+            "list collision with a hint");
+      const double crossing[6] = { 0.5, -5, 1.5707963267948966, 0, 0, 10 }; /* the line x = 0.5 */
+      check(
+          list_collision(nseg, segs, 0, 1, crossing, 0, 0, 0, CLOTHOIDS_SAE, &collide) == CLOTHOIDS_OK && collide == 1,
+          "list collision with a line");
+      hint[0] = 1000; /* out of range: ignored */
+      check(list_collision_hint(nseg, segs, 0, 1, crossing, 0, 0, 0, CLOTHOIDS_SAE, hint, &hinted) == CLOTHOIDS_OK &&
+                hinted == 1 && hint[0] >= 0 && hint[0] < nseg && hint[1] == 0,
+            "a hint out of range is replaced");
+      const int kept[2]   = { hint[0], hint[1] };
+      const double far[6] = { 0.5, 100, 0, 0, 0, 1 };
+      check(list_collision_hint(nseg, segs, 0, 1, far, 0, 0, 0, CLOTHOIDS_ISO, hint, &hinted) == CLOTHOIDS_OK &&
+                hinted == 0 && hint[0] == kept[0] && hint[1] == kept[1],
+            "no collision keeps the hint");
+      check(list_collision_hint(0, segs, 0, 1, far, 0, 0, 0, CLOTHOIDS_ISO, hint, &hinted) == CLOTHOIDS_INVALID_INPUT,
+            "list collision with a hint of an empty list");
+    }
     check(list_intersect(0, segs, 0, nseg, segs, 0, 0, 0, CLOTHOIDS_ISO, 4, ix, &count) == CLOTHOIDS_INVALID_INPUT,
           "list intersect of an empty list");
   }
