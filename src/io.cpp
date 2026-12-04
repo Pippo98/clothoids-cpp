@@ -267,7 +267,7 @@ namespace clothoids {
       if (!parse_numbers(line, p1)) {
         return failed(list, Status::invalid_input, reader.line());
       }
-      const G1Result g = build_G1(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2]);
+      const G1Result g = build_G1({ p0[0], p0[1], p0[2] }, { p1[0], p1[1], p1[2] });
       if (!g.ok()) {
         return failed(list, g.status, first_line);
       }
@@ -329,7 +329,7 @@ namespace clothoids {
           v[5] < 0) {
         return failed(list, Status::invalid_input, reader.line());
       }
-      if (const Status st = list.push_back(ClothoidCurve(v[0], v[1], v[2], v[3], v[4], v[5])); st != Status::ok) {
+      if (const Status st = list.push_back(ClothoidCurve({ v[0], v[1], v[2], v[3] }, v[4], v[5])); st != Status::ok) {
         return failed(list, st, reader.line());
       }
     }

@@ -104,62 +104,32 @@ namespace clothoids {
     [[nodiscard]] bool ok() const noexcept;
   };
 
-  /// @brief Clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final tangent angle, in radians.
+  /// @brief Clothoid from the pose p0 to the pose p1.
+  /// @param p0 Initial point and tangent angle.
+  /// @param p1 Final point and tangent angle.
   /// @param options Options of the Newton method.
   /// @return The clothoid; the status is Status::invalid_input when the two points coincide, Status::not_converged
   ///         when the Newton method does not converge and Status::out_of_range when the length is not positive.
-  [[nodiscard]] G1Result build_G1(real_type x0,
-                                  real_type y0,
-                                  real_type theta0,
-                                  real_type x1,
-                                  real_type y1,
-                                  real_type theta1,
-                                  const G1Options &options = {}) noexcept;
+  [[nodiscard]] G1Result build_G1(const Pose &p0, const Pose &p1, const G1Options &options = {}) noexcept;
 
   /// @brief As build_G1(), plus the derivatives of the solution with respect to the end angles and the end points.
   ///
   /// Used by the G2 spline solvers. The derivatives with respect to the points follow from those with respect to the
   /// angles: the solution depends on the angles relative to the chord direction phi, and its length scales with the
   /// chord length r (the curvatures with 1/r, dkappa with 1/r^2).
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final tangent angle, in radians.
+  /// @param p0 Initial point and tangent angle.
+  /// @param p1 Final point and tangent angle.
   /// @param options Options of the Newton method.
   /// @return The clothoid and its derivatives; the status is that of build_G1(), or Status::singular when the
   ///         derivatives are not defined.
-  [[nodiscard]] G1ResultD build_G1_D(real_type x0,
-                                     real_type y0,
-                                     real_type theta0,
-                                     real_type x1,
-                                     real_type y1,
-                                     real_type theta1,
-                                     const G1Options &options = {}) noexcept;
+  [[nodiscard]] G1ResultD build_G1_D(const Pose &p0, const Pose &p1, const G1Options &options = {}) noexcept;
 
   /// @brief As build_G1_D(), plus the second derivatives of the solution with respect to theta0 and theta1.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final tangent angle, in radians.
+  /// @param p0 Initial point and tangent angle.
+  /// @param p1 Final point and tangent angle.
   /// @param options Options of the Newton method.
   /// @return The clothoid and its derivatives; the status is that of build_G1_D().
-  [[nodiscard]] G1ResultDD build_G1_DD(real_type x0,
-                                       real_type y0,
-                                       real_type theta0,
-                                       real_type x1,
-                                       real_type y1,
-                                       real_type theta1,
-                                       const G1Options &options = {}) noexcept;
+  [[nodiscard]] G1ResultDD build_G1_DD(const Pose &p0, const Pose &p1, const G1Options &options = {}) noexcept;
 
   /// @}
 

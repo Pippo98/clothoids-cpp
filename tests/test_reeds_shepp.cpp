@@ -60,10 +60,10 @@ namespace {
 
 TEST_CASE("Reeds-Shepp paths with known lengths", "[reeds_shepp]") {
   // straight ahead and straight back
-  ReedsSheppResult r = clothoids::build_reeds_shepp(0, 0, 0, 5, 0, 0, 1);
+  ReedsSheppResult r = clothoids::build_reeds_shepp({ 0, 0, 0 }, { 5, 0, 0 }, 1);
   check_path(r, 0, 0, 0, 5, 0, 0, 1);
   CHECK_THAT(r.length(), WithinAbs(5, 1e-14));
-  r = clothoids::build_reeds_shepp(0, 0, 0, -5, 0, 0, 1);
+  r = clothoids::build_reeds_shepp({ 0, 0, 0 }, { -5, 0, 0 }, 1);
   check_path(r, 0, 0, 0, -5, 0, 0, 1);
   CHECK_THAT(r.length(), WithinAbs(5, 1e-14));
   bool backward = false;
@@ -72,10 +72,10 @@ TEST_CASE("Reeds-Shepp paths with known lengths", "[reeds_shepp]") {
   }
   CHECK(backward);
   // a quarter of a circle of radius 2, forward steering left, and backward steering left
-  r = clothoids::build_reeds_shepp(1, 1, 0, 3, 3, pi / 2, 0.5);
+  r = clothoids::build_reeds_shepp({ 1, 1, 0 }, { 3, 3, pi / 2 }, 0.5);
   check_path(r, 1, 1, 0, 3, 3, pi / 2, 0.5);
   CHECK_THAT(r.length(), WithinAbs(pi, 1e-14));
-  r = clothoids::build_reeds_shepp(1, 1, 0, -1, 3, -pi / 2, 0.5);
+  r = clothoids::build_reeds_shepp({ 1, 1, 0 }, { -1, 3, -pi / 2 }, 0.5);
   check_path(r, 1, 1, 0, -1, 3, -pi / 2, 0.5);
   CHECK_THAT(r.length(), WithinAbs(pi, 1e-14));
   // a list of its segments
@@ -84,11 +84,11 @@ TEST_CASE("Reeds-Shepp paths with known lengths", "[reeds_shepp]") {
   CHECK(L.num_segments() == r.count);
   CHECK_THAT(L.length(), WithinAbs(r.length(), 1e-14));
   // the same state: nothing to do
-  CHECK_THAT(clothoids::reeds_shepp_length(1, 2, 3, 1, 2, 3, 1), WithinAbs(0, 1e-14));
+  CHECK_THAT(clothoids::reeds_shepp_length({ 1, 2, 3 }, { 1, 2, 3 }, 1), WithinAbs(0, 1e-14));
   // bad input
-  CHECK(clothoids::build_reeds_shepp(0, 0, 0, 1, 1, 0, 0).status == Status::invalid_input);
-  CHECK(clothoids::build_reeds_shepp(0, 0, NAN, 1, 1, 0, 1).status == Status::invalid_input);
-  CHECK(std::isnan(clothoids::reeds_shepp_length(0, 0, 0, 1, 1, 0, -1)));
+  CHECK(clothoids::build_reeds_shepp({ 0, 0, 0 }, { 1, 1, 0 }, 0).status == Status::invalid_input);
+  CHECK(clothoids::build_reeds_shepp({ 0, 0, NAN }, { 1, 1, 0 }, 1).status == Status::invalid_input);
+  CHECK(std::isnan(clothoids::reeds_shepp_length({ 0, 0, 0 }, { 1, 1, 0 }, -1)));
 }
 
 TEST_CASE("Reeds-Shepp paths: the accelerated method against the exhaustive search", "[reeds_shepp]") {
@@ -100,16 +100,21 @@ TEST_CASE("Reeds-Shepp paths: the accelerated method against the exhaustive sear
     const double k_max = std::exp(U(gen));
     const double x0 = 5 * U(gen), y0 = 5 * U(gen), th0 = 4 * U(gen), th1 = 4 * U(gen);
     const double x1 = x0 + reach * U(gen) / k_max, y1 = y0 + reach * U(gen) / k_max;
-    const double La = clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th1, k_max);
-    const double Le = clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th1, k_max, ReedsSheppMethod::exhaustive);
+    const double La = clothoids::reeds_shepp_length({ x0, y0, th0 }, { x1, y1, th1 }, k_max);
+    const double Le = clothoids::reeds_shepp_length({ x0, y0, th0 },
+                                                    { x1, y1, th1 },
+                                                    k_max,
+                                                    ReedsSheppMethod::exhaustive);
     INFO("case " << k);
     REQUIRE_THAT(La * k_max, WithinAbs(Le * k_max, 1e-12));
     if (k % 50 == 0) {
-      const ReedsSheppResult r = clothoids::build_reeds_shepp(x0, y0, th0, x1, y1, th1, k_max);
+      const ReedsSheppResult r = clothoids::build_reeds_shepp({ x0, y0, th0 }, { x1, y1, th1 }, k_max);
       check_path(r, x0, y0, th0, x1, y1, th1, k_max);
       CHECK_THAT(r.length(), WithinAbs(La, 1e-12 / k_max));
-      const ReedsSheppResult
-          e = clothoids::build_reeds_shepp(x0, y0, th0, x1, y1, th1, k_max, ReedsSheppMethod::exhaustive);
+      const ReedsSheppResult e = clothoids::build_reeds_shepp({ x0, y0, th0 },
+                                                              { x1, y1, th1 },
+                                                              k_max,
+                                                              ReedsSheppMethod::exhaustive);
       check_path(e, x0, y0, th0, x1, y1, th1, k_max);
     }
   }
@@ -121,21 +126,18 @@ TEST_CASE("Reeds-Shepp distances are symmetric and invariant under rigid motions
   for (int k = 0; k < 20000; ++k) {
     const double x0 = 3 * U(gen), y0 = 3 * U(gen), th0 = 4 * U(gen);
     const double x1 = 3 * U(gen), y1 = 3 * U(gen), th1 = 4 * U(gen);
-    const double L = clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th1, 1);
+    const double L = clothoids::reeds_shepp_length({ x0, y0, th0 }, { x1, y1, th1 }, 1);
     // the reverse path, driven the other way
-    CHECK_THAT(clothoids::reeds_shepp_length(x1, y1, th1, x0, y0, th0, 1), WithinAbs(L, 1e-12));
+    CHECK_THAT(clothoids::reeds_shepp_length({ x1, y1, th1 }, { x0, y0, th0 }, 1), WithinAbs(L, 1e-12));
     // a rotation by a and a translation by (2, -1)
     const double a = 3 * U(gen), c = std::cos(a), s = std::sin(a);
-    const double L2 = clothoids::reeds_shepp_length(c * x0 - s * y0 + 2,
-                                                    s * x0 + c * y0 - 1,
-                                                    th0 + a,
-                                                    c * x1 - s * y1 + 2,
-                                                    s * x1 + c * y1 - 1,
-                                                    th1 + a,
+    const double L2 = clothoids::reeds_shepp_length({ c * x0 - s * y0 + 2, s * x0 + c * y0 - 1, th0 + a },
+                                                    { c * x1 - s * y1 + 2, s * x1 + c * y1 - 1, th1 + a },
                                                     1);
     CHECK_THAT(L2, WithinAbs(L, 1e-12));
     // a scale: radius 2, everything twice as long
-    CHECK_THAT(clothoids::reeds_shepp_length(2 * x0, 2 * y0, th0, 2 * x1, 2 * y1, th1, 0.5), WithinAbs(2 * L, 1e-12));
+    CHECK_THAT(clothoids::reeds_shepp_length({ 2 * x0, 2 * y0, th0 }, { 2 * x1, 2 * y1, th1 }, 0.5),
+               WithinAbs(2 * L, 1e-12));
   }
 }
 
@@ -152,11 +154,11 @@ TEST_CASE("Reeds-Shepp paths on the boundaries of the partition", "[reeds_shepp]
         for (const double eps : { 0.0, 1e-12, -1e-12 }) {
           const double th = a * pi / 4 + eps;
           INFO("x " << x << " y " << y << " theta " << th);
-          const double La = clothoids::reeds_shepp_length(0, 0, 0, x, y, th, 1);
-          const double Le = clothoids::reeds_shepp_length(0, 0, 0, x, y, th, 1, ReedsSheppMethod::exhaustive);
+          const double La = clothoids::reeds_shepp_length({ 0, 0, 0 }, { x, y, th }, 1);
+          const double Le = clothoids::reeds_shepp_length({ 0, 0, 0 }, { x, y, th }, 1, ReedsSheppMethod::exhaustive);
           CHECK(La >= Le - 1e-12);
           CHECK(La <= Le + 1e-9);
-          check_path(clothoids::build_reeds_shepp(0, 0, 0, x, y, th, 1), 0, 0, 0, x, y, th, 1);
+          check_path(clothoids::build_reeds_shepp({ 0, 0, 0 }, { x, y, th }, 1), 0, 0, 0, x, y, th, 1);
           ++n;
         }
       }
@@ -173,7 +175,7 @@ namespace {
   // local minima of the samples.
   double brute_force_to_point(double x0, double y0, double th0, double x1, double y1, double k_max, int samples) {
     auto L = [&](double th) {
-      return clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th, k_max, ReedsSheppMethod::exhaustive);
+      return clothoids::reeds_shepp_length({ x0, y0, th0 }, { x1, y1, th }, k_max, ReedsSheppMethod::exhaustive);
     };
     std::vector<double> v(static_cast<std::size_t>(samples));
     for (int i = 0; i < samples; ++i) {
@@ -203,8 +205,8 @@ namespace {
   }
 
   void check_to_point(double x0, double y0, double th0, double x1, double y1, double k_max) {
-    const double L           = clothoids::reeds_shepp_length_to_point(x0, y0, th0, x1, y1, k_max);
-    const ReedsSheppResult r = clothoids::build_reeds_shepp_to_point(x0, y0, th0, x1, y1, k_max);
+    const double L           = clothoids::reeds_shepp_length_to_point({ x0, y0, th0 }, { x1, y1 }, k_max);
+    const ReedsSheppResult r = clothoids::build_reeds_shepp_to_point({ x0, y0, th0 }, { x1, y1 }, k_max);
     REQUIRE(r.ok());
     REQUIRE(r.count >= 2);
     REQUIRE(r.count <= 3);
@@ -213,7 +215,7 @@ namespace {
     check_path(r, x0, y0, th0, x1, y1, th1, k_max);
     CHECK_THAT(r.length(), WithinAbs(L, 1e-12 / k_max));
     // no shorter path to the same final state
-    CHECK_THAT(clothoids::reeds_shepp_length(x0, y0, th0, x1, y1, th1, k_max, ReedsSheppMethod::exhaustive),
+    CHECK_THAT(clothoids::reeds_shepp_length({ x0, y0, th0 }, { x1, y1, th1 }, k_max, ReedsSheppMethod::exhaustive),
                WithinAbs(L, 1e-12 / k_max));
   }
 
@@ -229,7 +231,7 @@ TEST_CASE("Reeds-Shepp paths to a point: the shortest over the final heading", "
     const double x1 = x0 + reach * U(gen) / k_max, y1 = y0 + reach * U(gen) / k_max;
     INFO("case " << k);
     check_to_point(x0, y0, th0, x1, y1, k_max);
-    const double L = clothoids::reeds_shepp_length_to_point(x0, y0, th0, x1, y1, k_max);
+    const double L = clothoids::reeds_shepp_length_to_point({ x0, y0, th0 }, { x1, y1 }, k_max);
     CHECK_THAT(L * k_max, WithinAbs(brute_force_to_point(x0, y0, th0, x1, y1, k_max, 1800) * k_max, 1e-9));
   }
 }
@@ -242,14 +244,14 @@ TEST_CASE("Reeds-Shepp paths to a point on the boundaries of the regions", "[ree
       INFO("goal " << x << " " << y);
       check_to_point(0, 0, 0, x, y, 1);
       // not longer than the shortest path with any of 720 final headings
-      const double L = clothoids::reeds_shepp_length_to_point(0, 0, 0, x, y, 1);
+      const double L = clothoids::reeds_shepp_length_to_point({ 0, 0, 0 }, { x, y }, 1);
       double best    = 1e300;
       for (int i = 0; i < 720; ++i) {
-        best = std::min(best, clothoids::reeds_shepp_length(0, 0, 0, x, y, -pi + 2 * pi * i / 720, 1));
+        best = std::min(best, clothoids::reeds_shepp_length({ 0, 0, 0 }, { x, y, -pi + 2 * pi * i / 720 }, 1));
       }
       CHECK(L <= best + 1e-12);
     }
   }
-  CHECK(clothoids::build_reeds_shepp_to_point(0, 0, 0, 1, 1, 0).status == Status::invalid_input);
-  CHECK(std::isnan(clothoids::reeds_shepp_length_to_point(0, 0, NAN, 1, 1, 1)));
+  CHECK(clothoids::build_reeds_shepp_to_point({ 0, 0, 0 }, { 1, 1 }, 0).status == Status::invalid_input);
+  CHECK(std::isnan(clothoids::reeds_shepp_length_to_point({ 0, 0, NAN }, { 1, 1 }, 1)));
 }

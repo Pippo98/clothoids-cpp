@@ -33,19 +33,19 @@ namespace clothoids::detail {
       return norm(sub(a, b));
     }
 
-    // The offset curve c.eval_ISO(s, o) of an arc.
+    // The offset curve c.eval(s, o) of an arc.
     struct Arc {
       const ClothoidCurve &c;
       real_type o;
 
       [[nodiscard]] Vec2 point(real_type s) const noexcept {
-        return c.eval_ISO(s, o);
+        return c.eval(s, o);
       }
       [[nodiscard]] Vec2 derivative(real_type s) const noexcept {
-        return c.eval_ISO_D(s, o);
+        return c.eval_D(s, o);
       }
       [[nodiscard]] Vec2 second_derivative(real_type s) const noexcept {
-        return c.eval_ISO_DD(s, o);
+        return c.eval_DD(s, o);
       }
       // 1 - o kappa(s): the derivative of the offset curve is speed(s) times the tangent of the arc
       [[nodiscard]] real_type speed(real_type s) const noexcept {
@@ -609,7 +609,7 @@ namespace clothoids::detail {
     }
     p.s[p.n++] = L;
     for (std::size_t i = 0; i < p.n; ++i) {
-      const Vec2 q = c.eval_ISO(p.s[i], offset);
+      const Vec2 q = c.eval(p.s[i], offset);
       p.x[i]       = q.x;
       p.y[i]       = q.y;
     }

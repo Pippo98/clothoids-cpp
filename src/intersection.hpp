@@ -61,8 +61,8 @@ namespace clothoids::detail {
 
   [[nodiscard]] ArcParts arc_parts(const ClothoidCurve &c, real_type offset) noexcept;
 
-  // Calls sink.add() for each intersection of the offset curves c1.eval_ISO(s, o1), s in [0, c1.length()], and
-  // c2.eval_ISO(t, o2), t in [0, c2.length()]: each crossing and tangent contact once (up to rounding), each shared
+  // Calls sink.add() for each intersection of the offset curves c1.eval(s, o1), s in [0, c1.length()], and
+  // c2.eval(t, o2), t in [0, c2.length()]: each crossing and tangent contact once (up to rounding), each shared
   // stretch in one or more consecutive pieces (normalize_intersections() joins them). Returns false when the sink
   // stopped the search.
   bool intersect_arcs(const ClothoidCurve &c1,

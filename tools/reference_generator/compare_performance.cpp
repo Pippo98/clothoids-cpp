@@ -109,7 +109,7 @@ int main() {
     constexpr int N = 100000;
     G2lib::ClothoidCurve c0{ "c" };
     c0.build(0.5, 0.25, -1.2, 1.5, -2.0, 1.3);
-    const clothoids::ClothoidCurve c1(0.5, 0.25, -1.2, 1.5, -2.0, 1.3);
+    const clothoids::ClothoidCurve c1({ 0.5, 0.25, -1.2, 1.5 }, -2.0, 1.3);
     const double t0 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
         double x, y;
@@ -137,7 +137,7 @@ int main() {
     });
     const double t1 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
-        const auto r = clothoids::build_G1(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36);
+        const auto r = clothoids::build_G1({ 0, 0, -3 + 6.0 * (i % 101) / 100 }, { 1, 0.3, -3 + 6.0 * (i % 37) / 36 });
         sink         = sink + r.curve.length();
       }
     });
@@ -156,7 +156,8 @@ int main() {
     });
     const double t1 = best_time_us([&] {
       for (int i = 0; i < N; ++i) {
-        const auto r = clothoids::build_G1_D(0, 0, -3 + 6.0 * (i % 101) / 100, 1, 0.3, -3 + 6.0 * (i % 37) / 36);
+        const auto r = clothoids::build_G1_D({ 0, 0, -3 + 6.0 * (i % 101) / 100 },
+                                             { 1, 0.3, -3 + 6.0 * (i % 37) / 36 });
         sink         = sink + r.derivatives.kappa0.d_theta0;
       }
     });
@@ -302,7 +303,7 @@ int main() {
     for (const auto &p : P) {
       c0.emplace_back("c");
       c0.back().build(p[0], p[1], p[2], p[3], p[4], p[5]);
-      c1.emplace_back(p[0], p[1], p[2], p[3], p[4], p[5]);
+      c1.emplace_back(clothoids::CurveState{ p[0], p[1], p[2], p[3] }, p[4], p[5]);
     }
     constexpr int G = 40;  // G x G query points per curve
     const int N     = static_cast<int>(c1.size()) * G * G;
@@ -319,7 +320,7 @@ int main() {
       const double t1 = best_time_us([&] {
         for (const auto &c : c1) {
           for (int i = 0; i < G * G; ++i) {
-            sink = sink + c.closest_point_ISO(-3 + 6.0 * (i % G) / G, -3 + 6.0 * (i / G) / G, offset).distance;
+            sink = sink + c.closest_point(-3 + 6.0 * (i % G) / G, -3 + 6.0 * (i / G) / G, offset).distance;
           }
         }
       });
@@ -331,7 +332,7 @@ int main() {
   {
     G2lib::ClothoidCurve c0{ "c" };
     c0.build(0, 0, 0, 0, 1, std::sqrt(1024 * clothoids::pi));
-    const clothoids::ClothoidCurve c1(0, 0, 0, 0, 1, std::sqrt(1024 * clothoids::pi));
+    const clothoids::ClothoidCurve c1({ 0, 0, 0, 0 }, 1, std::sqrt(1024 * clothoids::pi));
     const clothoids::BoundingBox box = c1.bounding_box();
     constexpr int G                  = 40;
     auto qx                          = [&](int i) {
@@ -351,7 +352,7 @@ int main() {
       });
       const double t1 = best_time_us([&] {
         for (int i = 0; i < G * G; ++i) {
-          sink = sink + c1.closest_point_ISO(qx(i), qy(i), offset).distance;
+          sink = sink + c1.closest_point(qx(i), qy(i), offset).distance;
         }
       });
       report(offset == 0 ? "Curve closest point, 256 turns" : "Curve closest point, 256 turns, offset", t0, t1, G * G);
@@ -382,7 +383,7 @@ int main() {
     for (int i = 0; i < G * G; ++i) {
       double x, y, s, t, dst;
       L0.closest_point_ISO(qx(i), qy(i), x, y, s, t, dst);
-      max_difference = std::max(max_difference, std::abs(dst - L1.closest_point_ISO(qx(i), qy(i)).distance));
+      max_difference = std::max(max_difference, std::abs(dst - L1.closest_point(qx(i), qy(i)).distance));
     }
     const double t0 = best_time_us([&] {
       for (int i = 0; i < G * G; ++i) {
@@ -393,7 +394,7 @@ int main() {
     });
     const double t1 = best_time_us([&] {
       for (int i = 0; i < G * G; ++i) {
-        sink = sink + L1.closest_point_ISO(qx(i), qy(i)).distance;
+        sink = sink + L1.closest_point(qx(i), qy(i)).distance;
       }
     });
     report(name, t0, t1, G * G);
@@ -413,7 +414,7 @@ int main() {
     const double t3 = best_time_us([&] {
       for (int i = 0; i < G * G; ++i) {
         const auto first = static_cast<std::size_t>((i * 7) % (nseg - 5));
-        sink             = sink + L1.closest_point_in_range_ISO(qx(i), qy(i), first, first + 4).distance;
+        sink             = sink + L1.closest_point_in_range(qx(i), qy(i), first, first + 4).distance;
       }
     });
     report("  in a range of 5 segments", t2, t3, G * G);
@@ -451,8 +452,8 @@ int main() {
       b0.emplace_back("b");
       a0.back().build(pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]);
       b0.back().build(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]);
-      a1.emplace_back(pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]);
-      b1.emplace_back(pb[0], pb[1], pb[2], pb[3], pb[4], pb[5]);
+      a1.emplace_back(clothoids::CurveState{ pa[0], pa[1], pa[2], pa[3] }, pa[4], pa[5]);
+      b1.emplace_back(clothoids::CurveState{ pb[0], pb[1], pb[2], pb[3] }, pb[4], pb[5]);
     }
     for (const double offset : { 0.0, 0.2 }) {
       std::size_t n0 = 0, n1 = 0;
@@ -468,7 +469,7 @@ int main() {
       const double t1 = best_time_us([&] {
         n1 = 0;
         for (int k = 0; k < P; ++k) {
-          n1 += a1[k].intersect_ISO(b1[k], out, offset, -offset).count;
+          n1 += a1[k].intersect(b1[k], out, offset, -offset).count;
         }
       });
       report(offset == 0 ? "ClothoidCurve intersect (200 pairs)" : "ClothoidCurve intersect, offsets 0.2", t0, t1, P);
@@ -521,7 +522,7 @@ int main() {
       });
       std::array<clothoids::Intersection, 256> out;
       const double t1 = best_time_us([&] {
-        n1 = A1.intersect_ISO(B1, out, offset, -offset).count;
+        n1 = A1.intersect(B1, out, offset, -offset).count;
       });
       report(offset == 0 ? "ClothoidList intersect, 199 x 199" : "ClothoidList intersect, offsets 0.1", t0, t1, 1);
       std::fprintf(stderr, "%-40s %12zu %12zu\n", "  points found (original with duplicates)", n0, n1);
@@ -548,7 +549,7 @@ int main() {
     });
     std::array<clothoids::Intersection, 256> out;
     const double t1 = best_time_us([&] {
-      n1 = A1.intersect_ISO(B1, out).count;
+      n1 = A1.intersect(B1, out).count;
     });
     report("ClothoidList intersect, rotated spiral", t0, t1, 1);
     std::fprintf(stderr, "%-40s %12zu %12zu\n", "  points found (original with duplicates)", n0, n1);

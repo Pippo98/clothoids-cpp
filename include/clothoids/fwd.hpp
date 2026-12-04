@@ -16,6 +16,8 @@ namespace clothoids {
 
   // types.hpp
   struct Vec2;
+  struct Pose;
+  struct EndCondition;
   struct CurveState;
   struct Interval;
   struct BoundingBox;

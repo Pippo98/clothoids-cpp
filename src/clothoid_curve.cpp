@@ -54,19 +54,19 @@ namespace clothoids {
 
   // -- Offset curve (ISO) ---------------------------------------------------------------------------------------------
 
-  Vec2 ClothoidCurve::eval_ISO(real_type s, real_type offset) const noexcept {
+  Vec2 ClothoidCurve::eval(real_type s, real_type offset) const noexcept {
     const Vec2 p = eval(s);
     const Vec2 n = normal(s);
     return { p.x + offset * n.x, p.y + offset * n.y };
   }
 
-  CurveState ClothoidCurve::state_ISO(real_type s, real_type offset) const noexcept {
-    const Vec2 p      = eval_ISO(s, offset);
+  CurveState ClothoidCurve::state(real_type s, real_type offset) const noexcept {
+    const Vec2 p      = eval(s, offset);
     const real_type k = kappa(s);
     return { p.x, p.y, theta(s), k / (1 - offset * k) };
   }
 
-  real_type ClothoidCurve::length_ISO(real_type offset) const noexcept {
+  real_type ClothoidCurve::length(real_type offset) const noexcept {
     // The speed of the offset curve is |f(s)|, f(s) = 1 - offset kappa(s), linear in s: the integral of each part
     // where f has one sign is the area of a trapezoid, of a triangle beside a root.
     const real_type f0 = 1 - offset * m_kappa0;
@@ -81,20 +81,20 @@ namespace clothoids {
   // -- Offset curve (SAE) ---------------------------------------------------------------------------------------------
 
   Vec2 ClothoidCurve::eval_SAE(real_type s, real_type offset) const noexcept {
-    return eval_ISO(s, -offset);
+    return eval(s, -offset);
   }
 
   CurveState ClothoidCurve::state_SAE(real_type s, real_type offset) const noexcept {
-    return state_ISO(s, -offset);
+    return state(s, -offset);
   }
 
   real_type ClothoidCurve::length_SAE(real_type offset) const noexcept {
-    return length_ISO(-offset);
+    return length(-offset);
   }
 
   // -- Closest point --------------------------------------------------------------------------------------------------
 
-  ClosestPoint ClothoidCurve::closest_point_ISO(real_type qx, real_type qy, real_type offset) const noexcept {
+  ClosestPoint ClothoidCurve::closest_point(real_type qx, real_type qy, real_type offset) const noexcept {
     const detail::ArcProjection p = offset == 0 ? detail::project_on_arc(*this, qx, qy)
                                                 : detail::project_on_offset_arc(*this, qx, qy, offset);
     ClosestPoint r;
@@ -102,7 +102,7 @@ namespace clothoids {
     // an end of the arc can come back a few roundings inside it, through the mappings between the pieces of the arc
     const real_type end_tolerance = 64 * machine_epsilon * m_length;
     r.s                           = p.s < end_tolerance ? 0 : (p.s > m_length - end_tolerance ? m_length : p.s);
-    r.point                       = eval_ISO(r.s, offset);
+    r.point                       = eval(r.s, offset);
     const Vec2 n                  = normal(r.s);
     const real_type dx            = qx - r.point.x;
     const real_type dy            = qy - r.point.y;
@@ -117,7 +117,7 @@ namespace clothoids {
   }
 
   ClosestPoint ClothoidCurve::closest_point_SAE(real_type qx, real_type qy, real_type offset) const noexcept {
-    ClosestPoint r = closest_point_ISO(qx, qy, -offset);
+    ClosestPoint r = closest_point(qx, qy, -offset);
     r.t            = -r.t;
     return r;
   }
@@ -135,7 +135,7 @@ namespace clothoids {
             m_offset(offset) {}
 
       bool add(const detail::ArcIntersection &x) noexcept override {
-        return m_out.add({ x.s1, x.s2, m_c.eval_ISO(x.s1, m_offset), 0, 0, x.overlap, x.s1_end, x.s2_end });
+        return m_out.add({ x.s1, x.s2, m_c.eval(x.s1, m_offset), 0, 0, x.overlap, x.s1_end, x.s2_end });
       }
 
      private:
@@ -154,10 +154,10 @@ namespace clothoids {
 
   }  // namespace
 
-  IntersectionResult ClothoidCurve::intersect_ISO(const ClothoidCurve &other,
-                                                  std::span<Intersection> out,
-                                                  real_type offset,
-                                                  real_type other_offset) const noexcept {
+  IntersectionResult ClothoidCurve::intersect(const ClothoidCurve &other,
+                                              std::span<Intersection> out,
+                                              real_type offset,
+                                              real_type other_offset) const noexcept {
     const detail::IntersectionTolerance tol = tolerance(*this, offset, other, other_offset);
     detail::IntersectionCollector collector(out, false);
     CurveSink sink(collector, *this, offset);
@@ -169,12 +169,10 @@ namespace clothoids {
                                                   std::span<Intersection> out,
                                                   real_type offset,
                                                   real_type other_offset) const noexcept {
-    return intersect_ISO(other, out, -offset, -other_offset);
+    return intersect(other, out, -offset, -other_offset);
   }
 
-  bool ClothoidCurve::collision_ISO(const ClothoidCurve &other,
-                                    real_type offset,
-                                    real_type other_offset) const noexcept {
+  bool ClothoidCurve::collision(const ClothoidCurve &other, real_type offset, real_type other_offset) const noexcept {
     const detail::IntersectionTolerance tol = tolerance(*this, offset, other, other_offset);
     detail::IntersectionCollector collector({}, true);
     CurveSink sink(collector, *this, offset);
@@ -185,7 +183,7 @@ namespace clothoids {
   bool ClothoidCurve::collision_SAE(const ClothoidCurve &other,
                                     real_type offset,
                                     real_type other_offset) const noexcept {
-    return collision_ISO(other, -offset, -other_offset);
+    return collision(other, -offset, -other_offset);
   }
 
   // -- Bounding box ---------------------------------------------------------------------------------------------------
@@ -239,7 +237,7 @@ namespace clothoids {
     });
   }
 
-  BoundingBox ClothoidCurve::bounding_box_ISO(real_type offset) const noexcept {
+  BoundingBox ClothoidCurve::bounding_box(real_type offset) const noexcept {
     if (offset == 0) {
       return bounding_box();
     }
@@ -247,12 +245,12 @@ namespace clothoids {
     const real_type s_cusp = m_dkappa != 0 ? (1 - offset * m_kappa0) / (offset * m_dkappa)
                                            : std::numeric_limits<real_type>::quiet_NaN();
     return arc_box(*this, s_cusp, [this, offset](real_type s) noexcept {
-      return eval_ISO(s, offset);
+      return eval(s, offset);
     });
   }
 
   BoundingBox ClothoidCurve::bounding_box_SAE(real_type offset) const noexcept {
-    return bounding_box_ISO(-offset);
+    return bounding_box(-offset);
   }
 
   // -- Sampling -------------------------------------------------------------------------------------------------------
@@ -281,10 +279,10 @@ namespace clothoids {
 
   }  // namespace
 
-  SampleResult ClothoidCurve::sample_ISO(real_type max_angle,
-                                         real_type max_length,
-                                         std::span<real_type> out,
-                                         real_type offset) const noexcept {
+  SampleResult ClothoidCurve::sample(real_type max_angle,
+                                     real_type max_length,
+                                     std::span<real_type> out,
+                                     real_type offset) const noexcept {
     if (!(max_angle > 0) || !(max_length > 0)) {
       return { Status::invalid_input, 0 };
     }
@@ -334,7 +332,7 @@ namespace clothoids {
                                          real_type max_length,
                                          std::span<real_type> out,
                                          real_type offset) const noexcept {
-    return sample_ISO(max_angle, max_length, out, -offset);
+    return sample(max_angle, max_length, out, -offset);
   }
 
   // -- Integral quantities --------------------------------------------------------------------------------------------

@@ -894,7 +894,7 @@ namespace {
     emit_list("original_saved_list_segments", L);
 
     clothoids::ClothoidList ours;
-    if (ours.build_G2(x, y, 0.3, 0.1, -0.2, -0.3) != clothoids::Status::ok) {
+    if (ours.build_G2(x, y, { 0.3, 0.1 }, { -0.2, -0.3 }) != clothoids::Status::ok) {
       std::fprintf(stderr, "files: build_G2 failed\n");
       std::exit(1);
     }

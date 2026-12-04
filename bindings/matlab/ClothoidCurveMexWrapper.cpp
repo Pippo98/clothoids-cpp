@@ -43,7 +43,7 @@ namespace {
     const double x1      = get_scalar(prhs[5], "x1");
     const double y1      = get_scalar(prhs[6], "y1");
     const double theta1  = get_scalar(prhs[7], "theta1");
-    const G1Result r     = clothoids::build_G1(x0, y0, theta0, x1, y1, theta1);
+    const G1Result r     = clothoids::build_G1({ x0, y0, theta0 }, { x1, y1, theta1 });
     check(r.status);
     curve   = r.curve;
     plhs[0] = new_scalar(r.iterations);
@@ -60,12 +60,12 @@ namespace {
       a[i] = get_scalar(prhs[i + 2], "argument");
     }
     clothoids::ArcResult r;
-    if constexpr (N == 4) {
-      r = Build(a[0], a[1], a[2], a[3]);
-    } else if constexpr (N == 5) {
-      r = Build(a[0], a[1], a[2], a[3], a[4]);
-    } else {
-      r = Build(a[0], a[1], a[2], a[3], a[4], a[5]);
+    if constexpr (N == 4) {         // two points
+      r = Build({ a[0], a[1] }, { a[2], a[3] });
+    } else if constexpr (N == 5) {  // a pose and a point
+      r = Build({ a[0], a[1], a[2] }, { a[3], a[4] });
+    } else {                        // three points
+      r = Build({ a[0], a[1] }, { a[2], a[3] }, { a[4], a[5] });
     }
     check(r.status);
     curve = r.curve;
@@ -95,7 +95,7 @@ namespace {
     const double x1      = get_scalar(prhs[5], "x1");
     const double y1      = get_scalar(prhs[6], "y1");
     const double theta1  = get_scalar(prhs[7], "theta1");
-    const G1ResultD r    = clothoids::build_G1_D(x0, y0, theta0, x1, y1, theta1);
+    const G1ResultD r    = clothoids::build_G1_D({ x0, y0, theta0 }, { x1, y1, theta1 });
     check(r.status);
     curve   = r.curve;
     plhs[0] = new_scalar(r.iterations);
@@ -126,7 +126,7 @@ namespace {
     const double x1      = get_scalar(prhs[5], "x1");
     const double y1      = get_scalar(prhs[6], "y1");
     const double theta1  = get_scalar(prhs[7], "theta1");
-    const G1ResultDD r   = clothoids::build_G1_DD(x0, y0, theta0, x1, y1, theta1);
+    const G1ResultDD r   = clothoids::build_G1_DD({ x0, y0, theta0 }, { x1, y1, theta1 });
     check(r.status);
     curve   = r.curve;
     plhs[0] = new_scalar(r.iterations);
@@ -196,7 +196,7 @@ namespace {
   using C = ClothoidCurve;
 
   constexpr Command commands[] = {
-    { "new", do_new, "C = ClothoidCurve() or C = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L)" },
+    { "new", do_new, "C = ClothoidCurve() or C = ClothoidCurve({ x0, y0, theta0, kappa0 }, dkappa, L)" },
     { "build", do_build, "C.build(x0, y0, theta0, kappa0, dkappa, L)" },
     { "build_G1", do_build_G1, "iter = C.build_G1(x0, y0, theta0, x1, y1, theta1)" },
     { "build_G1_D", do_build_G1_D, "[iter, D, DP] = C.build_G1_D(x0, y0, theta0, x1, y1, theta1)" },

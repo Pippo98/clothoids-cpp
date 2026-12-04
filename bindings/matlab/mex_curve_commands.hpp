@@ -47,7 +47,7 @@ namespace {
     const double dkappa = get_scalar(prhs[i + 4], "dkappa");
     const double length = get_scalar(prhs[i + 5], "L");
     require(length >= 0, "the length L must be >= 0");
-    return { x0, y0, theta0, kappa0, dkappa, length };
+    return { { x0, y0, theta0, kappa0 }, dkappa, length };
   }
 
   // The abscissae of prhs[i] and the optional offsets of prhs[i + 1].
@@ -266,21 +266,48 @@ namespace {
     }
   }
 
-  // A point or a derivative, on the curve (F) or on its offset curve (F_ISO).
-  template <typename T, auto F, auto F_ISO>
+  // The point (order 0) or its derivative of order 1 to 3, on the curve or on its offset curve.
+  template <int order, typename T>
+  Vec2 eval_order(const T &curve, double s) noexcept {
+    if constexpr (order == 0) {
+      return curve.eval(s);
+    } else if constexpr (order == 1) {
+      return curve.eval_D(s);
+    } else if constexpr (order == 2) {
+      return curve.eval_DD(s);
+    } else {
+      return curve.eval_DDD(s);
+    }
+  }
+
+  template <int order, typename T>
+  Vec2 eval_order(const T &curve, double s, double offset) noexcept {
+    if constexpr (order == 0) {
+      return curve.eval(s, offset);
+    } else if constexpr (order == 1) {
+      return curve.eval_D(s, offset);
+    } else if constexpr (order == 2) {
+      return curve.eval_DD(s, offset);
+    } else {
+      return curve.eval_DDD(s, offset);
+    }
+  }
+
+  // A point or a derivative, on the curve or on its offset curve.
+  template <typename T, int order>
   void do_eval(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 2, 3, 4);
     const T &curve = nonempty(object<T>(nrhs, prhs));
     const Abscissae s(nrhs, prhs, 2);
     PointOutputs out(nlhs, plhs, s, 2);
     for (std::size_t k = 0; k < s.size(); ++k) {
-      const Vec2 p = s.has_offset() ? (curve.*F_ISO)(s.s(k), s.offset(k)) : (curve.*F)(s.s(k));
+      const Vec2 p = s.has_offset() ? eval_order<order>(curve, s.s(k), s.offset(k)) : eval_order<order>(curve, s.s(k));
       out.set(0, k, p.x);
       out.set(1, k, p.y);
     }
   }
 
-  // Point, angle and curvature; with an offset, those of the offset curve (see ClothoidCurve::state_ISO()).
+  // Point, angle and curvature; with an offset, those of the offset curve (see ClothoidCurve::state()).
   template <typename T>
   void do_evaluate(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 4, 3, 4);
@@ -288,7 +315,7 @@ namespace {
     const Abscissae s(nrhs, prhs, 2);
     PointOutputs out(nlhs, plhs, s, 4);
     for (std::size_t k = 0; k < s.size(); ++k) {
-      const CurveState p = s.has_offset() ? curve.state_ISO(s.s(k), s.offset(k)) : curve.state(s.s(k));
+      const CurveState p = s.has_offset() ? curve.state(s.s(k), s.offset(k)) : curve.state(s.s(k));
       out.set(0, k, p.x);
       out.set(1, k, p.y);
       out.set(2, k, p.theta);
@@ -305,7 +332,7 @@ namespace {
     const T &curve = nonempty(object<T>(nrhs, prhs));
     const QueryPoints q(nrhs, prhs, 2, 4);
     set_closest_points(nlhs, plhs, q, is_list, [&](double qx, double qy, double offset) {
-      return curve.closest_point_ISO(qx, qy, offset);
+      return curve.closest_point(qx, qy, offset);
     });
   }
 
@@ -318,7 +345,7 @@ namespace {
     plhs[0]     = new_matrix_like(q.shape(), dst);
     for (std::size_t k = 0; k < q.size(); ++k) {
       dst[k] = q.closest(k, [&](double qx, double qy, double offset) {
-                  return curve.closest_point_ISO(qx, qy, offset);
+                  return curve.closest_point(qx, qy, offset);
                 }).distance;
     }
   }
@@ -328,14 +355,14 @@ namespace {
   void do_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 1, 2, 4);
     const T &curve = object<T>(nrhs, prhs);
-    plhs[0]        = new_scalar(nrhs > 2 ? curve.length_ISO(get_offset_ISO(nrhs, prhs, 2)) : curve.length());
+    plhs[0]        = new_scalar(nrhs > 2 ? curve.length(get_offset_ISO(nrhs, prhs, 2)) : curve.length());
   }
 
   template <typename T>
   void do_bounding_box(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 4, 2, 4);
     const T &curve        = nonempty(object<T>(nrhs, prhs));
-    const BoundingBox b   = curve.bounding_box_ISO(get_offset_ISO(nrhs, prhs, 2));
+    const BoundingBox b   = curve.bounding_box(get_offset_ISO(nrhs, prhs, 2));
     const double values[] = { b.x_min, b.y_min, b.x_max, b.y_max };
     set_values(nlhs, plhs, values);
   }
@@ -349,10 +376,10 @@ namespace {
     const double max_length = get_scalar(prhs[3], "max_length");
     require(max_angle > 0 && max_length > 0, "max_angle and max_length must be > 0");
     const double offset             = get_offset_ISO(nrhs, prhs, 4);
-    const clothoids::SampleResult r = curve.sample_ISO(max_angle, max_length, {}, offset);
+    const clothoids::SampleResult r = curve.sample(max_angle, max_length, {}, offset);
     double *s                       = nullptr;
     plhs[0]                         = new_matrix(1, r.count, s);
-    check(curve.sample_ISO(max_angle, max_length, std::span<double>(s, r.count), offset).status);
+    check(curve.sample(max_angle, max_length, std::span<double>(s, r.count), offset).status);
   }
 
   // -- Transformations ------------------------------------------------------------------------------------------------
@@ -438,10 +465,7 @@ namespace {
   std::vector<Intersection> intersections(const T &curve, const OtherCurve &o, bool stop_at_first) {
     ClothoidList other;
     for (std::size_t i = 0; i < o.nseg; ++i) {
-      other.push_back(ClothoidCurve(o.rows[i],
-                                    o.rows[o.nseg + i],
-                                    o.rows[2 * o.nseg + i],
-                                    o.rows[3 * o.nseg + i],
+      other.push_back(ClothoidCurve({ o.rows[i], o.rows[o.nseg + i], o.rows[2 * o.nseg + i], o.rows[3 * o.nseg + i] },
                                     o.rows[4 * o.nseg + i],
                                     o.rows[5 * o.nseg + i]));
     }
@@ -451,20 +475,20 @@ namespace {
     if (stop_at_first) {
       bool hit = false;
       if constexpr (std::is_same_v<T, ClothoidList>) {
-        hit = curve.collision_ISO(other, o.offset, o.other_offset);
+        hit = curve.collision(other, o.offset, o.other_offset);
       } else {
-        hit = other.collision_ISO(curve, o.other_offset, o.offset);
+        hit = other.collision(curve, o.other_offset, o.offset);
       }
       return std::vector<Intersection>(hit ? 1 : 0);
     }
     // a second call with the room it asks for
     auto solve = [&](std::span<Intersection> out) {
       if constexpr (std::is_same_v<T, ClothoidList>) {
-        return curve.intersect_ISO(other, out, o.offset, o.other_offset);
+        return curve.intersect(other, out, o.offset, o.other_offset);
       } else if (o.nseg == 1) {
-        return curve.intersect_ISO(other.segment(0), out, o.offset, o.other_offset);
+        return curve.intersect(other.segment(0), out, o.offset, o.other_offset);
       } else {
-        return other.intersect_ISO(curve, out, o.other_offset, o.offset);
+        return other.intersect(curve, out, o.other_offset, o.offset);
       }
     };
     std::vector<Intersection> x(16);
@@ -544,10 +568,10 @@ namespace {
     { "y_end", do_value<T, &T::y_end>, "y = obj.y_end()" },
     { "theta_end", do_value<T, &T::theta_end>, "theta = obj.theta_end()" },
     { "kappa_end", do_value<T, &T::kappa_end>, "kappa = obj.kappa_end()" },
-    { "eval", do_eval<T, &T::eval, &T::eval_ISO>, "[x, y] = obj.eval(s [, offset])" },
-    { "eval_D", do_eval<T, &T::eval_D, &T::eval_ISO_D>, "[dx, dy] = obj.eval_D(s [, offset])" },
-    { "eval_DD", do_eval<T, &T::eval_DD, &T::eval_ISO_DD>, "[ddx, ddy] = obj.eval_DD(s [, offset])" },
-    { "eval_DDD", do_eval<T, &T::eval_DDD, &T::eval_ISO_DDD>, "[dddx, dddy] = obj.eval_DDD(s [, offset])" },
+    { "eval", do_eval<T, 0>, "[x, y] = obj.eval(s [, offset])" },
+    { "eval_D", do_eval<T, 1>, "[dx, dy] = obj.eval_D(s [, offset])" },
+    { "eval_DD", do_eval<T, 2>, "[ddx, ddy] = obj.eval_DD(s [, offset])" },
+    { "eval_DDD", do_eval<T, 3>, "[dddx, dddy] = obj.eval_DDD(s [, offset])" },
     { "evaluate", do_evaluate<T>, "[x, y, theta, kappa] = obj.evaluate(s [, offset])" },
     { "theta", do_function_of_s<T, &T::theta>, "theta = obj.theta(s)" },
     { "theta_D", do_function_of_s<T, &T::kappa>, "dtheta = obj.theta_D(s)" },

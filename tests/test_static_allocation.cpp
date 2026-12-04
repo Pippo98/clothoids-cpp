@@ -95,27 +95,27 @@ TEST_CASE("the static API does not allocate", "[static]") {
   for (int k = 0; k <= 100; ++k) {  // through the spatial index
     const double qx = 3 * std::cos(0.1 * k);
     const double qy = 2 * std::sin(0.1 * k);
-    sum += list.closest_point_ISO(qx, qy, 0.1).distance + list.closest_point_SAE(qx, qy).t;
-    sum += list.closest_point_in_range_ISO(qx, qy, 20, 3).s + list.closest_point_in_s_range_ISO(qx, qy, 5, 2).s;
-    sum += list.segment(2).closest_point_ISO(qx, qy, -0.2).distance;
+    sum += list.closest_point(qx, qy, 0.1).distance + list.closest_point_SAE(qx, qy).t;
+    sum += list.closest_point_in_range(qx, qy, 20, 3).s + list.closest_point_in_s_range(qx, qy, 5, 2).s;
+    sum += list.segment(2).closest_point(qx, qy, -0.2).distance;
   }
   // intersections and collisions: of the list with its offset and with an arc, of two arcs
   std::array<clothoids::Intersection, 64> crossings;
-  const clothoids::ClothoidCurve line(-4, 0.1, 0.05, 0, 0, 8);
-  std::size_t found = list.intersect_ISO(list, crossings, 0, 0.6).count + list.intersect_ISO(line, crossings).count;
-  found += list.segment(3).intersect_ISO(line, crossings, 0.2).count;
-  found += static_cast<std::size_t>(list.collision_ISO(line, 0.3)) + static_cast<std::size_t>(list.collision_SAE(list));
+  const clothoids::ClothoidCurve line({ -4, 0.1, 0.05, 0 }, 0, 8);
+  std::size_t found = list.intersect(list, crossings, 0, 0.6).count + list.intersect(line, crossings).count;
+  found += list.segment(3).intersect(line, crossings, 0.2).count;
+  found += static_cast<std::size_t>(list.collision(line, 0.3)) + static_cast<std::size_t>(list.collision_SAE(list));
   st[1]         = list.build_G2(x, y, 0.1, -0.2, workspace);
-  st[2]         = list.build_G2(x, y, 0.1, 0.0, -0.2, 0.3, workspace);
+  st[2]         = list.build_G2(x, y, { 0.1, 0.0 }, { -0.2, 0.3 }, workspace);
   st[3]         = list.build_G2_optimal(x, y, clothoids::SplineTarget::min_kappa2, workspace);
   st[4]         = list.build_G1(x, y);
   const auto g2 = clothoids::solve_G2_3arc({ 0, 0, 0.3, 0.1 }, { 2, 1, -0.4, 0.2 });
   st[5]         = g2.status;
   sum += clothoids::generalized_fresnel_moments<5>(0.3, 1.2, 0.4).C[4];
   // offset curves, sampling, parts and joints
-  sum += list.length_ISO(0.2) + list.bounding_box_ISO(-0.3).x_max + list.state_ISO(1.5, 0.2).kappa;
+  sum += list.length(0.2) + list.bounding_box(-0.3).x_max + list.state(1.5, 0.2).kappa;
   std::array<double, 256> samples;
-  const clothoids::SampleResult sampled = list.sample_ISO(0.1, 0.5, samples, 0.1);
+  const clothoids::SampleResult sampled = list.sample(0.1, 0.5, samples, 0.1);
   sum += list.joint_gap(3).kappa;
   st[6] = sampled.status;
   std::array<double, 4> s_nodes{ 0, 1, 2, 3 };
@@ -123,32 +123,42 @@ TEST_CASE("the static API does not allocate", "[static]") {
   clothoids::ClothoidListBuffer<npts + 3> part_buffer;
   clothoids::FixedClothoidList part(part_buffer.segments, part_buffer.abscissae, part_buffer.index);
   st[7] = list.trim(2, 3, part);
-  st[8] = part.build_from_curvature(0, 0, 0, s_nodes, k_nodes) == Status::ok ? part.push_back(list) : Status::singular;
+  st[8] = part.build_from_curvature({ 0, 0, 0 }, s_nodes, k_nodes) == Status::ok ? part.push_back(list)
+                                                                                 : Status::singular;
   st[8] = st[8] == Status::ok ? part.trim(1, 4) : st[8];
   // segments, circle arcs and biarcs
   st[9] = part.build_biarc_G1(std::span(x).first(8), std::span(y).first(8));
-  sum += clothoids::build_arc_3P(0, 0, 1, 1, 2, 0).curve.length() + clothoids::build_segment(0, 0, 1, 1).curve.length();
-  const clothoids::BiarcResult b = clothoids::build_biarc_3P(0, 0, 1, 1, 2, 0);
+  sum += clothoids::build_arc_3P({ 0, 0 }, { 1, 1 }, { 2, 0 }).curve.length() +
+         clothoids::build_segment({ 0, 0 }, { 1, 1 }).curve.length();
+  const clothoids::BiarcResult b = clothoids::build_biarc_3P({ 0, 0 }, { 1, 1 }, { 2, 0 });
   st[10]                         = b.status == Status::ok ? part.push_back(b) : b.status;
-  st[10]                         = st[10] == Status::ok ? part.push_back_biarc(5, 0, 0) : st[10];
+  st[10]                         = st[10] == Status::ok ? part.push_back_biarc({ 5, 0, 0 }) : st[10];
   // Dubins paths
-  const clothoids::DubinsResult dp = clothoids::build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);
+  const clothoids::DubinsResult dp = clothoids::build_dubins({ 0, 0, 0.3 }, { 4, 1, -0.5 }, 1.5);
   st[11]                           = dp.status == Status::ok ? part.push_back(dp) : dp.status;
   sum += dp.length_gradient.d_theta0;
-  const clothoids::Dubins3pResult d3 = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
+  const clothoids::Dubins3pResult d3 = clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1);
   st[12]                             = d3.status == Status::ok ? part.push_back(d3) : d3.status;
   // Reeds-Shepp paths
-  const clothoids::ReedsSheppResult rs = clothoids::build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);
-  sum += rs.length() + clothoids::reeds_shepp_length(0, 0, 0, 3, 1, -2, 1, clothoids::ReedsSheppMethod::exhaustive);
-  sum += clothoids::build_reeds_shepp_to_point(0, 0, 0, 0.3, -0.2, 1).length() +
-         clothoids::reeds_shepp_length_to_point(1, 2, 3, -1, 0, 0.5);
+  const clothoids::ReedsSheppResult rs = clothoids::build_reeds_shepp({ 0, 0, 0 }, { -1, 2, 1 }, 1.5);
+  sum += rs.length() +
+         clothoids::reeds_shepp_length({ 0, 0, 0 }, { 3, 1, -2 }, 1, clothoids::ReedsSheppMethod::exhaustive);
+  sum += clothoids::build_reeds_shepp_to_point({ 0, 0, 0 }, { 0.3, -0.2 }, 1).length() +
+         clothoids::reeds_shepp_length_to_point({ 1, 2, 3 }, { -1, 0 }, 0.5);
   // polylines
   clothoids::ClothoidListBuffer<128> poly_buffer;
   clothoids::FixedClothoidList poly(poly_buffer.segments, poly_buffer.abscissae, poly_buffer.index);
   st[13] = poly.build_polyline(x, y);
   st[14] = st[13] == Status::ok ? poly.build_polyline(part, 0.5) : st[13];
   st[15] = rs.status;
-  sum += poly.closest_point_ISO(1, 1).distance;
+  sum += poly.closest_point(1, 1).distance;
+  // a list that holds its storage and workspace
+  static clothoids::StaticClothoidList<npts> held;
+  if (held.build_G2_cyclic(x, y) != Status::ok ||
+      held.build_G2(x, y, { 0, 0 }, { 0, 0 }) != Status::capacity_exceeded) {
+    st[15] = Status::invalid_input;
+  }
+  sum += held.max_joint_gap().kappa;
   const std::size_t after = allocations.load();
 
   CHECK(after == before);

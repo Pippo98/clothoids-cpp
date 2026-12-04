@@ -33,7 +33,7 @@ namespace {
     const auto nsamples = static_cast<int>(std::max(2000.0, 200 * turns));
     const double h      = c.length() / nsamples;
     auto dist           = [&](double s) {
-      return distance(c.eval_ISO(s, offset), { qx, qy });
+      return distance(c.eval(s, offset), { qx, qy });
     };
     int best = 0;
     for (int i = 1; i <= nsamples; ++i) {
@@ -59,13 +59,13 @@ namespace {
   template <class Curve>
   void check_consistency(const Curve &c, const ClosestPoint &r, double qx, double qy, double offset) {
     CHECK(r.ok());
-    // at a breakpoint eval_ISO() takes the next segment: the joints of the lists are continuous up to 1e-10
-    const Vec2 p = c.eval_ISO(r.s, offset);
+    // at a breakpoint eval() takes the next segment: the joints of the lists are continuous up to 1e-10
+    const Vec2 p = c.eval(r.s, offset);
     CHECK(distance(p, r.point) < 1e-10 * (1 + std::abs(r.s)));
     CHECK_THAT(r.distance, WithinAbs(distance(r.point, { qx, qy }), 1e-14));
     if (r.orthogonal) {
       // q is on the normal: the offset curve through q passes there
-      CHECK(distance(c.eval_ISO(r.s, offset + r.t), { qx, qy }) < 1e-8 * (1 + r.distance));
+      CHECK(distance(c.eval(r.s, offset + r.t), { qx, qy }) < 1e-8 * (1 + r.distance));
       CHECK_THAT(std::abs(r.t), WithinAbs(r.distance, 1e-8 * (1 + r.distance)));
     }
   }
@@ -76,7 +76,9 @@ namespace {
     std::vector<ClothoidCurve> curves;
     for (std::size_t i = 0; i < n; ++i) {
       const double dk = i % 5 == 0 ? 0 : 0.5 * u(rng);
-      curves.emplace_back(u(rng), u(rng), 3 * u(rng), 2 * u(rng), dk, 0.1 + 10 * std::abs(u(rng)));
+      curves.emplace_back(clothoids::CurveState{ u(rng), u(rng), 3 * u(rng), 2 * u(rng) },
+                          dk,
+                          0.1 + 10 * std::abs(u(rng)));
     }
     return curves;
   }
@@ -114,7 +116,7 @@ namespace {
 TEST_CASE("curve closest point matches the original library", "[closest]") {
   for (const auto &row : reference::curve_closest) {
     const ClothoidCurve c  = test::make_curve(row.curve);
-    const ClosestPoint r   = c.closest_point_ISO(row.qx, row.qy);
+    const ClosestPoint r   = c.closest_point(row.qx, row.qy);
     const double tolerance = 1e-10 * (1 + row.distance);
     INFO("curve k0 " << row.curve.kappa0 << " dk " << row.curve.dkappa << " q " << row.qx << ", " << row.qy);
     check_consistency(c, r, row.qx, row.qy, 0);
@@ -130,11 +132,11 @@ TEST_CASE("list closest point matches the original library", "[closest]") {
   for (const auto &row : reference::list_closest) {
     const ClothoidList L = make_list(row);
     INFO("segments " << row.nseg << " range " << row.first << ".." << row.last << " q " << row.qx << ", " << row.qy);
-    const ClosestPoint r = row.first < 0 ? L.closest_point_ISO(row.qx, row.qy)
-                                         : L.closest_point_in_range_ISO(row.qx,
-                                                                        row.qy,
-                                                                        static_cast<std::size_t>(row.first),
-                                                                        static_cast<std::size_t>(row.last));
+    const ClosestPoint r = row.first < 0 ? L.closest_point(row.qx, row.qy)
+                                         : L.closest_point_in_range(row.qx,
+                                                                    row.qy,
+                                                                    static_cast<std::size_t>(row.first),
+                                                                    static_cast<std::size_t>(row.last));
     check_consistency(L, r, row.qx, row.qy, 0);
     // the original refines the whole list with a less accurate iteration
     CHECK_THAT(r.distance, WithinAbs(row.distance, 1e-9 * (1 + row.distance)));
@@ -144,7 +146,7 @@ TEST_CASE("list closest point matches the original library", "[closest]") {
       CHECK(distance(r.point, { row.x, row.y }) < 1e-6);
     } else {
       // a tie: the original found an equally close point on another segment
-      CHECK_THAT(L.segment(segment).closest_point_ISO(row.qx, row.qy).distance, WithinAbs(r.distance, 1e-9));
+      CHECK_THAT(L.segment(segment).closest_point(row.qx, row.qy).distance, WithinAbs(r.distance, 1e-9));
     }
   }
 }
@@ -156,7 +158,7 @@ TEST_CASE("curve closest point against brute force", "[closest]") {
     for (const double offset : { 0.0, 0.4 * u(rng) }) {
       const double qx      = 6 * u(rng);
       const double qy      = 6 * u(rng);
-      const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+      const ClosestPoint r = c.closest_point(qx, qy, offset);
       INFO("k0 " << c.kappa_begin() << " dk " << c.dkappa() << " L " << c.length() << " offset " << offset);
       check_consistency(c, r, qx, qy, offset);
       CHECK(r.distance <= brute_force(c, qx, qy, offset) + 1e-12);
@@ -168,10 +170,10 @@ TEST_CASE("closest point on spirals with many turns", "[closest]") {
   // large curvature on long arcs: the quasi circular and the standard clothoid branches of the algorithm, and offset
   // curves with cusps
   const ClothoidCurve spirals[] = {
-    { 0, 0, 0.3, 0.1, 3, 30 },
-    { 1, -1, -2, -4, 2.5, 20 },
-    { 0, 0, 0, 0, -1.5, 25 },
-    { 0.5, 0.5, 1, 3, -0.4, 15 },  // inflection point inside
+    { { 0, 0, 0.3, 0.1 }, 3, 30 },
+    { { 1, -1, -2, -4 }, 2.5, 20 },
+    { { 0, 0, 0, 0 }, -1.5, 25 },
+    { { 0.5, 0.5, 1, 3 }, -0.4, 15 },  // inflection point inside
   };
   std::mt19937 rng(5);
   std::uniform_real_distribution<double> u(-1, 1);
@@ -182,7 +184,7 @@ TEST_CASE("closest point on spirals with many turns", "[closest]") {
       const Vec2 near      = c.eval(c.length() * std::abs(u(rng)));
       const double qx      = (k < 2 ? end.x : near.x) + 0.2 * u(rng);
       const double qy      = (k < 2 ? end.y : near.y) + 0.2 * u(rng);
-      const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+      const ClosestPoint r = c.closest_point(qx, qy, offset);
       INFO("turns " << c.theta_total_variation() / (2 * clothoids::pi) << " offset " << offset);
       check_consistency(c, r, qx, qy, offset);
       CHECK(r.distance <= brute_force(c, qx, qy, offset) + 1e-12);
@@ -194,13 +196,13 @@ TEST_CASE("offset closest point on arcs with thousands of turns", "[closest]") {
   std::mt19937 rng(17);
   std::uniform_real_distribution<double> u(-1, 1);
   SECTION("spiral, the inner offsets with a cusp") {
-    const ClothoidCurve c(0, 0, 0.5, 0, 2, 80);  // 1019 turns
+    const ClothoidCurve c({ 0, 0, 0.5, 0 }, 2, 80);  // 1019 turns
     for (const double offset : { 0.3, -0.3, 0.02 }) {
       for (int k = 0; k < 4; ++k) {
         const Vec2 near      = c.eval(c.length() * std::abs(u(rng)) / (k + 1));
         const double qx      = near.x + 0.05 * u(rng);
         const double qy      = near.y + 0.05 * u(rng);
-        const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+        const ClosestPoint r = c.closest_point(qx, qy, offset);
         INFO("offset " << offset << " q " << qx << " " << qy);
         check_consistency(c, r, qx, qy, offset);
         CHECK(r.distance <= brute_force(c, qx, qy, offset) + 1e-12);
@@ -208,12 +210,12 @@ TEST_CASE("offset closest point on arcs with thousands of turns", "[closest]") {
     }
   }
   SECTION("circle: the point is on the first turn") {
-    const ClothoidCurve c(0, 0, 0, 2, 0, 1e4);  // center (0, 0.5), 3183 turns
+    const ClothoidCurve c({ 0, 0, 0, 2 }, 0, 1e4);  // center (0, 0.5), 3183 turns
     for (const double offset : { 0.2, -0.3, 0.8 }) {
       for (int k = 0; k < 4; ++k) {
         const double qx      = 2 * u(rng);
         const double qy      = 2 * u(rng);
-        const ClosestPoint r = c.closest_point_ISO(qx, qy, offset);
+        const ClosestPoint r = c.closest_point(qx, qy, offset);
         INFO("offset " << offset << " q " << qx << " " << qy);
         CHECK(r.ok());
         CHECK(r.s <= clothoids::pi);
@@ -224,12 +226,12 @@ TEST_CASE("offset closest point on arcs with thousands of turns", "[closest]") {
 }
 
 TEST_CASE("closest point conventions", "[closest]") {
-  const ClothoidCurve c(0, 0, 0, 0.1, 0.02, 10);
+  const ClothoidCurve c({ 0, 0, 0, 0.1 }, 0.02, 10);
 
   SECTION("t is the signed distance from the offset curve") {
     // the original library returned t = 0.409... here (see README.md, Fixed)
-    const ClosestPoint r0 = c.closest_point_ISO(4, 3);
-    const ClosestPoint r  = c.closest_point_ISO(4, 3, 0.5);
+    const ClosestPoint r0 = c.closest_point(4, 3);
+    const ClosestPoint r  = c.closest_point(4, 3, 0.5);
     CHECK(r.orthogonal);
     CHECK_THAT(r.s, WithinAbs(r0.s, 1e-12));  // an offset curve has the normals of the arc
     CHECK_THAT(r.t, WithinAbs(r0.t - 0.5, 1e-12));
@@ -238,28 +240,28 @@ TEST_CASE("closest point conventions", "[closest]") {
   }
   SECTION("SAE is ISO with the offset and t negated") {
     for (const double offset : { 0.0, 0.3, -0.7 }) {
-      const ClosestPoint iso = c.closest_point_ISO(2, -1, -offset);
+      const ClosestPoint iso = c.closest_point(2, -1, -offset);
       const ClosestPoint sae = c.closest_point_SAE(2, -1, offset);
       CHECK(sae.s == iso.s);
       CHECK(sae.t == -iso.t);
       CHECK(sae.distance == iso.distance);
       CHECK(sae.point == iso.point);
       CHECK(distance(c.eval_SAE(sae.s, offset + sae.t), { 2, -1 }) < 1e-10);
-      CHECK(c.eval_SAE(1.3, offset) == c.eval_ISO(1.3, -offset));
-      CHECK(c.eval_SAE_D(1.3, offset) == c.eval_ISO_D(1.3, -offset));
-      CHECK(c.eval_SAE_DD(1.3, offset) == c.eval_ISO_DD(1.3, -offset));
-      CHECK(c.eval_SAE_DDD(1.3, offset) == c.eval_ISO_DDD(1.3, -offset));
+      CHECK(c.eval_SAE(1.3, offset) == c.eval(1.3, -offset));
+      CHECK(c.eval_SAE_D(1.3, offset) == c.eval_D(1.3, -offset));
+      CHECK(c.eval_SAE_DD(1.3, offset) == c.eval_DD(1.3, -offset));
+      CHECK(c.eval_SAE_DDD(1.3, offset) == c.eval_DDD(1.3, -offset));
     }
   }
   SECTION("closest point at an end") {
-    const ClosestPoint before = c.closest_point_ISO(-2, 1);    // behind the start
+    const ClosestPoint before = c.closest_point(-2, 1);    // behind the start
     CHECK(before.s == 0);
     CHECK_FALSE(before.orthogonal);
-    const ClosestPoint on_normal = c.closest_point_ISO(0, 1);  // on the normal at the start
+    const ClosestPoint on_normal = c.closest_point(0, 1);  // on the normal at the start
     CHECK(on_normal.s == 0);
     CHECK(on_normal.orthogonal);
     CHECK_THAT(on_normal.t, WithinAbs(1, 1e-15));
-    const ClosestPoint on_curve = c.closest_point_ISO(c.X(3), c.Y(3));
+    const ClosestPoint on_curve = c.closest_point(c.X(3), c.Y(3));
     CHECK_THAT(on_curve.s, WithinAbs(3, 1e-10));
     CHECK(on_curve.distance < 1e-12);
     CHECK(on_curve.orthogonal);
@@ -267,11 +269,11 @@ TEST_CASE("closest point conventions", "[closest]") {
   SECTION("closest point at a cusp of the offset curve") {
     // the offset curve at 0.5 stops where kappa = 2 (s = 1.5) and turns back: beyond its tip the tip is the closest
     // point, with q off its normal
-    const ClothoidCurve arc(0, 0, 0.3, 0.5, 1, 2);
-    const Vec2 tip       = arc.eval_ISO(1.5, 0.5);
+    const ClothoidCurve arc({ 0, 0, 0.3, 0.5 }, 1, 2);
+    const Vec2 tip       = arc.eval(1.5, 0.5);
     const Vec2 T         = arc.tangent(1.5);
     const Vec2 N         = arc.normal(1.5);
-    const ClosestPoint r = arc.closest_point_ISO(tip.x + 0.3 * T.x + 0.1 * N.x, tip.y + 0.3 * T.y + 0.1 * N.y, 0.5);
+    const ClosestPoint r = arc.closest_point(tip.x + 0.3 * T.x + 0.1 * N.x, tip.y + 0.3 * T.y + 0.1 * N.y, 0.5);
     CHECK(r.ok());
     CHECK_THAT(r.s, WithinAbs(1.5, 1e-14));
     CHECK_THAT(r.distance, WithinAbs(std::hypot(0.3, 0.1), 1e-14));
@@ -280,10 +282,10 @@ TEST_CASE("closest point conventions", "[closest]") {
 
     // an offset much larger than the radius of curvature at the start: the curvature at the cusp has a large rounding
     // error, which a fixed threshold on 1 - offset kappa did not cover
-    const ClothoidCurve wide(0, 0, 0, 1, -1, 1);
+    const ClothoidCurve wide({ 0, 0, 0, 1 }, -1, 1);
     const double offset = 1e7;
     const double s_cusp = (1 / offset - 1) / -1.0;  // where kappa = 1 / offset
-    const Vec2 wide_tip = wide.eval_ISO(s_cusp, offset);
+    const Vec2 wide_tip = wide.eval(s_cusp, offset);
     const Vec2 wide_T   = wide.tangent(s_cusp);
     const Vec2 wide_N   = wide.normal(s_cusp);
     int at_cusp         = 0;
@@ -291,7 +293,7 @@ TEST_CASE("closest point conventions", "[closest]") {
       const double a       = 2 * clothoids::pi * i / 32;
       const double qx      = wide_tip.x + 1e5 * (std::cos(a) * wide_T.x + std::sin(a) * wide_N.x);
       const double qy      = wide_tip.y + 1e5 * (std::cos(a) * wide_T.y + std::sin(a) * wide_N.y);
-      const ClosestPoint p = wide.closest_point_ISO(qx, qy, offset);
+      const ClosestPoint p = wide.closest_point(qx, qy, offset);
       INFO("angle " << a);
       check_consistency(wide, p, qx, qy, offset);
       at_cusp += p.s == s_cusp ? 1 : 0;
@@ -299,16 +301,16 @@ TEST_CASE("closest point conventions", "[closest]") {
     CHECK(at_cusp > 8);
   }
   SECTION("degenerate arcs") {
-    const ClosestPoint point = ClothoidCurve(1, 2, 0.5, 0, 0, 0).closest_point_ISO(4, 6);
+    const ClosestPoint point = ClothoidCurve({ 1, 2, 0.5, 0 }, 0, 0).closest_point(4, 6);
     CHECK(point.s == 0);
     CHECK(point.distance == 5);
-    const ClothoidCurve segment(0, 0, 0, 0, 0, 4);
-    const ClosestPoint r = segment.closest_point_ISO(1.5, -2, 0.5);
+    const ClothoidCurve segment({ 0, 0, 0, 0 }, 0, 4);
+    const ClosestPoint r = segment.closest_point(1.5, -2, 0.5);
     CHECK_THAT(r.s, WithinAbs(1.5, 1e-14));
     CHECK_THAT(r.t, WithinAbs(-2.5, 1e-14));
     // offset curve of a circle shrunk to its center
-    const ClothoidCurve circle(0, 0, 0, 0.5, 0, 6);
-    const ClosestPoint center = circle.closest_point_ISO(1, 1, 2);
+    const ClothoidCurve circle({ 0, 0, 0, 0.5 }, 0, 6);
+    const ClosestPoint center = circle.closest_point(1, 1, 2);
     CHECK_THAT(center.distance, WithinAbs(std::hypot(1, 1), 1e-12));
   }
 }
@@ -361,8 +363,8 @@ TEST_CASE("list closest point: spatial index and scan agree", "[closest]") {
       const double qx      = box.x_min - 2 + (box.x_max - box.x_min + 4) * (u(rng) + 1) / 2;
       const double qy      = box.y_min - 2 + (box.y_max - box.y_min + 4) * (u(rng) + 1) / 2;
       const double offset  = k % 3 == 0 ? 0.3 * u(rng) : 0;
-      const ClosestPoint a = L.closest_point_ISO(qx, qy, offset);
-      const ClosestPoint b = scan.closest_point_ISO(qx, qy, offset);
+      const ClosestPoint a = L.closest_point(qx, qy, offset);
+      const ClosestPoint b = scan.closest_point(qx, qy, offset);
       check_consistency(L, a, qx, qy, offset);
       CHECK(a.distance == b.distance);
       double brute = std::numeric_limits<double>::infinity();
@@ -397,7 +399,7 @@ TEST_CASE("the spatial index follows the changes of the list", "[closest]") {
       for (int j = 0; j <= 6; ++j) {
         const double qx = box.x_min - 1 + (box.x_max - box.x_min + 2) * i / 6;
         const double qy = box.y_min - 1 + (box.y_max - box.y_min + 2) * j / 6;
-        CHECK_THAT(list.closest_point_ISO(qx, qy).distance, WithinAbs(scan.closest_point_ISO(qx, qy).distance, 1e-12));
+        CHECK_THAT(list.closest_point(qx, qy).distance, WithinAbs(scan.closest_point(qx, qy).distance, 1e-12));
       }
     }
   };
@@ -424,7 +426,7 @@ TEST_CASE("the spatial index follows the changes of the list", "[closest]") {
   check(assigned);
   assigned.clear();
   CHECK(assigned.bounding_box().empty());
-  REQUIRE(assigned.push_back(ClothoidCurve(0, 0, 0, 1, 0, 1)) == Status::ok);
+  REQUIRE(assigned.push_back(ClothoidCurve({ 0, 0, 0, 1 }, 0, 1)) == Status::ok);
   check(assigned);
 
   // fixed storage with an index
@@ -448,21 +450,21 @@ TEST_CASE("closest point in a range of segments", "[closest]") {
     const double qy         = u(rng);
     const std::size_t first = static_cast<std::size_t>(k) % n;
     const std::size_t last  = (first + 5 + static_cast<std::size_t>(k) % 7) % n;  // wraps around for some k
-    const ClosestPoint r    = L.closest_point_in_range_ISO(qx, qy, first, last);
+    const ClosestPoint r    = L.closest_point_in_range(qx, qy, first, last);
     const bool wraps        = first > last;
     const bool in_range = wraps ? (r.segment >= first || r.segment <= last) : (r.segment >= first && r.segment <= last);
     double best         = std::numeric_limits<double>::infinity();
     for (std::size_t i = first;; i = (i + 1) % n) {
-      best = std::min(best, L.segment(i).closest_point_ISO(qx, qy).distance);
+      best = std::min(best, L.segment(i).closest_point(qx, qy).distance);
       if (i == last) {
         break;
       }
     }
     CHECK(in_range);
     CHECK(r.distance == best);
-    CHECK(r.distance >= L.closest_point_ISO(qx, qy).distance);
+    CHECK(r.distance >= L.closest_point(qx, qy).distance);
     const ClosestPoint sae = L.closest_point_in_range_SAE(qx, qy, first, last, 0.2);
-    const ClosestPoint iso = L.closest_point_in_range_ISO(qx, qy, first, last, -0.2);
+    const ClosestPoint iso = L.closest_point_in_range(qx, qy, first, last, -0.2);
     CHECK(sae.distance == iso.distance);
     CHECK(sae.t == -iso.t);
   }
@@ -471,22 +473,22 @@ TEST_CASE("closest point in a range of segments", "[closest]") {
 TEST_CASE("closest point in a range of abscissae", "[closest]") {
   SECTION("the range is respected (the original returned s = 5.8 here)") {
     ClothoidList L;
-    REQUIRE(L.push_back(ClothoidCurve(0, 0, 0, 0, 0, 2)) == Status::ok);
+    REQUIRE(L.push_back(ClothoidCurve({ 0, 0, 0, 0 }, 0, 2)) == Status::ok);
     for (int i = 0; i < 4; ++i) {
       REQUIRE(L.push_back(0, 0, 2) == Status::ok);
     }
-    const ClosestPoint r = L.closest_point_in_s_range_ISO(5.8, 1, 1, 5);
+    const ClosestPoint r = L.closest_point_in_s_range(5.8, 1, 1, 5);
     CHECK(r.s == 5);
     CHECK(r.segment == 2);
     CHECK_FALSE(r.orthogonal);
     // inside one segment; the original left the segment unset
-    const ClosestPoint one = L.closest_point_in_s_range_ISO(2.7, 1, 2.2, 3.1);
+    const ClosestPoint one = L.closest_point_in_s_range(2.7, 1, 2.2, 3.1);
     CHECK_THAT(one.s, WithinAbs(2.7, 1e-14));
     CHECK(one.segment == 1);
     CHECK(one.orthogonal);
     // clipped to [0, length]
-    CHECK(L.closest_point_in_s_range_ISO(-3, 1, -10, 20).s == 0);
-    CHECK(L.closest_point_in_s_range_ISO(13, 1, -10, 20).s == 10);
+    CHECK(L.closest_point_in_s_range(-3, 1, -10, 20).s == 0);
+    CHECK(L.closest_point_in_s_range(13, 1, -10, 20).s == 10);
   }
   SECTION("random ranges against a dense search") {
     std::mt19937 rng(17);
@@ -504,7 +506,7 @@ TEST_CASE("closest point in a range of abscissae", "[closest]") {
         const double qx      = box.x_min + (box.x_max - box.x_min) * u(rng);
         const double qy      = box.y_min + (box.y_max - box.y_min) * u(rng);
         const double offset  = k % 2 == 0 ? 0 : 0.2;
-        const ClosestPoint r = L->closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, offset);
+        const ClosestPoint r = L->closest_point_in_s_range(qx, qy, s_begin, s_end, offset);
         check_consistency(*L, r, qx, qy, offset);
         // the abscissa is in the range, forward from s_begin modulo the length on a closed list
         double ahead = L->is_closed() ? std::fmod(r.s - s_begin + 2 * len, len) : r.s - s_begin;
@@ -517,7 +519,7 @@ TEST_CASE("closest point in a range of abscissae", "[closest]") {
         double best = std::numeric_limits<double>::infinity();
         for (int i = 0; i <= 20000; ++i) {
           const double s = s_begin + (s_end - s_begin) * i / 20000.0;
-          best           = std::min(best, distance(L->eval_ISO(s, offset), { qx, qy }));
+          best           = std::min(best, distance(L->eval(s, offset), { qx, qy }));
         }
         CHECK(r.distance <= best + 1e-12);
         CHECK(r.distance >= best - 1e-4);
@@ -529,16 +531,16 @@ TEST_CASE("closest point in a range of abscissae", "[closest]") {
     REQUIRE(L.build_G2_cyclic(reference::circle9_x, reference::circle9_y) == Status::ok);
     const double len = L.length();
     // (2.5, 0.1) is closest to s = 0 of the circle; the range [0.9 len, 1.1 len] holds it
-    const ClosestPoint r = L.closest_point_in_s_range_ISO(2.5, 0.1, 0.9 * len, 1.1 * len);
+    const ClosestPoint r = L.closest_point_in_s_range(2.5, 0.1, 0.9 * len, 1.1 * len);
     CHECK(r.ok());
     CHECK(r.s < 0.1 * len);
-    CHECK_THAT(r.distance, WithinAbs(L.closest_point_ISO(2.5, 0.1).distance, 1e-12));
+    CHECK_THAT(r.distance, WithinAbs(L.closest_point(2.5, 0.1).distance, 1e-12));
     // the range [0.1 len, 0.9 len] does not
-    CHECK(L.closest_point_in_s_range_ISO(2.5, 0.1, 0.1 * len, 0.9 * len).distance > r.distance + 0.1);
+    CHECK(L.closest_point_in_s_range(2.5, 0.1, 0.1 * len, 0.9 * len).distance > r.distance + 0.1);
     // the whole list
-    CHECK(L.closest_point_in_s_range_ISO(2.5, 0.1, 3, 3 + len).distance == L.closest_point_ISO(2.5, 0.1).distance);
+    CHECK(L.closest_point_in_s_range(2.5, 0.1, 3, 3 + len).distance == L.closest_point(2.5, 0.1).distance);
     const ClosestPoint sae = L.closest_point_in_s_range_SAE(2.5, 0.1, 0.9 * len, 1.1 * len, 0.4);
-    const ClosestPoint iso = L.closest_point_in_s_range_ISO(2.5, 0.1, 0.9 * len, 1.1 * len, -0.4);
+    const ClosestPoint iso = L.closest_point_in_s_range(2.5, 0.1, 0.9 * len, 1.1 * len, -0.4);
     CHECK(sae.s == iso.s);
     CHECK(sae.t == -iso.t);
   }
@@ -548,16 +550,16 @@ TEST_CASE("list closest point with SAE", "[closest]") {
   ClothoidList L;
   REQUIRE(L.build_G2_cyclic(reference::hexa_x, reference::hexa_y) == Status::ok);
   for (const double offset : { 0.0, 0.25, -0.5 }) {
-    const ClosestPoint iso = L.closest_point_ISO(1, 1, -offset);
+    const ClosestPoint iso = L.closest_point(1, 1, -offset);
     const ClosestPoint sae = L.closest_point_SAE(1, 1, offset);
     CHECK(sae.s == iso.s);
     CHECK(sae.segment == iso.segment);
     CHECK(sae.t == -iso.t);
     CHECK(distance(L.eval_SAE(sae.s, offset + sae.t), { 1, 1 }) < 1e-9);
-    CHECK(L.eval_SAE(2.1, offset) == L.eval_ISO(2.1, -offset));
-    CHECK(L.eval_SAE_D(2.1, offset) == L.eval_ISO_D(2.1, -offset));
-    CHECK(L.eval_SAE_DD(2.1, offset) == L.eval_ISO_DD(2.1, -offset));
-    CHECK(L.eval_SAE_DDD(2.1, offset) == L.eval_ISO_DDD(2.1, -offset));
+    CHECK(L.eval_SAE(2.1, offset) == L.eval(2.1, -offset));
+    CHECK(L.eval_SAE_D(2.1, offset) == L.eval_D(2.1, -offset));
+    CHECK(L.eval_SAE_DD(2.1, offset) == L.eval_DD(2.1, -offset));
+    CHECK(L.eval_SAE_DDD(2.1, offset) == L.eval_DDD(2.1, -offset));
   }
 }
 

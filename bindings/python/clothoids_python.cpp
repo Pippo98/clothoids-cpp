@@ -102,8 +102,8 @@ namespace {
   std::string repr(const ClothoidCurve &c) {
     std::ostringstream os;
     os.precision(10);
-    os << "ClothoidCurve(x0=" << c.x_begin() << ", y0=" << c.y_begin() << ", theta0=" << c.theta_begin()
-       << ", kappa0=" << c.kappa_begin() << ", dkappa=" << c.dkappa() << ", length=" << c.length() << ")";
+    os << "ClothoidCurve({ x0=" << c.x_begin() << ", y0=" << c.y_begin() << ", theta0=" << c.theta_begin()
+       << ", kappa0=" << c.kappa_begin() << " }, dkappa=" << c.dkappa() << ", length=" << c.length() << ")";
     return os.str();
   }
 
@@ -337,7 +337,9 @@ PYBIND11_MODULE(clothoids, m) {
   // -- ClothoidCurve --------------------------------------------------------------------------------------------------
   py::class_<ClothoidCurve>(m, "ClothoidCurve")
       .def(py::init<>())
-      .def(py::init<double, double, double, double, double, double>(),
+      .def(py::init([](double x0, double y0, double theta0, double kappa0, double dkappa, double length) {
+             return ClothoidCurve({ x0, y0, theta0, kappa0 }, dkappa, length);
+           }),
            py::arg("x0"),
            py::arg("y0"),
            py::arg("theta0"),
@@ -349,7 +351,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def_property_readonly("theta_begin", &ClothoidCurve::theta_begin)
       .def_property_readonly("kappa_begin", &ClothoidCurve::kappa_begin)
       .def_property_readonly("dkappa", &ClothoidCurve::dkappa)
-      .def_property_readonly("length", &ClothoidCurve::length)
+      .def_property_readonly("length", py::overload_cast<>(&ClothoidCurve::length, py::const_))
       .def_property_readonly("x_end", &ClothoidCurve::x_end)
       .def_property_readonly("y_end", &ClothoidCurve::y_end)
       .def_property_readonly("theta_end", &ClothoidCurve::theta_end)
@@ -358,7 +360,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def("state_end", &ClothoidCurve::state_end)
       .def("theta", &ClothoidCurve::theta, py::arg("s"))
       .def("kappa", &ClothoidCurve::kappa, py::arg("s"))
-      .def("state", &ClothoidCurve::state, py::arg("s"))
+      .def("state", py::overload_cast<double>(&ClothoidCurve::state, py::const_), py::arg("s"))
       .def(
           "eval",
           [](const ClothoidCurve &c, double s) {
@@ -394,7 +396,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "eval_ISO",
           [](const ClothoidCurve &c, double s, double offset) {
-            return tuple(c.eval_ISO(s, offset));
+            return tuple(c.eval(s, offset));
           },
           py::arg("s"),
           py::arg("offset"))
@@ -402,7 +404,7 @@ PYBIND11_MODULE(clothoids, m) {
           "eval_ISO",
           [](const ClothoidCurve &c, const Points &s, double offset) {
             return sample(s, [&](double t) {
-              return c.eval_ISO(t, offset);
+              return c.eval(t, offset);
             });
           },
           py::arg("s"),
@@ -423,11 +425,7 @@ PYBIND11_MODULE(clothoids, m) {
           },
           py::arg("s"),
           py::arg("offset"))
-      .def("closest_point_ISO",
-           &ClothoidCurve::closest_point_ISO,
-           py::arg("qx"),
-           py::arg("qy"),
-           py::arg("offset") = 0.0)
+      .def("closest_point_ISO", &ClothoidCurve::closest_point, py::arg("qx"), py::arg("qy"), py::arg("offset") = 0.0)
       .def("closest_point_SAE",
            &ClothoidCurve::closest_point_SAE,
            py::arg("qx"),
@@ -437,7 +435,7 @@ PYBIND11_MODULE(clothoids, m) {
           "intersect_ISO",
           [](const ClothoidCurve &c, const ClothoidCurve &other, double offset, double other_offset) {
             return all_intersections([&](std::span<Intersection> out) {
-              return c.intersect_ISO(other, out, offset, other_offset);
+              return c.intersect(other, out, offset, other_offset);
             });
           },
           py::arg("other"),
@@ -455,7 +453,7 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("offset")       = 0.0,
           py::arg("other_offset") = 0.0)
       .def("collision_ISO",
-           &ClothoidCurve::collision_ISO,
+           &ClothoidCurve::collision,
            py::arg("other"),
            py::arg("offset")       = 0.0,
            py::arg("other_offset") = 0.0)
@@ -464,18 +462,21 @@ PYBIND11_MODULE(clothoids, m) {
            py::arg("other"),
            py::arg("offset")       = 0.0,
            py::arg("other_offset") = 0.0)
-      .def("bounding_box", &ClothoidCurve::bounding_box)
-      .def("bounding_box_ISO", &ClothoidCurve::bounding_box_ISO, py::arg("offset"))
+      .def("bounding_box", py::overload_cast<>(&ClothoidCurve::bounding_box, py::const_))
+      .def("bounding_box_ISO", py::overload_cast<double>(&ClothoidCurve::bounding_box, py::const_), py::arg("offset"))
       .def("bounding_box_SAE", &ClothoidCurve::bounding_box_SAE, py::arg("offset"))
-      .def("state_ISO", &ClothoidCurve::state_ISO, py::arg("s"), py::arg("offset"))
+      .def("state_ISO",
+           py::overload_cast<double, double>(&ClothoidCurve::state, py::const_),
+           py::arg("s"),
+           py::arg("offset"))
       .def("state_SAE", &ClothoidCurve::state_SAE, py::arg("s"), py::arg("offset"))
-      .def("length_ISO", &ClothoidCurve::length_ISO, py::arg("offset"))
+      .def("length_ISO", py::overload_cast<double>(&ClothoidCurve::length, py::const_), py::arg("offset"))
       .def("length_SAE", &ClothoidCurve::length_SAE, py::arg("offset"))
       .def(
           "sample_ISO",
           [](const ClothoidCurve &c, double max_angle, double max_length, double offset) {
             return all_samples([&](std::span<double> out) {
-              return c.sample_ISO(max_angle, max_length, out, offset);
+              return c.sample(max_angle, max_length, out, offset);
             });
           },
           py::arg("max_angle"),
@@ -597,7 +598,7 @@ PYBIND11_MODULE(clothoids, m) {
          double theta1,
          double tolerance,
          int max_iterations) {
-        return build_G1(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
+        return build_G1({ x0, y0, theta0 }, { x1, y1, theta1 }, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),
@@ -617,7 +618,7 @@ PYBIND11_MODULE(clothoids, m) {
          double theta1,
          double tolerance,
          int max_iterations) {
-        return build_G1_D(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
+        return build_G1_D({ x0, y0, theta0 }, { x1, y1, theta1 }, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),
@@ -637,7 +638,7 @@ PYBIND11_MODULE(clothoids, m) {
          double theta1,
          double tolerance,
          int max_iterations) {
-        return build_G1_DD(x0, y0, theta0, x1, y1, theta1, G1Options{ tolerance, max_iterations });
+        return build_G1_DD({ x0, y0, theta0 }, { x1, y1, theta1 }, G1Options{ tolerance, max_iterations });
       },
       py::arg("x0"),
       py::arg("y0"),
@@ -662,48 +663,63 @@ PYBIND11_MODULE(clothoids, m) {
       .def_property_readonly("ok", &BiarcResult::ok)
       .def_property_readonly("length", &BiarcResult::length)
       .def_property_readonly("state_middle", &BiarcResult::state_middle);
-  m.def("build_segment",
-        &build_segment,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        "The segment from (x0, y0) to (x1, y1).");
-  m.def("build_arc_G1",
-        &build_arc_G1,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        "The circle arc from (x0, y0) with angle theta0 to (x1, y1).");
-  m.def("build_arc_3P",
-        &build_arc_3P,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("x2"),
-        py::arg("y2"),
-        "The circle arc from (x0, y0) through (x1, y1) to (x2, y2).");
-  m.def("build_biarc",
-        &build_biarc,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("theta1"),
-        "The two circle arcs from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.");
-  m.def("build_biarc_3P",
-        &build_biarc_3P,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("x2"),
-        py::arg("y2"),
-        "The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1).");
+  m.def(
+      "build_segment",
+      [](double x0, double y0, double x1, double y1) {
+        return build_segment({ x0, y0 }, { x1, y1 });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      "The segment from (x0, y0) to (x1, y1).");
+  m.def(
+      "build_arc_G1",
+      [](double x0, double y0, double theta0, double x1, double y1) {
+        return build_arc_G1({ x0, y0, theta0 }, { x1, y1 });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      "The circle arc from (x0, y0) with angle theta0 to (x1, y1).");
+  m.def(
+      "build_arc_3P",
+      [](double x0, double y0, double x1, double y1, double x2, double y2) {
+        return build_arc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("x2"),
+      py::arg("y2"),
+      "The circle arc from (x0, y0) through (x1, y1) to (x2, y2).");
+  m.def(
+      "build_biarc",
+      [](double x0, double y0, double theta0, double x1, double y1, double theta1) {
+        return build_biarc({ x0, y0, theta0 }, { x1, y1, theta1 });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      "The two circle arcs from (x0, y0) with angle theta0 to (x1, y1) with angle theta1.");
+  m.def(
+      "build_biarc_3P",
+      [](double x0, double y0, double x1, double y1, double x2, double y2) {
+        return build_biarc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 });
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("x2"),
+      py::arg("y2"),
+      "The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1).");
 
   // -- Dubins paths ---------------------------------------------------------------------------------------------------
   py::enum_<DubinsType>(m, "DubinsType")
@@ -725,7 +741,9 @@ PYBIND11_MODULE(clothoids, m) {
       .def_property_readonly("length", &DubinsResult::length);
   m.def(
       "build_dubins",
-      &build_dubins,
+      [](double x0, double y0, double theta0, double x1, double y1, double theta1, double k_max) {
+        return build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max);
+      },
       py::arg("x0"),
       py::arg("y0"),
       py::arg("theta0"),
@@ -768,14 +786,9 @@ PYBIND11_MODULE(clothoids, m) {
          double sample_angle,
          int sample_points,
          int max_evaluations) {
-        return build_dubins_3p(xi,
-                               yi,
-                               thetai,
-                               xm,
-                               ym,
-                               xf,
-                               yf,
-                               thetaf,
+        return build_dubins_3p({ xi, yi, thetai },
+                               { xm, ym },
+                               { xf, yf, thetaf },
                                k_max,
                                Dubins3pOptions{ method, tolerance, sample_angle, sample_points, max_evaluations });
       },
@@ -816,47 +829,73 @@ PYBIND11_MODULE(clothoids, m) {
       .def_readonly("count", &ReedsSheppResult::count)
       .def_property_readonly("ok", &ReedsSheppResult::ok)
       .def_property_readonly("length", &ReedsSheppResult::length);
-  m.def("build_reeds_shepp",
-        &build_reeds_shepp,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("theta1"),
-        py::arg("k_max"),
-        py::arg("method") = ReedsSheppMethod::accelerated,
-        "The shortest path from (x0, y0, theta0) to (x1, y1, theta1) driving forward and backward with curvature at "
-        "most k_max.");
-  m.def("reeds_shepp_length",
-        &reeds_shepp_length,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("theta1"),
-        py::arg("k_max"),
-        py::arg("method") = ReedsSheppMethod::accelerated,
-        "The length of the path of build_reeds_shepp; nan for invalid input.");
-  m.def("build_reeds_shepp_to_point",
-        &build_reeds_shepp_to_point,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("k_max"),
-        "The shortest Reeds-Shepp path from (x0, y0, theta0) to the point (x1, y1), the final heading free.");
-  m.def("reeds_shepp_length_to_point",
-        &reeds_shepp_length_to_point,
-        py::arg("x0"),
-        py::arg("y0"),
-        py::arg("theta0"),
-        py::arg("x1"),
-        py::arg("y1"),
-        py::arg("k_max"),
-        "The length of the path of build_reeds_shepp_to_point; nan for invalid input.");
+  m.def(
+      "build_reeds_shepp",
+      [](double x0,
+         double y0,
+         double theta0,
+         double x1,
+         double y1,
+         double theta1,
+         double k_max,
+         ReedsSheppMethod method) {
+        return build_reeds_shepp({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max, method);
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("k_max"),
+      py::arg("method") = ReedsSheppMethod::accelerated,
+      "The shortest path from (x0, y0, theta0) to (x1, y1, theta1) driving forward and backward with curvature at "
+      "most k_max.");
+  m.def(
+      "reeds_shepp_length",
+      [](double x0,
+         double y0,
+         double theta0,
+         double x1,
+         double y1,
+         double theta1,
+         double k_max,
+         ReedsSheppMethod method) {
+        return reeds_shepp_length({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max, method);
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("theta1"),
+      py::arg("k_max"),
+      py::arg("method") = ReedsSheppMethod::accelerated,
+      "The length of the path of build_reeds_shepp; nan for invalid input.");
+  m.def(
+      "build_reeds_shepp_to_point",
+      [](double x0, double y0, double theta0, double x1, double y1, double k_max) {
+        return build_reeds_shepp_to_point({ x0, y0, theta0 }, { x1, y1 }, k_max);
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("k_max"),
+      "The shortest Reeds-Shepp path from (x0, y0, theta0) to the point (x1, y1), the final heading free.");
+  m.def(
+      "reeds_shepp_length_to_point",
+      [](double x0, double y0, double theta0, double x1, double y1, double k_max) {
+        return reeds_shepp_length_to_point({ x0, y0, theta0 }, { x1, y1 }, k_max);
+      },
+      py::arg("x0"),
+      py::arg("y0"),
+      py::arg("theta0"),
+      py::arg("x1"),
+      py::arg("y1"),
+      py::arg("k_max"),
+      "The length of the path of build_reeds_shepp_to_point; nan for invalid input.");
 
   // -- G2 Hermite -----------------------------------------------------------------------------------------------------
   bind_g2_solution<2>(m, "G2Solution2");
@@ -1242,7 +1281,7 @@ PYBIND11_MODULE(clothoids, m) {
             if (L.empty()) {
               throw std::invalid_argument("empty list");
             }
-            return L.push_back_G1(x1, y1, theta1);
+            return L.push_back_G1({ x1, y1, theta1 });
           },
           py::arg("x1"),
           py::arg("y1"),
@@ -1250,7 +1289,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "push_back_G1",
           [](ClothoidList &L, double x0, double y0, double theta0, double x1, double y1, double theta1) {
-            return L.push_back_G1(x0, y0, theta0, x1, y1, theta1);
+            return L.push_back_G1({ x0, y0, theta0 }, { x1, y1, theta1 });
           },
           py::arg("x0"),
           py::arg("y0"),
@@ -1264,7 +1303,7 @@ PYBIND11_MODULE(clothoids, m) {
             if (L.empty()) {
               throw std::invalid_argument("empty list");
             }
-            return L.push_back_segment(x1, y1);
+            return L.push_back_segment({ x1, y1 });
           },
           py::arg("x1"),
           py::arg("y1"),
@@ -1275,7 +1314,7 @@ PYBIND11_MODULE(clothoids, m) {
             if (L.empty()) {
               throw std::invalid_argument("empty list");
             }
-            return L.push_back_biarc(x1, y1, theta1);
+            return L.push_back_biarc({ x1, y1, theta1 });
           },
           py::arg("x1"),
           py::arg("y1"),
@@ -1283,7 +1322,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "push_back_biarc",
           [](ClothoidList &L, double x0, double y0, double theta0, double x1, double y1, double theta1) {
-            return L.push_back_biarc(x0, y0, theta0, x1, y1, theta1);
+            return L.push_back_biarc({ x0, y0, theta0 }, { x1, y1, theta1 });
           },
           py::arg("x0"),
           py::arg("y0"),
@@ -1294,7 +1333,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "build_from_curvature",
           [](ClothoidList &L, double x0, double y0, double theta0, const Points &s, const Points &kappa) {
-            return L.build_from_curvature(x0, y0, theta0, s, kappa);
+            return L.build_from_curvature({ x0, y0, theta0 }, s, kappa);
           },
           py::arg("x0"),
           py::arg("y0"),
@@ -1406,7 +1445,7 @@ PYBIND11_MODULE(clothoids, m) {
              double kappa_end,
              const SplineOptions &opt) {
             check_sizes(x, y);
-            return L.build_G2(x, y, theta_init, kappa_init, theta_end, kappa_end, opt);
+            return L.build_G2(x, y, { theta_init, kappa_init }, { theta_end, kappa_end }, opt);
           },
           py::arg("x"),
           py::arg("y"),
@@ -1435,7 +1474,7 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("target"),
           py::arg("options") = SplineOptions{})
       .def_property_readonly("num_segments", &ClothoidList::num_segments)
-      .def_property_readonly("length", &ClothoidList::length)
+      .def_property_readonly("length", py::overload_cast<>(&ClothoidList::length, py::const_))
       .def_property_readonly("is_closed", &ClothoidList::is_closed)
       .def("make_closed", &ClothoidList::make_closed)
       .def("make_open", &ClothoidList::make_open)
@@ -1512,7 +1551,7 @@ PYBIND11_MODULE(clothoids, m) {
             if (L.empty()) {
               throw std::invalid_argument("empty list");
             }
-            return tuple(L.eval_ISO(s, offset));
+            return tuple(L.eval(s, offset));
           },
           py::arg("s"),
           py::arg("offset"))
@@ -1523,7 +1562,7 @@ PYBIND11_MODULE(clothoids, m) {
               throw std::invalid_argument("empty list");
             }
             return sample(s, [&](double t) {
-              return L.eval_ISO(t, offset);
+              return L.eval(t, offset);
             });
           },
           py::arg("s"),
@@ -1547,7 +1586,7 @@ PYBIND11_MODULE(clothoids, m) {
       .def(
           "closest_point_ISO",
           [](const ClothoidList &L, double qx, double qy, double offset) {
-            return nonempty(L).closest_point_ISO(qx, qy, offset);
+            return nonempty(L).closest_point(qx, qy, offset);
           },
           py::arg("qx"),
           py::arg("qy"),
@@ -1564,7 +1603,7 @@ PYBIND11_MODULE(clothoids, m) {
           "intersect_ISO",
           [](const ClothoidList &L, const ClothoidList &other, double offset, double other_offset) {
             return all_intersections([&](std::span<Intersection> out) {
-              return L.intersect_ISO(other, out, offset, other_offset);
+              return L.intersect(other, out, offset, other_offset);
             });
           },
           py::arg("other"),
@@ -1576,7 +1615,7 @@ PYBIND11_MODULE(clothoids, m) {
           "intersect_ISO",
           [](const ClothoidList &L, const ClothoidCurve &other, double offset, double other_offset) {
             return all_intersections([&](std::span<Intersection> out) {
-              return L.intersect_ISO(other, out, offset, other_offset);
+              return L.intersect(other, out, offset, other_offset);
             });
           },
           py::arg("other"),
@@ -1609,8 +1648,8 @@ PYBIND11_MODULE(clothoids, m) {
              double offset,
              double other_offset,
              CollisionHint *hint) {
-            return hint != nullptr ? L.collision_ISO(other, *hint, offset, other_offset)
-                                   : L.collision_ISO(other, offset, other_offset);
+            return hint != nullptr ? L.collision(other, *hint, offset, other_offset)
+                                   : L.collision(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
@@ -1623,8 +1662,8 @@ PYBIND11_MODULE(clothoids, m) {
              double offset,
              double other_offset,
              CollisionHint *hint) {
-            return hint != nullptr ? L.collision_ISO(other, *hint, offset, other_offset)
-                                   : L.collision_ISO(other, offset, other_offset);
+            return hint != nullptr ? L.collision(other, *hint, offset, other_offset)
+                                   : L.collision(other, offset, other_offset);
           },
           py::arg("other"),
           py::arg("offset")       = 0.0,
@@ -1662,7 +1701,7 @@ PYBIND11_MODULE(clothoids, m) {
           "closest_point_in_range_ISO",
           [](const ClothoidList &L, double qx, double qy, std::size_t first, std::size_t last, double offset) {
             check_segment_range(L, first, last);
-            return L.closest_point_in_range_ISO(qx, qy, first, last, offset);
+            return L.closest_point_in_range(qx, qy, first, last, offset);
           },
           py::arg("qx"),
           py::arg("qy"),
@@ -1684,7 +1723,7 @@ PYBIND11_MODULE(clothoids, m) {
           "closest_point_in_s_range_ISO",
           [](const ClothoidList &L, double qx, double qy, double s_begin, double s_end, double offset) {
             check_s_range(nonempty(L), s_begin, s_end);
-            return L.closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, offset);
+            return L.closest_point_in_s_range(qx, qy, s_begin, s_end, offset);
           },
           py::arg("qx"),
           py::arg("qy"),
@@ -1703,15 +1742,15 @@ PYBIND11_MODULE(clothoids, m) {
           py::arg("s_end"),
           py::arg("offset") = 0.0)
       .def_property_readonly("has_index", &ClothoidList::has_index)
-      .def("bounding_box", &ClothoidList::bounding_box)
-      .def("bounding_box_ISO", &ClothoidList::bounding_box_ISO, py::arg("offset"))
+      .def("bounding_box", py::overload_cast<>(&ClothoidList::bounding_box, py::const_))
+      .def("bounding_box_ISO", py::overload_cast<double>(&ClothoidList::bounding_box, py::const_), py::arg("offset"))
       .def("bounding_box_SAE", &ClothoidList::bounding_box_SAE, py::arg("offset"))
-      .def("length_ISO", &ClothoidList::length_ISO, py::arg("offset"))
+      .def("length_ISO", py::overload_cast<double>(&ClothoidList::length, py::const_), py::arg("offset"))
       .def("length_SAE", &ClothoidList::length_SAE, py::arg("offset"))
       .def(
           "state_ISO",
           [](const ClothoidList &L, double s, double offset) {
-            return nonempty(L).state_ISO(s, offset);
+            return nonempty(L).state(s, offset);
           },
           py::arg("s"),
           py::arg("offset"))
@@ -1727,13 +1766,13 @@ PYBIND11_MODULE(clothoids, m) {
           [](const ClothoidList &L, double max_angle, double max_length, double offset) {
             nonempty(L);
             return all_samples([&](std::span<double> out) {
-              return L.sample_ISO(max_angle, max_length, out, offset);
+              return L.sample(max_angle, max_length, out, offset);
             });
           },
           py::arg("max_angle"),
           py::arg("max_length"),
           py::arg("offset") = 0.0,
-          "Abscissae for drawing the list, or its offset curve, as a polyline, see ClothoidCurve.sample_ISO; the "
+          "Abscissae for drawing the list, or its offset curve, as a polyline, see ClothoidCurve.sample; the "
           "breakpoints are among them.")
       .def(
           "sample_SAE",

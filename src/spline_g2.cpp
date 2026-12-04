@@ -70,7 +70,7 @@ namespace clothoids {
       const std::size_t ns = x.size() - 1;
       for (std::size_t j = 0; j < ns; ++j) {
         if (derivatives) {
-          const G1ResultD r = build_G1_D(x[j], y[j], theta[j], x[j + 1], y[j + 1], theta[j + 1]);
+          const G1ResultD r = build_G1_D({ x[j], y[j], theta[j] }, { x[j + 1], y[j + 1], theta[j + 1] });
           if (!r.ok()) {
             return false;
           }
@@ -88,7 +88,7 @@ namespace clothoids {
           s.k1_0[j]              = d.kappa1.d_theta0;
           s.k1_1[j]              = d.kappa1.d_theta1;
         } else {
-          const G1Result r = build_G1(x[j], y[j], theta[j], x[j + 1], y[j + 1], theta[j + 1]);
+          const G1Result r = build_G1({ x[j], y[j], theta[j] }, { x[j + 1], y[j + 1], theta[j + 1] });
           if (!r.ok()) {
             return false;
           }
@@ -915,7 +915,7 @@ namespace clothoids {
       std::fill(d_x.begin(), d_x.end(), real_type{ 0 });
       std::fill(d_y.begin(), d_y.end(), real_type{ 0 });
       for (std::size_t j = 0; j < gradient.size(); ++j) {
-        const G1ResultD r = build_G1_D(x[j], y[j], theta[j], x[j + 1], y[j + 1], theta[j + 1]);
+        const G1ResultD r = build_G1_D({ x[j], y[j], theta[j] }, { x[j + 1], y[j + 1], theta[j + 1] });
         if (!r.ok()) {
           return r.status;
         }

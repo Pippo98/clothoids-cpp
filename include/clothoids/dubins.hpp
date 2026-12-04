@@ -56,26 +56,15 @@ namespace clothoids {
   /// @name Between two states
   /// @{
 
-  /// @brief The shortest path from (x0, y0) with angle theta0 to (x1, y1) with angle theta1 whose curvature is at most
-  /// k_max in absolute value.
+  /// @brief The shortest path from p0 to p1 whose curvature is at most k_max in absolute value.
   ///
   /// The paths of the six kinds are computed and the shortest one is taken.
   /// The two points may coincide: the path is then a loop.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final tangent angle, in radians.
+  /// @param p0 The initial point and its tangent angle.
+  /// @param p1 The final point and its tangent angle.
   /// @param k_max Largest curvature, > 0: the turns are circle arcs of radius 1 / k_max.
   /// @return The path; the status is Status::invalid_input when k_max is not positive or an argument is not finite.
-  [[nodiscard]] DubinsResult build_dubins(real_type x0,
-                                          real_type y0,
-                                          real_type theta0,
-                                          real_type x1,
-                                          real_type y1,
-                                          real_type theta1,
-                                          real_type k_max) noexcept;
+  [[nodiscard]] DubinsResult build_dubins(const Pose &p0, const Pose &p1, real_type k_max) noexcept;
 
   /// @}
 
@@ -132,34 +121,24 @@ namespace clothoids {
     [[nodiscard]] real_type theta_middle() const noexcept;
   };
 
-  /// @brief The shortest path from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose
-  /// curvature is at most k_max in absolute value: two Dubins paths, with the angle at the middle point free.
+  /// @brief The shortest path from start through middle to goal whose curvature is at most k_max in absolute value: two
+  /// Dubins paths, with the angle at the middle point free.
   ///
   /// The search follows Dubins3p of the original library; its method POLYNOMIAL_SYSTEM, which is not implemented there,
   /// is missing. The length is not a continuous function of the middle angle (the kind of a shortest Dubins path
   /// changes with it), so the shortest path can be at a jump; the pattern search finds it to
   /// Dubins3pOptions::tolerance. It uses about 5 kB of stack and no heap.
-  /// @param xi x coordinate of the initial point.
-  /// @param yi y coordinate of the initial point.
-  /// @param thetai Initial tangent angle, in radians.
-  /// @param xm x coordinate of the middle point.
-  /// @param ym y coordinate of the middle point.
-  /// @param xf x coordinate of the final point.
-  /// @param yf y coordinate of the final point.
-  /// @param thetaf Final tangent angle, in radians.
+  /// @param start The initial point and its tangent angle.
+  /// @param middle The middle point.
+  /// @param goal The final point and its tangent angle.
   /// @param k_max Largest curvature, > 0.
   /// @param options Method and its parameters.
   /// @return The two paths; the status is Status::invalid_input when k_max is not positive, an option is out of its
   ///         range or an argument is not finite, Status::not_converged when the pattern search runs out of evaluations
   ///         (the best paths found are returned) or the ellipse method finds no candidate.
-  [[nodiscard]] Dubins3pResult build_dubins_3p(real_type xi,
-                                               real_type yi,
-                                               real_type thetai,
-                                               real_type xm,
-                                               real_type ym,
-                                               real_type xf,
-                                               real_type yf,
-                                               real_type thetaf,
+  [[nodiscard]] Dubins3pResult build_dubins_3p(const Pose &start,
+                                               const Vec2 &middle,
+                                               const Pose &goal,
                                                real_type k_max,
                                                const Dubins3pOptions &options = {}) noexcept;
 

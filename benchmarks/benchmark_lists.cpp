@@ -138,7 +138,7 @@ int main() {
       return ns_per_op(
           [&] {
             for (int r = 0; r < 10; ++r) {
-              sink = sink + static_cast<double>(list.intersect_ISO(R, crossings).count);
+              sink = sink + static_cast<double>(list.intersect(R, crossings).count);
             }
           },
           10);
@@ -151,7 +151,7 @@ int main() {
   {
     constexpr int n    = 256;
     constexpr int reps = 2000;
-    const clothoids::ClothoidCurve c(0, 0, 0, 0.1, 0.01, 1);
+    const clothoids::ClothoidCurve c({ 0, 0, 0, 0.1 }, 0.01, 1);
     clothoids::FixedClothoidList F(buffer.segments, buffer.abscissae, buffer.index);
     clothoids::FixedClothoidList U(unindexed_buffer.segments, unindexed_buffer.abscissae);
     const double t_dyn = ns_per_op(
@@ -184,7 +184,7 @@ int main() {
   // single curve: theta and kappa are inline, eval calls into the library
   {
     constexpr int N = 1000000;
-    const clothoids::ClothoidCurve c(0.5, 0.25, -1.2, 1.5, -2.0, 1.3);
+    const clothoids::ClothoidCurve c({ 0.5, 0.25, -1.2, 1.5 }, -2.0, 1.3);
     const double t_tk = ns_per_op(
         [&] {
           double s = 0;
@@ -233,7 +233,7 @@ int main() {
           [&] {
             for (int r = 0; r < reps; ++r) {
               for (const clothoids::ClothoidList &m : v) {
-                sink = sink + static_cast<double>(L.collision_ISO(m, offset, offset));
+                sink = sink + static_cast<double>(L.collision(m, offset, offset));
               }
             }
           },
@@ -243,7 +243,7 @@ int main() {
           [&] {
             for (int r = 0; r < reps; ++r) {
               for (const clothoids::ClothoidList &m : v) {
-                sink = sink + static_cast<double>(L.collision_ISO(m, hint, offset, offset));
+                sink = sink + static_cast<double>(L.collision(m, hint, offset, offset));
               }
             }
           },

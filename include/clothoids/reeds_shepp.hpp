@@ -61,84 +61,52 @@ namespace clothoids {
     [[nodiscard]] real_type length() const noexcept;
   };
 
-  /// @brief The shortest path from (x0, y0) with heading theta0 to (x1, y1) with heading theta1 for a vehicle that
-  /// turns with curvature at most k_max and drives forward or backward.
+  /// @brief The shortest path from p0 to p1 for a vehicle that turns with curvature at most k_max and drives forward or
+  /// backward.
   ///
   /// The shortest path is not always unique: paths of the same length can differ between the methods.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial heading, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final heading, in radians.
+  /// @param p0 The initial point and its heading.
+  /// @param p1 The final point and its heading.
   /// @param k_max Largest curvature, > 0: the turns are circle arcs of radius 1 / k_max.
   /// @param method How the shortest path is found.
   /// @return The path; the status is Status::invalid_input when k_max is not positive or an argument is not finite.
-  [[nodiscard]] ReedsSheppResult build_reeds_shepp(real_type x0,
-                                                   real_type y0,
-                                                   real_type theta0,
-                                                   real_type x1,
-                                                   real_type y1,
-                                                   real_type theta1,
+  [[nodiscard]] ReedsSheppResult build_reeds_shepp(const Pose &p0,
+                                                   const Pose &p1,
                                                    real_type k_max,
                                                    ReedsSheppMethod method = ReedsSheppMethod::accelerated) noexcept;
 
   /// @brief The length of the path of build_reeds_shepp(), without building its segments: the distance of a planner.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial heading, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final heading, in radians.
+  /// @param p0 The initial point and its heading.
+  /// @param p1 The final point and its heading.
   /// @param k_max Largest curvature, > 0.
   /// @param method How the shortest path is found.
   /// @return The length, or NaN when k_max is not positive or an argument is not finite.
-  [[nodiscard]] real_type reeds_shepp_length(real_type x0,
-                                             real_type y0,
-                                             real_type theta0,
-                                             real_type x1,
-                                             real_type y1,
-                                             real_type theta1,
+  [[nodiscard]] real_type reeds_shepp_length(const Pose &p0,
+                                             const Pose &p1,
                                              real_type k_max,
                                              ReedsSheppMethod method = ReedsSheppMethod::accelerated) noexcept;
 
-  /// @brief The shortest path from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free: the
-  /// under-specified problem of Ibrahim, Decré and Swevers.
+  /// @brief The shortest path from p0 to the point p1, the final heading free: the under-specified problem of Ibrahim,
+  /// Decré and Swevers.
   ///
   /// The plane around the start splits into three regions with a shortest path of a fixed kind each, a turn and a
   /// segment (r+ s+), a turn back, a quarter turn and a segment (l- r+ s+), two turns with a cusp (l- r+), or their
   /// mirrors: the path follows in closed form, without a search. The final heading is the one of the last segment
   /// (plus pi when it is driven backward).
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial heading, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
+  /// @param p0 The initial point and its heading.
+  /// @param p1 The final point.
   /// @param k_max Largest curvature, > 0.
   /// @return The path, 2 or 3 segments; the status is Status::invalid_input when k_max is not positive or an argument
   ///         is not finite.
-  [[nodiscard]] ReedsSheppResult build_reeds_shepp_to_point(real_type x0,
-                                                            real_type y0,
-                                                            real_type theta0,
-                                                            real_type x1,
-                                                            real_type y1,
-                                                            real_type k_max) noexcept;
+  [[nodiscard]] ReedsSheppResult build_reeds_shepp_to_point(const Pose &p0, const Vec2 &p1, real_type k_max) noexcept;
 
   /// @brief The length of the path of build_reeds_shepp_to_point(): the Reeds-Shepp distance from a state to a point,
   /// e.g. for a distance transform on a grid.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial heading, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
+  /// @param p0 The initial point and its heading.
+  /// @param p1 The final point.
   /// @param k_max Largest curvature, > 0.
   /// @return The length, or NaN when k_max is not positive or an argument is not finite.
-  [[nodiscard]] real_type reeds_shepp_length_to_point(real_type x0,
-                                                      real_type y0,
-                                                      real_type theta0,
-                                                      real_type x1,
-                                                      real_type y1,
-                                                      real_type k_max) noexcept;
+  [[nodiscard]] real_type reeds_shepp_length_to_point(const Pose &p0, const Vec2 &p1, real_type k_max) noexcept;
 
   /// @}
 

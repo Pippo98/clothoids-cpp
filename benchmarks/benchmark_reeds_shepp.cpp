@@ -51,9 +51,10 @@ int main() {
     for (const bool with_path : { false, true }) {
       auto query = [with_path](ReedsSheppMethod m) {
         return [with_path, m](const Query &e) {
-          return with_path
-                     ? clothoids::build_reeds_shepp(e.x0, e.y0, e.th0, e.x1, e.y1, e.th1, e.k, m).segments[0].length()
-                     : clothoids::reeds_shepp_length(e.x0, e.y0, e.th0, e.x1, e.y1, e.th1, e.k, m);
+          return with_path ? clothoids::build_reeds_shepp({ e.x0, e.y0, e.th0 }, { e.x1, e.y1, e.th1 }, e.k, m)
+                                 .segments[0]
+                                 .length()
+                           : clothoids::reeds_shepp_length({ e.x0, e.y0, e.th0 }, { e.x1, e.y1, e.th1 }, e.k, m);
         };
       };
       const double a = ns_per_query(q, query(ReedsSheppMethod::accelerated));

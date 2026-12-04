@@ -31,6 +31,25 @@ namespace clothoids {
     friend bool operator==(const Vec2 &, const Vec2 &) noexcept = default;
   };
 
+  /// @brief A point with a tangent angle: an end of a G1 Hermite problem, or the state of a vehicle.
+  struct Pose {
+    real_type x{ 0 };      ///< x coordinate of the point.
+    real_type y{ 0 };      ///< y coordinate of the point.
+    real_type theta{ 0 };  ///< Tangent angle, in radians.
+
+    /// @brief Exact comparison of the components.
+    friend bool operator==(const Pose &, const Pose &) noexcept = default;
+  };
+
+  /// @brief Tangent angle and curvature prescribed at an end of a curve through given points.
+  struct EndCondition {
+    real_type theta{ 0 };  ///< Tangent angle, in radians.
+    real_type kappa{ 0 };  ///< Curvature, positive when the curve turns left.
+
+    /// @brief Exact comparison of the components.
+    friend bool operator==(const EndCondition &, const EndCondition &) noexcept = default;
+  };
+
   /// @brief Position, tangent angle and curvature of a curve at one abscissa.
   ///
   /// It is also the datum of each end of a G2 Hermite problem (see @ref g2_hermite).
@@ -124,7 +143,7 @@ namespace clothoids {
     real_type s2_end{ 0 };      ///< End of the shared stretch on the second curve; s2 for a point.
   };
 
-  /// @brief Outcome of the intersection of two curves, see ClothoidCurve::intersect_ISO().
+  /// @brief Outcome of the intersection of two curves, see ClothoidCurve::intersect().
   struct IntersectionResult {
     /// Status::capacity_exceeded when the output is too small: the first intersections found are written.
     Status status{ Status::ok };
@@ -137,7 +156,7 @@ namespace clothoids {
     [[nodiscard]] bool ok() const noexcept;
   };
 
-  /// @brief Outcome of the sampling of a curve, see ClothoidCurve::sample_ISO().
+  /// @brief Outcome of the sampling of a curve, see ClothoidCurve::sample().
   struct SampleResult {
     /// Status::capacity_exceeded when the output is too small: the first abscissae are written;
     /// Status::invalid_input when a bound of the steps is not positive, and nothing is written.

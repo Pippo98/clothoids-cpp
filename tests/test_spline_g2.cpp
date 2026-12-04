@@ -29,7 +29,7 @@ namespace {
   Spline g1_spline(std::span<const double> x, std::span<const double> y, std::span<const double> theta) {
     Spline s;
     for (std::size_t j = 0; j + 1 < x.size(); ++j) {
-      const auto r = clothoids::build_G1(x[j], y[j], theta[j], x[j + 1], y[j + 1], theta[j + 1]);
+      const auto r = clothoids::build_G1({ x[j], y[j], theta[j] }, { x[j + 1], y[j + 1], theta[j + 1] });
       s.ok         = s.ok && r.ok();
       s.segments.push_back(r.curve);
     }
@@ -275,7 +275,7 @@ namespace {
     }
     std::vector<clothoids::ClothoidCurve> seg;
     for (std::size_t j = 0; j + 1 < n; ++j) {
-      const auto r = clothoids::build_G1(x[j], y[j], o.theta[j], x[j + 1], y[j + 1], o.theta[j + 1]);
+      const auto r = clothoids::build_G1({ x[j], y[j], o.theta[j] }, { x[j + 1], y[j + 1], o.theta[j + 1] });
       if (!r.ok()) {
         o.status = r.status;
         return o;
@@ -389,7 +389,7 @@ namespace {
     }
     std::vector<clothoids::ClothoidCurve> seg;
     for (std::size_t j = 0; j + 1 < n; ++j) {
-      const auto r = clothoids::build_G1(x[j], y[j], o.theta[j], x[j + 1], y[j + 1], o.theta[j + 1]);
+      const auto r = clothoids::build_G1({ x[j], y[j], o.theta[j] }, { x[j + 1], y[j + 1], o.theta[j + 1] });
       if (!r.ok()) {
         o.status = r.status;
         return o;

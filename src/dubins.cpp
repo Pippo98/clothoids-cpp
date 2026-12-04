@@ -64,13 +64,9 @@ namespace clothoids {
     return "unknown";
   }
 
-  DubinsResult build_dubins(real_type x0,
-                            real_type y0,
-                            real_type theta0,
-                            real_type x1,
-                            real_type y1,
-                            real_type theta1,
-                            real_type k_max) noexcept {
+  DubinsResult build_dubins(const Pose &p0, const Pose &p1, real_type k_max) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
     DubinsResult r;
     const real_type dx = x1 - x0;
     const real_type dy = y1 - y0;
@@ -237,11 +233,11 @@ namespace clothoids {
         s[1]        = 1;
         break;
     }
-    r.segments[0] = ClothoidCurve(x0, y0, theta0, s[0] * k_max, 0, L[0] / k_max);
+    r.segments[0] = ClothoidCurve({ x0, y0, theta0, s[0] * k_max }, 0, L[0] / k_max);
     for (std::size_t k = 1; k < 3; ++k) {
       const ClothoidCurve &p = r.segments[k - 1];
       const Vec2 e           = p.end_point();
-      r.segments[k]          = ClothoidCurve(e.x, e.y, p.theta_end(), s[k] * k_max, 0, L[k] / k_max);
+      r.segments[k]          = ClothoidCurve({ e.x, e.y, p.theta_end(), s[k] * k_max }, 0, L[k] / k_max);
     }
     r.type            = best.type;
     r.length_gradient = { g0 / k_max, g1 / k_max };

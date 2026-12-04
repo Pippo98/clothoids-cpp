@@ -18,11 +18,11 @@ using clothoids::Vec2;
 namespace {
 
   const ClothoidCurve curves[] = {
-    { 0, 0, 0, 0, 0, 2 },
-    { 1, -2, 0.3, 0.5, 0, 3 },
-    { -1, 3, 2.5, -0.7, 0.35, 4 },
-    { 0.5, 0.25, -1.2, 1.5, -2.0, 1.3 },
-    { 3, -4, -3.0, -2.0, 6.0, 0.9 },
+    { { 0, 0, 0, 0 }, 0, 2 },
+    { { 1, -2, 0.3, 0.5 }, 0, 3 },
+    { { -1, 3, 2.5, -0.7 }, 0.35, 4 },
+    { { 0.5, 0.25, -1.2, 1.5 }, -2.0, 1.3 },
+    { { 3, -4, -3.0, -2.0 }, 6.0, 0.9 },
   };
 
   void check_vec(Vec2 a, Vec2 b, double tol) {
@@ -49,7 +49,7 @@ TEST_CASE("evaluation matches the original library", "[curve]") {
     check_vec(c.eval_D(row.s), { row.x_D, row.y_D }, 1e-14);
     check_vec(c.eval_DD(row.s), { row.x_DD, row.y_DD }, 1e-14);
     check_vec(c.eval_DDD(row.s), { row.x_DDD, row.y_DDD }, 1e-13);
-    check_vec(c.eval_ISO(row.s, 0.37), { row.x_offset, row.y_offset }, tol);
+    check_vec(c.eval(row.s, 0.37), { row.x_offset, row.y_offset }, tol);
     CHECK_THAT(c.integral_curvature2(),
                WithinAbs(row.integral_curvature2, 1e-14 * std::max(1.0, row.integral_curvature2)));
     const clothoids::CurveState st = c.state(row.s);
@@ -90,26 +90,26 @@ TEST_CASE("derivatives agree with finite differences", "[curve]") {
                     h),
                 1e-7);
       for (double offs : { -0.6, 0.25 }) {
-        check_vec(c.eval_ISO_D(s, offs),
+        check_vec(c.eval_D(s, offs),
                   central_difference(
                       [&](double t) {
-                        return c.eval_ISO(t, offs);
+                        return c.eval(t, offs);
                       },
                       s,
                       h),
                   1e-8);
-        check_vec(c.eval_ISO_DD(s, offs),
+        check_vec(c.eval_DD(s, offs),
                   central_difference(
                       [&](double t) {
-                        return c.eval_ISO_D(t, offs);
+                        return c.eval_D(t, offs);
                       },
                       s,
                       h),
                   1e-8);
-        check_vec(c.eval_ISO_DDD(s, offs),
+        check_vec(c.eval_DDD(s, offs),
                   central_difference(
                       [&](double t) {
-                        return c.eval_ISO_DD(t, offs);
+                        return c.eval_DD(t, offs);
                       },
                       s,
                       h),
@@ -242,13 +242,13 @@ TEST_CASE("transformations", "[curve]") {
 
 TEST_CASE("special cases", "[curve]") {
   SECTION("segment") {
-    const ClothoidCurve c(1, 2, 0.5, 0, 0, 3);
+    const ClothoidCurve c({ 1, 2, 0.5, 0 }, 0, 3);
     check_vec(c.end_point(), { 1 + 3 * std::cos(0.5), 2 + 3 * std::sin(0.5) }, 1e-15);
     CHECK(c.kappa_end() == 0);
   }
   SECTION("circle") {
     const double R = 2;
-    const ClothoidCurve c(R, 0, clothoids::half_pi, 1 / R, 0, clothoids::pi * R);
+    const ClothoidCurve c({ R, 0, clothoids::half_pi, 1 / R }, 0, clothoids::pi * R);
     check_vec(c.end_point(), { -R, 0 }, 1e-14);
     check_vec(c.eval(clothoids::half_pi * R), { 0, R }, 1e-14);
     CHECK_THAT(c.theta_end(), WithinAbs(3 * clothoids::half_pi, 1e-15));
@@ -278,7 +278,7 @@ TEST_CASE("offset curve length matches the original library", "[curve][offset]")
     INFO("kappa0 = " << row.curve.kappa0 << " dkappa = " << row.curve.dkappa << " offset = " << row.offset);
     // the original returns minus the length when the whole offset curve is past its cusp (README.md, Fixed)
     const double length = std::abs(row.length);
-    CHECK_THAT(c.length_ISO(row.offset), WithinAbs(length, 1e-13 * std::max(1.0, length)));
+    CHECK_THAT(c.length(row.offset), WithinAbs(length, 1e-13 * std::max(1.0, length)));
   }
 }
 
@@ -286,8 +286,8 @@ TEST_CASE("offset curve length, state and bounding box", "[curve][offset]") {
   const auto &q = test::quadrature();
   for (const ClothoidCurve &c : curves) {
     const double L = c.length();
-    CHECK(c.length_ISO(0) == L);
-    CHECK(c.bounding_box_ISO(0) == c.bounding_box());
+    CHECK(c.length(0) == L);
+    CHECK(c.bounding_box(0) == c.bounding_box());
     for (const double offs : offsets) {
       INFO("kappa0 = " << c.kappa_begin() << " dkappa = " << c.dkappa() << " offset = " << offs);
       // the speed |1 - offset kappa(s)| has a kink at the cusp
@@ -296,17 +296,17 @@ TEST_CASE("offset curve length, state and bounding box", "[curve][offset]") {
         return std::abs(1 - offs * c.kappa(s));
       };
       const double len = q.integrate(speed, 0, s_cusp) + q.integrate(speed, s_cusp, L);
-      CHECK_THAT(c.length_ISO(offs), WithinAbs(len, 1e-12 * std::max(1.0, len)));
-      CHECK(c.length_SAE(-offs) == c.length_ISO(offs));
+      CHECK_THAT(c.length(offs), WithinAbs(len, 1e-12 * std::max(1.0, len)));
+      CHECK(c.length_SAE(-offs) == c.length(offs));
 
       for (const double t : { 0.15, 0.5, 0.85 }) {
         const double s                 = t * L;
-        const clothoids::CurveState st = c.state_ISO(s, offs);
-        CHECK(Vec2{ st.x, st.y } == c.eval_ISO(s, offs));
+        const clothoids::CurveState st = c.state(s, offs);
+        CHECK(Vec2{ st.x, st.y } == c.eval(s, offs));
         CHECK(st.theta == c.theta(s));
         // signed curvature of the offset curve from its derivatives, along the direction of the arc
-        const Vec2 d1  = c.eval_ISO_D(s, offs);
-        const Vec2 d2  = c.eval_ISO_DD(s, offs);
+        const Vec2 d1  = c.eval_D(s, offs);
+        const Vec2 d2  = c.eval_DD(s, offs);
         const double f = 1 - offs * c.kappa(s);
         if (std::abs(f) > 1e-3) {
           const double k = (d1.x * d2.y - d1.y * d2.x) / std::pow(std::hypot(d1.x, d1.y), 3) * (f > 0 ? 1 : -1);
@@ -316,10 +316,10 @@ TEST_CASE("offset curve length, state and bounding box", "[curve][offset]") {
       }
 
       // the box holds the offset curve and touches it on each side
-      const clothoids::BoundingBox box = c.bounding_box_ISO(offs);
+      const clothoids::BoundingBox box = c.bounding_box(offs);
       clothoids::BoundingBox sampled;
       for (int i = 0; i <= 20000; ++i) {
-        const Vec2 p  = c.eval_ISO(L * i / 20000.0, offs);
+        const Vec2 p  = c.eval(L * i / 20000.0, offs);
         sampled.x_min = std::min(sampled.x_min, p.x);
         sampled.y_min = std::min(sampled.y_min, p.y);
         sampled.x_max = std::max(sampled.x_max, p.x);
@@ -337,10 +337,10 @@ TEST_CASE("offset curve length, state and bounding box", "[curve][offset]") {
     }
   }
   SECTION("circle offset by its radius: the offset curve is its center") {
-    const ClothoidCurve c(2, 0, clothoids::half_pi, 0.5, 0, clothoids::pi);
-    CHECK(c.length_ISO(2) == 0);
-    CHECK_THAT(c.length_ISO(-2), WithinAbs(2 * clothoids::pi, 1e-15));
-    const clothoids::BoundingBox box = c.bounding_box_ISO(2);
+    const ClothoidCurve c({ 2, 0, clothoids::half_pi, 0.5 }, 0, clothoids::pi);
+    CHECK(c.length(2) == 0);
+    CHECK_THAT(c.length(-2), WithinAbs(2 * clothoids::pi, 1e-15));
+    const clothoids::BoundingBox box = c.bounding_box(2);
     CHECK_THAT(box.x_max - box.x_min, WithinAbs(0, 1e-15));
     CHECK_THAT(box.y_max - box.y_min, WithinAbs(0, 1e-15));
     CHECK_THAT(box.x_min, WithinAbs(0, 1e-15));
@@ -357,10 +357,10 @@ TEST_CASE("sampling of a curve and of its offset curves", "[curve][sample]") {
         INFO("kappa0 = " << c.kappa_begin() << " dkappa = " << c.dkappa() << " offset = " << offs
                          << " max_angle = " << max_angle << " max_length = " << max_length);
         // the count first, then the abscissae
-        const clothoids::SampleResult r0 = c.sample_ISO(max_angle, max_length, {}, offs);
+        const clothoids::SampleResult r0 = c.sample(max_angle, max_length, {}, offs);
         REQUIRE(r0.status == clothoids::Status::capacity_exceeded);
         std::vector<double> s(r0.count);
-        const clothoids::SampleResult r = c.sample_ISO(max_angle, max_length, s, offs);
+        const clothoids::SampleResult r = c.sample(max_angle, max_length, s, offs);
         REQUIRE(r.ok());
         REQUIRE(r.count == s.size());
         CHECK(s.front() == 0);
@@ -370,7 +370,7 @@ TEST_CASE("sampling of a curve and of its offset curves", "[curve][sample]") {
           ClothoidCurve part = c;
           part.trim(s[i], s[i + 1]);
           CHECK(part.theta_total_variation() <= max_angle * (1 + 1e-9));
-          CHECK(part.length_ISO(offs) <= max_length * (1 + 1e-9));
+          CHECK(part.length(offs) <= max_length * (1 + 1e-9));
         }
         // the inflection point and the cusp are among the abscissae
         const double s_flex = c.dkappa() != 0 ? -c.kappa_begin() / c.dkappa() : -1;
@@ -381,7 +381,7 @@ TEST_CASE("sampling of a curve and of its offset curves", "[curve][sample]") {
           CHECK(std::find(s.begin(), s.end(), cusp_of(c, offs)) != s.end());
         }
         // each step but the last of a piece reaches a bound
-        const double steps = c.theta_total_variation() / max_angle + c.length_ISO(offs) / max_length + 3;
+        const double steps = c.theta_total_variation() / max_angle + c.length(offs) / max_length + 3;
         CHECK(static_cast<double>(s.size() - 1) <= steps + 1);
         std::vector<double> sae(s.size());
         CHECK(c.sample_SAE(max_angle, max_length, sae, -offs).ok());
@@ -392,17 +392,17 @@ TEST_CASE("sampling of a curve and of its offset curves", "[curve][sample]") {
   SECTION("a bound that is not positive") {
     const ClothoidCurve c = curves[2];
     std::array<double, 64> s{};
-    CHECK(c.sample_ISO(0, 1, s).status == clothoids::Status::invalid_input);
-    CHECK(c.sample_ISO(0.1, -1, s).status == clothoids::Status::invalid_input);
-    CHECK(c.sample_ISO(std::nan(""), 1, s).count == 0);
+    CHECK(c.sample(0, 1, s).status == clothoids::Status::invalid_input);
+    CHECK(c.sample(0.1, -1, s).status == clothoids::Status::invalid_input);
+    CHECK(c.sample(std::nan(""), 1, s).count == 0);
   }
   SECTION("too small an output gets the first abscissae") {
     const ClothoidCurve c = curves[2];
     std::array<double, 4> few{};
-    const clothoids::SampleResult r = c.sample_ISO(0.01, 0.01, few);
+    const clothoids::SampleResult r = c.sample(0.01, 0.01, few);
     CHECK(r.status == clothoids::Status::capacity_exceeded);
     std::vector<double> all(r.count);
-    REQUIRE(c.sample_ISO(0.01, 0.01, all).ok());
+    REQUIRE(c.sample(0.01, 0.01, all).ok());
     CHECK(std::equal(few.begin(), few.end(), all.begin()));
   }
 }

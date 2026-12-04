@@ -10,6 +10,7 @@
 #include <new>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "clothoids/angles.hpp"
 #include "clothoids/g1.hpp"
@@ -173,7 +174,7 @@ namespace clothoids {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
-    return push_back(ClothoidCurve(p.x, p.y, e.theta_end(), kappa0, dkappa, length));
+    return push_back(ClothoidCurve({ p.x, p.y, e.theta_end(), kappa0 }, dkappa, length));
   }
 
   Status ClothoidListBase::push_back(const G2Solution<2> &sol) noexcept {
@@ -241,50 +242,45 @@ namespace clothoids {
     return Status::ok;
   }
 
-  Status ClothoidListBase::push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept {
+  Status ClothoidListBase::push_back_G1(const Pose &p1) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
-    return push_back_G1(p.x, p.y, e.theta_end(), x1, y1, theta1);
+    return push_back_G1({ p.x, p.y, e.theta_end() }, p1);
   }
 
-  Status ClothoidListBase::push_back_G1(real_type x0,
-                                        real_type y0,
-                                        real_type theta0,
-                                        real_type x1,
-                                        real_type y1,
-                                        real_type theta1) noexcept {
-    const G1Result r = clothoids::build_G1(x0, y0, theta0, x1, y1, theta1);
+  Status ClothoidListBase::push_back_G1(const Pose &p0, const Pose &p1) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
+    const G1Result r            = clothoids::build_G1({ x0, y0, theta0 }, { x1, y1, theta1 });
     if (!r.ok()) {
       return r.status;
     }
     return push_back(r.curve);
   }
 
-  Status ClothoidListBase::push_back_segment(real_type x1, real_type y1) noexcept {
+  Status ClothoidListBase::push_back_segment(const Vec2 &p1) noexcept {
+    const auto [x1, y1] = p1;
     CLOTHOIDS_ASSERT(!empty());
     const Vec2 p        = m_segments[last()].end_point();
-    const ArcResult seg = build_segment(p.x, p.y, x1, y1);
+    const ArcResult seg = build_segment({ p.x, p.y }, { x1, y1 });
     if (!seg.ok()) {
       return seg.status;
     }
     return push_back(seg.curve);
   }
 
-  Status ClothoidListBase::push_back_biarc(real_type x1, real_type y1, real_type theta1) noexcept {
+  Status ClothoidListBase::push_back_biarc(const Pose &p1) noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const ClothoidCurve &e = m_segments[last()];
     const Vec2 p           = e.end_point();
-    return push_back_biarc(p.x, p.y, e.theta_end(), x1, y1, theta1);
+    return push_back_biarc({ p.x, p.y, e.theta_end() }, p1);
   }
 
-  Status ClothoidListBase::push_back_biarc(real_type x0,
-                                           real_type y0,
-                                           real_type theta0,
-                                           real_type x1,
-                                           real_type y1,
-                                           real_type theta1) noexcept {
-    const BiarcResult r = build_biarc(x0, y0, theta0, x1, y1, theta1);
+  Status ClothoidListBase::push_back_biarc(const Pose &p0, const Pose &p1) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
+    const BiarcResult r         = build_biarc({ x0, y0, theta0 }, { x1, y1, theta1 });
     if (!r.ok()) {
       return r.status;
     }
@@ -305,7 +301,7 @@ namespace clothoids {
       return st;
     }
     for (std::size_t k = 1; k < n; ++k) {
-      const G1Result r = clothoids::build_G1(x[k - 1], y[k - 1], theta[k - 1], x[k], y[k], theta[k]);
+      const G1Result r = clothoids::build_G1({ x[k - 1], y[k - 1], theta[k - 1] }, { x[k], y[k], theta[k] });
       if (!r.ok()) {
         clear();
         return r.status;
@@ -326,7 +322,7 @@ namespace clothoids {
       return st;
     }
     auto add = [&](std::size_t k, real_type th0, real_type th1) noexcept {
-      const G1Result r = clothoids::build_G1(x[k], y[k], th0, x[k + 1], y[k + 1], th1);
+      const G1Result r = clothoids::build_G1({ x[k], y[k], th0 }, { x[k + 1], y[k + 1], th1 });
       if (r.ok()) {
         push_back(r.curve);
       }
@@ -390,7 +386,7 @@ namespace clothoids {
       return st;
     }
     for (std::size_t k = 1; k < n; ++k) {
-      const BiarcResult r = build_biarc(x[k - 1], y[k - 1], theta[k - 1], x[k], y[k], theta[k]);
+      const BiarcResult r = build_biarc({ x[k - 1], y[k - 1], theta[k - 1] }, { x[k], y[k], theta[k] });
       if (!r.ok()) {
         clear();
         return r.status;
@@ -445,7 +441,7 @@ namespace clothoids {
       } else if (cyclic) {
         theta1 = theta_c;
       }
-      const BiarcResult r = build_biarc(x[k - 1], y[k - 1], theta0, x[k], y[k], theta1);
+      const BiarcResult r = build_biarc({ x[k - 1], y[k - 1], theta0 }, { x[k], y[k], theta1 });
       if (!r.ok()) {
         clear();
         return r.status;
@@ -463,7 +459,7 @@ namespace clothoids {
       return Status::invalid_input;
     }
     for (std::size_t k = 1; k < n; ++k) {
-      if (!build_segment(x[k - 1], y[k - 1], x[k], y[k]).ok()) {
+      if (!build_segment({ x[k - 1], y[k - 1] }, { x[k], y[k] }).ok()) {
         return Status::invalid_input;
       }
     }
@@ -472,7 +468,7 @@ namespace clothoids {
       return st;
     }
     for (std::size_t k = 1; k < n; ++k) {
-      push_back(build_segment(x[k - 1], y[k - 1], x[k], y[k]).curve);
+      push_back(build_segment({ x[k - 1], y[k - 1] }, { x[k], y[k] }).curve);
     }
     adjust_angles();
     return Status::ok;
@@ -509,7 +505,7 @@ namespace clothoids {
     }
     Vec2 prev = { other.m_segments[0].x_begin(), other.m_segments[0].y_begin() };
     auto add  = [&](Vec2 p) noexcept {
-      const ArcResult seg = build_segment(prev.x, prev.y, p.x, p.y);
+      const ArcResult seg = build_segment({ prev.x, prev.y }, { p.x, p.y });
       if (seg.ok()) {  // a vertex on the previous one is skipped
         push_back(seg.curve);
         prev = p;
@@ -567,13 +563,13 @@ namespace clothoids {
 
   Status ClothoidListBase::build_G2(std::span<const real_type> x,
                                     std::span<const real_type> y,
-                                    real_type theta_init,
-                                    real_type kappa_init,
-                                    real_type theta_end,
-                                    real_type kappa_end,
+                                    const EndCondition &begin,
+                                    const EndCondition &end,
                                     std::span<real_type> workspace,
                                     const SplineOptions &options) noexcept {
-    const std::size_t n = x.size();
+    const auto [theta_init, kappa_init] = begin;
+    const auto [theta_end, kappa_end]   = end;
+    const std::size_t n                 = x.size();
     if (n < 2 || y.size() != n) {
       return Status::invalid_input;
     }
@@ -604,7 +600,7 @@ namespace clothoids {
       return st;
     };
     // first segment
-    G1Result c = clothoids::build_G1(x[0], y[0], theta[0], x[1], y[1], theta[1]);
+    G1Result c = clothoids::build_G1({ x[0], y[0], theta[0] }, { x[1], y[1], theta[1] });
     if (!c.ok()) {
       return fail(c.status);
     }
@@ -615,7 +611,7 @@ namespace clothoids {
     push_back(s);
     // interior segments
     for (std::size_t k = 2; k + 1 < n; ++k) {
-      c = clothoids::build_G1(x[k - 1], y[k - 1], theta[k - 1], x[k], y[k], theta[k]);
+      c = clothoids::build_G1({ x[k - 1], y[k - 1], theta[k - 1] }, { x[k], y[k], theta[k] });
       if (!c.ok()) {
         return fail(c.status);
       }
@@ -677,12 +673,11 @@ namespace clothoids {
 
   // -- ClothoidListBase: building from the data at the breakpoints ----------------------------------------------------
 
-  Status ClothoidListBase::build_from_curvature(real_type x0,
-                                                real_type y0,
-                                                real_type theta0,
+  Status ClothoidListBase::build_from_curvature(const Pose &start,
                                                 std::span<const real_type> s,
                                                 std::span<const real_type> kappa) noexcept {
-    const std::size_t n = s.size();
+    const auto [x0, y0, theta0] = start;
+    const std::size_t n         = s.size();
     if (n < 2 || kappa.size() != n || !increasing(s)) {
       return Status::invalid_input;
     }
@@ -691,7 +686,7 @@ namespace clothoids {
     }
     clear();
     const real_type L = s[1] - s[0];
-    push_back(ClothoidCurve(x0, y0, theta0, kappa[0], (kappa[1] - kappa[0]) / L, L));
+    push_back(ClothoidCurve({ x0, y0, theta0, kappa[0] }, (kappa[1] - kappa[0]) / L, L));
     for (std::size_t k = 1; k + 1 < n; ++k) {
       const real_type h = s[k + 1] - s[k];
       push_back(kappa[k], (kappa[k + 1] - kappa[k]) / h, h);
@@ -714,7 +709,7 @@ namespace clothoids {
     clear();
     for (std::size_t k = 0; k + 1 < n; ++k) {
       const real_type L = s[k + 1] - s[k];
-      push_back(ClothoidCurve(x[k], y[k], theta[k], kappa[k], (kappa[k + 1] - kappa[k]) / L, L));
+      push_back(ClothoidCurve({ x[k], y[k], theta[k], kappa[k] }, (kappa[k + 1] - kappa[k]) / L, L));
     }
     return Status::ok;
   }
@@ -726,6 +721,24 @@ namespace clothoids {
     const CurveState e = m_segments[i].state_end();
     const CurveState b = m_segments[i + 1 == m_size ? 0 : i + 1].state_begin();
     return { b.x - e.x, b.y - e.y, remove_2pi(b.theta - e.theta), b.kappa - e.kappa };
+  }
+
+  JointGap ClothoidListBase::closing_gap() const noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    return joint_gap(m_size - 1);
+  }
+
+  JointGap ClothoidListBase::max_joint_gap() const noexcept {
+    JointGap m;
+    const std::size_t joints = m_closed ? m_size : (m_size == 0 ? 0 : m_size - 1);
+    for (std::size_t i = 0; i < joints; ++i) {
+      const JointGap g = joint_gap(i);
+      m.x              = std::max(m.x, std::abs(g.x));
+      m.y              = std::max(m.y, std::abs(g.y));
+      m.theta          = std::max(m.theta, std::abs(g.theta));
+      m.kappa          = std::max(m.kappa, std::abs(g.kappa));
+    }
+    return m;
   }
 
   // -- ClothoidListBase: segment lookup -------------------------------------------------------------------------------
@@ -815,35 +828,35 @@ namespace clothoids {
 
   // -- ClothoidListBase: offset curve (ISO) ---------------------------------------------------------------------------
 
-  Vec2 ClothoidListBase::eval_ISO(real_type s, real_type offset) const noexcept {
+  Vec2 ClothoidListBase::eval(real_type s, real_type offset) const noexcept {
     const SegmentLocation l = locate(s);
-    return m_segments[l.index].eval_ISO(l.s, offset);
+    return m_segments[l.index].eval(l.s, offset);
   }
 
-  Vec2 ClothoidListBase::eval_ISO_D(real_type s, real_type offset) const noexcept {
+  Vec2 ClothoidListBase::eval_D(real_type s, real_type offset) const noexcept {
     const SegmentLocation l = locate(s);
-    return m_segments[l.index].eval_ISO_D(l.s, offset);
+    return m_segments[l.index].eval_D(l.s, offset);
   }
 
-  Vec2 ClothoidListBase::eval_ISO_DD(real_type s, real_type offset) const noexcept {
+  Vec2 ClothoidListBase::eval_DD(real_type s, real_type offset) const noexcept {
     const SegmentLocation l = locate(s);
-    return m_segments[l.index].eval_ISO_DD(l.s, offset);
+    return m_segments[l.index].eval_DD(l.s, offset);
   }
 
-  Vec2 ClothoidListBase::eval_ISO_DDD(real_type s, real_type offset) const noexcept {
+  Vec2 ClothoidListBase::eval_DDD(real_type s, real_type offset) const noexcept {
     const SegmentLocation l = locate(s);
-    return m_segments[l.index].eval_ISO_DDD(l.s, offset);
+    return m_segments[l.index].eval_DDD(l.s, offset);
   }
 
-  CurveState ClothoidListBase::state_ISO(real_type s, real_type offset) const noexcept {
+  CurveState ClothoidListBase::state(real_type s, real_type offset) const noexcept {
     const SegmentLocation l = locate(s);
-    return m_segments[l.index].state_ISO(l.s, offset);
+    return m_segments[l.index].state(l.s, offset);
   }
 
-  real_type ClothoidListBase::length_ISO(real_type offset) const noexcept {
+  real_type ClothoidListBase::length(real_type offset) const noexcept {
     real_type L = 0;
     for (const ClothoidCurve &c : segments()) {
-      L += c.length_ISO(offset);
+      L += c.length(offset);
     }
     return L;
   }
@@ -851,47 +864,47 @@ namespace clothoids {
   // -- ClothoidListBase: offset curve (SAE) ---------------------------------------------------------------------------
 
   Vec2 ClothoidListBase::eval_SAE(real_type s, real_type offset) const noexcept {
-    return eval_ISO(s, -offset);
+    return eval(s, -offset);
   }
 
   Vec2 ClothoidListBase::eval_SAE_D(real_type s, real_type offset) const noexcept {
-    return eval_ISO_D(s, -offset);
+    return eval_D(s, -offset);
   }
 
   Vec2 ClothoidListBase::eval_SAE_DD(real_type s, real_type offset) const noexcept {
-    return eval_ISO_DD(s, -offset);
+    return eval_DD(s, -offset);
   }
 
   Vec2 ClothoidListBase::eval_SAE_DDD(real_type s, real_type offset) const noexcept {
-    return eval_ISO_DDD(s, -offset);
+    return eval_DDD(s, -offset);
   }
 
   CurveState ClothoidListBase::state_SAE(real_type s, real_type offset) const noexcept {
-    return state_ISO(s, -offset);
+    return state(s, -offset);
   }
 
   real_type ClothoidListBase::length_SAE(real_type offset) const noexcept {
-    return length_ISO(-offset);
+    return length(-offset);
   }
 
   // -- ClothoidListBase: closest point --------------------------------------------------------------------------------
 
-  ClosestPoint ClothoidListBase::closest_point_ISO(real_type qx, real_type qy, real_type offset) const noexcept {
+  ClosestPoint ClothoidListBase::closest_point(real_type qx, real_type qy, real_type offset) const noexcept {
     const std::size_t k = last();
     return closest_point_in(qx, qy, offset, { 0, 0 }, { k, m_segments[k].length() });
   }
 
   ClosestPoint ClothoidListBase::closest_point_SAE(real_type qx, real_type qy, real_type offset) const noexcept {
-    ClosestPoint r = closest_point_ISO(qx, qy, -offset);
+    ClosestPoint r = closest_point(qx, qy, -offset);
     r.t            = -r.t;
     return r;
   }
 
-  ClosestPoint ClothoidListBase::closest_point_in_range_ISO(real_type qx,
-                                                            real_type qy,
-                                                            std::size_t first_segment,
-                                                            std::size_t last_segment,
-                                                            real_type offset) const noexcept {
+  ClosestPoint ClothoidListBase::closest_point_in_range(real_type qx,
+                                                        real_type qy,
+                                                        std::size_t first_segment,
+                                                        std::size_t last_segment,
+                                                        real_type offset) const noexcept {
     CLOTHOIDS_ASSERT(first_segment < m_size && last_segment < m_size);
     auto range = [&](std::size_t first, std::size_t last) noexcept {
       return closest_point_in(qx, qy, offset, { first, 0 }, { last, m_segments[last].length() });
@@ -910,16 +923,16 @@ namespace clothoids {
                                                             std::size_t first_segment,
                                                             std::size_t last_segment,
                                                             real_type offset) const noexcept {
-    ClosestPoint r = closest_point_in_range_ISO(qx, qy, first_segment, last_segment, -offset);
+    ClosestPoint r = closest_point_in_range(qx, qy, first_segment, last_segment, -offset);
     r.t            = -r.t;
     return r;
   }
 
-  ClosestPoint ClothoidListBase::closest_point_in_s_range_ISO(real_type qx,
-                                                              real_type qy,
-                                                              real_type s_begin,
-                                                              real_type s_end,
-                                                              real_type offset) const noexcept {
+  ClosestPoint ClothoidListBase::closest_point_in_s_range(real_type qx,
+                                                          real_type qy,
+                                                          real_type s_begin,
+                                                          real_type s_end,
+                                                          real_type offset) const noexcept {
     CLOTHOIDS_ASSERT(!empty());
     const real_type L = length();
     auto range        = [&](real_type a, real_type b) noexcept {  // 0 <= a <= b <= L
@@ -931,7 +944,7 @@ namespace clothoids {
                    std::clamp(std::max(s_begin, s_end), real_type{ 0 }, L));
     }
     if (s_end - s_begin >= L) {
-      return closest_point_ISO(qx, qy, offset);
+      return closest_point(qx, qy, offset);
     }
     const real_type a = wrap(s_begin);
     const real_type b = wrap(s_end);
@@ -948,7 +961,7 @@ namespace clothoids {
                                                               real_type s_begin,
                                                               real_type s_end,
                                                               real_type offset) const noexcept {
-    ClosestPoint r = closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, -offset);
+    ClosestPoint r = closest_point_in_s_range(qx, qy, s_begin, s_end, -offset);
     r.t            = -r.t;
     return r;
   }
@@ -1004,7 +1017,7 @@ namespace clothoids {
         }
         return m_out.add({ m_s1 + x.s1,
                            m_s2 + x.s2,
-                           m_c1->eval_ISO(x.s1, m_offset),
+                           m_c1->eval(x.s1, m_offset),
                            m_i,
                            m_j,
                            x.overlap,
@@ -1054,13 +1067,13 @@ namespace clothoids {
 
   }  // namespace
 
-  IntersectionResult ClothoidListBase::intersect(const ClothoidListBase *other_list,
-                                                 const ClothoidCurve *other_curve,
-                                                 std::span<Intersection> out,
-                                                 real_type offset,
-                                                 real_type other_offset,
-                                                 bool stop_at_first,
-                                                 CollisionHint *hint) const noexcept {
+  IntersectionResult ClothoidListBase::intersect_impl(const ClothoidListBase *other_list,
+                                                      const ClothoidCurve *other_curve,
+                                                      std::span<Intersection> out,
+                                                      real_type offset,
+                                                      real_type other_offset,
+                                                      bool stop_at_first,
+                                                      CollisionHint *hint) const noexcept {
     detail::IntersectionCollector collector(out, stop_at_first);
     const std::size_t n2 = other_list != nullptr ? other_list->m_size : 1;
     if (m_size == 0 || n2 == 0) {
@@ -1196,84 +1209,84 @@ namespace clothoids {
     return finish();
   }
 
-  IntersectionResult ClothoidListBase::intersect_ISO(const ClothoidListBase &other,
-                                                     std::span<Intersection> out,
-                                                     real_type offset,
-                                                     real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, out, offset, other_offset, false, nullptr);
+  IntersectionResult ClothoidListBase::intersect(const ClothoidListBase &other,
+                                                 std::span<Intersection> out,
+                                                 real_type offset,
+                                                 real_type other_offset) const noexcept {
+    return intersect_impl(&other, nullptr, out, offset, other_offset, false, nullptr);
   }
 
   IntersectionResult ClothoidListBase::intersect_SAE(const ClothoidListBase &other,
                                                      std::span<Intersection> out,
                                                      real_type offset,
                                                      real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, out, -offset, -other_offset, false, nullptr);
+    return intersect_impl(&other, nullptr, out, -offset, -other_offset, false, nullptr);
   }
 
-  IntersectionResult ClothoidListBase::intersect_ISO(const ClothoidCurve &other,
-                                                     std::span<Intersection> out,
-                                                     real_type offset,
-                                                     real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, out, offset, other_offset, false, nullptr);
+  IntersectionResult ClothoidListBase::intersect(const ClothoidCurve &other,
+                                                 std::span<Intersection> out,
+                                                 real_type offset,
+                                                 real_type other_offset) const noexcept {
+    return intersect_impl(nullptr, &other, out, offset, other_offset, false, nullptr);
   }
 
   IntersectionResult ClothoidListBase::intersect_SAE(const ClothoidCurve &other,
                                                      std::span<Intersection> out,
                                                      real_type offset,
                                                      real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, out, -offset, -other_offset, false, nullptr);
+    return intersect_impl(nullptr, &other, out, -offset, -other_offset, false, nullptr);
   }
 
-  bool ClothoidListBase::collision_ISO(const ClothoidListBase &other,
-                                       real_type offset,
-                                       real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, {}, offset, other_offset, true, nullptr).count > 0;
+  bool ClothoidListBase::collision(const ClothoidListBase &other,
+                                   real_type offset,
+                                   real_type other_offset) const noexcept {
+    return intersect_impl(&other, nullptr, {}, offset, other_offset, true, nullptr).count > 0;
   }
 
   bool ClothoidListBase::collision_SAE(const ClothoidListBase &other,
                                        real_type offset,
                                        real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, {}, -offset, -other_offset, true, nullptr).count > 0;
+    return intersect_impl(&other, nullptr, {}, -offset, -other_offset, true, nullptr).count > 0;
   }
 
-  bool ClothoidListBase::collision_ISO(const ClothoidCurve &other,
-                                       real_type offset,
-                                       real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, {}, offset, other_offset, true, nullptr).count > 0;
+  bool ClothoidListBase::collision(const ClothoidCurve &other,
+                                   real_type offset,
+                                   real_type other_offset) const noexcept {
+    return intersect_impl(nullptr, &other, {}, offset, other_offset, true, nullptr).count > 0;
   }
 
   bool ClothoidListBase::collision_SAE(const ClothoidCurve &other,
                                        real_type offset,
                                        real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, {}, -offset, -other_offset, true, nullptr).count > 0;
+    return intersect_impl(nullptr, &other, {}, -offset, -other_offset, true, nullptr).count > 0;
   }
 
-  bool ClothoidListBase::collision_ISO(const ClothoidListBase &other,
-                                       CollisionHint &hint,
-                                       real_type offset,
-                                       real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, {}, offset, other_offset, true, &hint).count > 0;
+  bool ClothoidListBase::collision(const ClothoidListBase &other,
+                                   CollisionHint &hint,
+                                   real_type offset,
+                                   real_type other_offset) const noexcept {
+    return intersect_impl(&other, nullptr, {}, offset, other_offset, true, &hint).count > 0;
   }
 
   bool ClothoidListBase::collision_SAE(const ClothoidListBase &other,
                                        CollisionHint &hint,
                                        real_type offset,
                                        real_type other_offset) const noexcept {
-    return intersect(&other, nullptr, {}, -offset, -other_offset, true, &hint).count > 0;
+    return intersect_impl(&other, nullptr, {}, -offset, -other_offset, true, &hint).count > 0;
   }
 
-  bool ClothoidListBase::collision_ISO(const ClothoidCurve &other,
-                                       CollisionHint &hint,
-                                       real_type offset,
-                                       real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, {}, offset, other_offset, true, &hint).count > 0;
+  bool ClothoidListBase::collision(const ClothoidCurve &other,
+                                   CollisionHint &hint,
+                                   real_type offset,
+                                   real_type other_offset) const noexcept {
+    return intersect_impl(nullptr, &other, {}, offset, other_offset, true, &hint).count > 0;
   }
 
   bool ClothoidListBase::collision_SAE(const ClothoidCurve &other,
                                        CollisionHint &hint,
                                        real_type offset,
                                        real_type other_offset) const noexcept {
-    return intersect(nullptr, &other, {}, -offset, -other_offset, true, &hint).count > 0;
+    return intersect_impl(nullptr, &other, {}, -offset, -other_offset, true, &hint).count > 0;
   }
 
   // -- ClothoidListBase: spatial index --------------------------------------------------------------------------------
@@ -1293,27 +1306,27 @@ namespace clothoids {
     return box;
   }
 
-  BoundingBox ClothoidListBase::bounding_box_ISO(real_type offset) const noexcept {
+  BoundingBox ClothoidListBase::bounding_box(real_type offset) const noexcept {
     if (offset == 0) {
       return bounding_box();
     }
     BoundingBox box;
     for (const ClothoidCurve &c : segments()) {
-      box = merge(box, c.bounding_box_ISO(offset));
+      box = merge(box, c.bounding_box(offset));
     }
     return box;
   }
 
   BoundingBox ClothoidListBase::bounding_box_SAE(real_type offset) const noexcept {
-    return bounding_box_ISO(-offset);
+    return bounding_box(-offset);
   }
 
   // -- ClothoidListBase: sampling -------------------------------------------------------------------------------------
 
-  SampleResult ClothoidListBase::sample_ISO(real_type max_angle,
-                                            real_type max_length,
-                                            std::span<real_type> out,
-                                            real_type offset) const noexcept {
+  SampleResult ClothoidListBase::sample(real_type max_angle,
+                                        real_type max_length,
+                                        std::span<real_type> out,
+                                        real_type offset) const noexcept {
     CLOTHOIDS_ASSERT(!empty());
     // Each segment writes its abscissae over the last one of the previous segment, its abscissa 0, and they are moved
     // to the abscissae of the list.
@@ -1321,7 +1334,7 @@ namespace clothoids {
     for (std::size_t k = 0; k < m_size; ++k) {
       const ClothoidCurve &c = m_segments[k];
       const std::size_t pos  = count - 1;
-      const SampleResult r   = c.sample_ISO(max_angle, max_length, out.subspan(std::min(pos, out.size())), offset);
+      const SampleResult r   = c.sample(max_angle, max_length, out.subspan(std::min(pos, out.size())), offset);
       if (r.status == Status::invalid_input) {
         return { r.status, 0 };
       }
@@ -1337,7 +1350,7 @@ namespace clothoids {
                                             real_type max_length,
                                             std::span<real_type> out,
                                             real_type offset) const noexcept {
-    return sample_ISO(max_angle, max_length, out, -offset);
+    return sample(max_angle, max_length, out, -offset);
   }
 
   // -- ClothoidListBase: transformations ------------------------------------------------------------------------------
@@ -1572,7 +1585,7 @@ namespace clothoids {
       const ClothoidCurve &c = m_segments[k];
       const real_type theta0 = unwrap_angle(c.theta_begin(), m_segments[k - 1].theta_end());
       if (theta0 != c.theta_begin()) {
-        m_segments[k] = ClothoidCurve(c.x_begin(), c.y_begin(), theta0, c.kappa_begin(), c.dkappa(), c.length());
+        m_segments[k] = ClothoidCurve({ c.x_begin(), c.y_begin(), theta0, c.kappa_begin() }, c.dkappa(), c.length());
         update_index(k);
       }
     }
@@ -1614,10 +1627,10 @@ namespace clothoids {
       if (lo > 0 || hi < c.length()) {
         ClothoidCurve part = c;
         part.trim(lo, hi);
-        r = part.closest_point_ISO(qx, qy, offset);
+        r = part.closest_point(qx, qy, offset);
         r.s += lo;
       } else {
-        r = c.closest_point_ISO(qx, qy, offset);
+        r = c.closest_point(qx, qy, offset);
       }
       r.s += m_s[k];
       r.segment = k;
@@ -1670,7 +1683,7 @@ namespace clothoids {
     auto start_distance = [&](std::size_t k) noexcept {
       const ClothoidCurve &c = m_segments[k];
       if (k == first.index && first.s > 0) {
-        const Vec2 p = c.eval_ISO(first.s, offset);
+        const Vec2 p = c.eval(first.s, offset);
         return std::hypot(p.x - qx, p.y - qy);
       }
       const real_type th = c.theta_begin();
@@ -1782,13 +1795,11 @@ namespace clothoids {
 
   Status ClothoidList::build_G2(std::span<const real_type> x,
                                 std::span<const real_type> y,
-                                real_type theta_init,
-                                real_type kappa_init,
-                                real_type theta_end,
-                                real_type kappa_end,
+                                const EndCondition &begin,
+                                const EndCondition &end,
                                 const SplineOptions &options) noexcept {
     return with_workspace(x.size(), [&](std::span<real_type> ws) noexcept {
-      return build_G2(x, y, theta_init, kappa_init, theta_end, kappa_end, ws, options);
+      return build_G2(x, y, begin, end, ws, options);
     });
   }
 
@@ -1854,6 +1865,66 @@ namespace clothoids {
     m_segment_storage  = nullptr;
     m_abscissa_storage = nullptr;
     m_index_storage    = nullptr;
+  }
+
+  // -- ClothoidList: results in vectors -------------------------------------------------------------------------------
+
+  namespace {
+
+    // Runs a query that writes to a span, with a span large enough for all its results.
+    template <typename T, typename Query>
+    std::vector<T> all_results(std::size_t guess, Query &&query) {
+      std::vector<T> out(guess);
+      auto r = query(std::span<T>(out));
+      if (r.status == Status::capacity_exceeded) {
+        out.resize(r.count);
+        r = query(std::span<T>(out));
+      }
+      out.resize(r.status == Status::ok ? r.count : 0);
+      return out;
+    }
+
+  }  // namespace
+
+  std::vector<Intersection> ClothoidList::intersect(const ClothoidListBase &other,
+                                                    real_type offset,
+                                                    real_type other_offset) const {
+    return all_results<Intersection>(16, [&](std::span<Intersection> out) {
+      return ClothoidListBase::intersect(other, out, offset, other_offset);
+    });
+  }
+
+  std::vector<Intersection> ClothoidList::intersect_SAE(const ClothoidListBase &other,
+                                                        real_type offset,
+                                                        real_type other_offset) const {
+    return intersect(other, -offset, -other_offset);
+  }
+
+  std::vector<Intersection> ClothoidList::intersect(const ClothoidCurve &other,
+                                                    real_type offset,
+                                                    real_type other_offset) const {
+    return all_results<Intersection>(16, [&](std::span<Intersection> out) {
+      return ClothoidListBase::intersect(other, out, offset, other_offset);
+    });
+  }
+
+  std::vector<Intersection> ClothoidList::intersect_SAE(const ClothoidCurve &other,
+                                                        real_type offset,
+                                                        real_type other_offset) const {
+    return intersect(other, -offset, -other_offset);
+  }
+
+  std::vector<real_type> ClothoidList::sample(real_type max_angle, real_type max_length, real_type offset) const {
+    if (empty()) {
+      return {};
+    }
+    return all_results<real_type>(64, [&](std::span<real_type> out) {
+      return ClothoidListBase::sample(max_angle, max_length, out, offset);
+    });
+  }
+
+  std::vector<real_type> ClothoidList::sample_SAE(real_type max_angle, real_type max_length, real_type offset) const {
+    return sample(max_angle, max_length, -offset);
   }
 
   // -- FixedClothoidList ----------------------------------------------------------------------------------------------

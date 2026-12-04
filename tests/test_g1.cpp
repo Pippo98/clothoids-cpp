@@ -16,7 +16,7 @@ TEST_CASE("G1 interpolation matches the original library", "[g1]") {
   for (const auto &row : reference::g1) {
     INFO("theta0 = " << row.theta0 << " theta1 = " << row.theta1 << " from (" << row.x0 << "," << row.y0 << ") to ("
                      << row.x1 << "," << row.y1 << ")");
-    const auto r = build_G1(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
+    const auto r = build_G1({ row.x0, row.y0, row.theta0 }, { row.x1, row.y1, row.theta1 });
     REQUIRE(r.ok() == (row.ok == 1));
     if (!r.ok()) {
       continue;
@@ -33,7 +33,7 @@ TEST_CASE("G1 interpolation matches the original library", "[g1]") {
     CHECK(test::angle_distance(c.theta_end(), row.theta1) < 1e-10);
     CHECK(c.theta_begin() == row.theta0);
 
-    const auto d = build_G1_D(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
+    const auto d = build_G1_D({ row.x0, row.y0, row.theta0 }, { row.x1, row.y1, row.theta1 });
     REQUIRE(d.ok());
     CHECK(test::scaled_error(d.curve.length(), row.length) < 1e-10);
     const clothoids::G1Derivatives &D = d.derivatives;
@@ -52,10 +52,10 @@ TEST_CASE("G1 derivatives agree with finite differences", "[g1]") {
   for (double th0 : { -2.0, -0.3, 0.0, 1.1 }) {
     for (double th1 : { -1.4, 0.2, 2.5 }) {
       INFO("theta0 = " << th0 << " theta1 = " << th1);
-      const auto d = build_G1_D(-1, 0.5, th0, 2, 1, th1);
+      const auto d = build_G1_D({ -1, 0.5, th0 }, { 2, 1, th1 });
       REQUIRE(d.ok());
       auto at = [&](double a, double b) {
-        const auto r = build_G1(-1, 0.5, a, 2, 1, b);
+        const auto r = build_G1({ -1, 0.5, a }, { 2, 1, b });
         REQUIRE(r.ok());
         return r.curve;
       };
@@ -92,9 +92,9 @@ TEST_CASE("G1 point derivatives agree with finite differences", "[g1]") {
                        << " theta1 = " << th1);
         const double a = phi + th0;  // angles relative to the chord as in the angle test
         const double b = phi + th1;
-        const auto d   = build_G1_D(ch.x0, ch.y0, a, ch.x1, ch.y1, b);
+        const auto d   = build_G1_D({ ch.x0, ch.y0, a }, { ch.x1, ch.y1, b });
         REQUIRE(d.ok());
-        const auto dd = clothoids::build_G1_DD(ch.x0, ch.y0, a, ch.x1, ch.y1, b);
+        const auto dd = clothoids::build_G1_DD({ ch.x0, ch.y0, a }, { ch.x1, ch.y1, b });
         REQUIRE(dd.ok());
         const clothoids::G1PointDerivatives &P = d.point_derivatives;
         // derivative of every quantity with respect to coordinate k (x0, y0, x1, y1) by central differences
@@ -103,8 +103,8 @@ TEST_CASE("G1 point derivatives agree with finite differences", "[g1]") {
           double m[4] = { ch.x0, ch.y0, ch.x1, ch.y1 };
           p[k] += h;
           m[k] -= h;
-          const auto cp = build_G1(p[0], p[1], a, p[2], p[3], b);
-          const auto cm = build_G1(m[0], m[1], a, m[2], m[3], b);
+          const auto cp = build_G1({ p[0], p[1], a }, { p[2], p[3], b });
+          const auto cm = build_G1({ m[0], m[1], a }, { m[2], m[3], b });
           REQUIRE(cp.ok());
           REQUIRE(cm.ok());
           auto pick = [k](const clothoids::PointSensitivity &s) {
@@ -143,7 +143,7 @@ TEST_CASE("G1 second derivatives match the original library", "[g1]") {
   for (const auto &row : reference::g1_dd) {
     INFO("theta0 = " << row.theta0 << " theta1 = " << row.theta1 << " from (" << row.x0 << "," << row.y0 << ") to ("
                      << row.x1 << "," << row.y1 << ")");
-    const auto r = clothoids::build_G1_DD(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
+    const auto r = clothoids::build_G1_DD({ row.x0, row.y0, row.theta0 }, { row.x1, row.y1, row.theta1 });
     REQUIRE(r.ok() == (row.ok == 1));
     if (!r.ok()) {
       continue;
@@ -168,9 +168,9 @@ TEST_CASE("G1 second derivatives agree with finite differences of the first ones
   for (double th0 : { -2.0, -0.3, 0.0, 1.1, 2.9 }) {
     for (double th1 : { -2.8, -1.4, 0.2, 2.5 }) {
       INFO("theta0 = " << th0 << " theta1 = " << th1);
-      const auto dd = clothoids::build_G1_DD(-1, 0.5, th0, 2, 1, th1);
+      const auto dd = clothoids::build_G1_DD({ -1, 0.5, th0 }, { 2, 1, th1 });
       REQUIRE(dd.ok());
-      const auto d = build_G1_D(-1, 0.5, th0, 2, 1, th1);
+      const auto d = build_G1_D({ -1, 0.5, th0 }, { 2, 1, th1 });
       REQUIRE(d.ok());
       // same solution and first derivatives as build_G1_D
       CHECK(dd.curve.length() == d.curve.length());
@@ -178,7 +178,7 @@ TEST_CASE("G1 second derivatives agree with finite differences of the first ones
       CHECK(dd.derivatives.kappa1.d_theta1 == d.derivatives.kappa1.d_theta1);
 
       auto at = [&](double a, double b) {
-        const auto r = build_G1_D(-1, 0.5, a, 2, 1, b);
+        const auto r = build_G1_D({ -1, 0.5, a }, { 2, 1, b });
         REQUIRE(r.ok());
         return r.derivatives;
       };
@@ -210,32 +210,32 @@ TEST_CASE("G1 second derivatives agree with finite differences of the first ones
 
 TEST_CASE("G1 special and invalid configurations", "[g1]") {
   SECTION("straight line") {
-    const auto r = build_G1(0, 0, 0.4, 3 * std::cos(0.4), 3 * std::sin(0.4), 0.4);
+    const auto r = build_G1({ 0, 0, 0.4 }, { 3 * std::cos(0.4), 3 * std::sin(0.4), 0.4 });
     REQUIRE(r.ok());
     CHECK_THAT(r.curve.length(), WithinAbs(3, 1e-12));
     CHECK_THAT(r.curve.kappa_begin(), WithinAbs(0, 1e-12));
     CHECK_THAT(r.curve.dkappa(), WithinAbs(0, 1e-12));
   }
   SECTION("circle arc") {
-    const auto r = build_G1(1, 0, clothoids::half_pi, -1, 0, -clothoids::half_pi);
+    const auto r = build_G1({ 1, 0, clothoids::half_pi }, { -1, 0, -clothoids::half_pi });
     REQUIRE(r.ok());
     CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-12));
     CHECK_THAT(r.curve.dkappa(), WithinAbs(0, 1e-12));
     CHECK_THAT(r.curve.length(), WithinAbs(clothoids::pi, 1e-12));
   }
   SECTION("angles are taken modulo 2 pi") {
-    const auto a = build_G1(0, 0, 0.3, 1, 1, -0.2);
-    const auto b = build_G1(0, 0, 0.3 + clothoids::two_pi, 1, 1, -0.2 - 2 * clothoids::two_pi);
+    const auto a = build_G1({ 0, 0, 0.3 }, { 1, 1, -0.2 });
+    const auto b = build_G1({ 0, 0, 0.3 + clothoids::two_pi }, { 1, 1, -0.2 - 2 * clothoids::two_pi });
     REQUIRE(a.ok());
     REQUIRE(b.ok());
     CHECK_THAT(a.curve.length(), WithinAbs(b.curve.length(), 1e-12));
   }
   SECTION("coincident points") {
-    CHECK(build_G1(1, 1, 0, 1, 1, 0).status == Status::invalid_input);
-    CHECK(build_G1_D(1, 1, 0, 1, 1, 0).status == Status::invalid_input);
+    CHECK(build_G1({ 1, 1, 0 }, { 1, 1, 0 }).status == Status::invalid_input);
+    CHECK(build_G1_D({ 1, 1, 0 }, { 1, 1, 0 }).status == Status::invalid_input);
   }
   SECTION("not a number") {
-    CHECK_FALSE(build_G1(0, 0, std::nan(""), 1, 0, 0).ok());
-    CHECK_FALSE(build_G1(0, 0, 0, std::nan(""), 0, 0).ok());
+    CHECK_FALSE(build_G1({ 0, 0, std::nan("") }, { 1, 0, 0 }).ok());
+    CHECK_FALSE(build_G1({ 0, 0, 0 }, { std::nan(""), 0, 0 }).ok());
   }
 }

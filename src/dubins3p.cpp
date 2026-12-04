@@ -199,8 +199,8 @@ namespace clothoids {
     Pair evaluate(Problem &P, real_type thetam) noexcept {
       Pair r;
       r.thetam   = thetam;
-      r.paths[0] = build_dubins(P.xi, P.yi, P.thetai, P.xm, P.ym, thetam, P.k_max);
-      r.paths[1] = build_dubins(P.xm, P.ym, thetam, P.xf, P.yf, P.thetaf, P.k_max);
+      r.paths[0] = build_dubins({ P.xi, P.yi, P.thetai }, { P.xm, P.ym, thetam }, P.k_max);
+      r.paths[1] = build_dubins({ P.xm, P.ym, thetam }, { P.xf, P.yf, P.thetaf }, P.k_max);
       r.len      = r.paths[0].length() + r.paths[1].length();
       r.len_D    = r.paths[0].length_gradient.d_theta1 + r.paths[1].length_gradient.d_theta0;
       ++P.evaluations;
@@ -307,8 +307,8 @@ namespace clothoids {
         return A.paths[0].type == B.paths[0].type && A.paths[1].type == B.paths[1].type && A.len_D * B.len_D <= 0;
       };
       auto derivative = [&](real_type theta) noexcept {
-        const DubinsResult D0 = build_dubins(P.xi, P.yi, P.thetai, P.xm, P.ym, theta, P.k_max);
-        const DubinsResult D1 = build_dubins(P.xm, P.ym, theta, P.xf, P.yf, P.thetaf, P.k_max);
+        const DubinsResult D0 = build_dubins({ P.xi, P.yi, P.thetai }, { P.xm, P.ym, theta }, P.k_max);
+        const DubinsResult D1 = build_dubins({ P.xm, P.ym, theta }, { P.xf, P.yf, P.thetaf }, P.k_max);
         ++P.evaluations;
         return D0.length_gradient.d_theta1 + D1.length_gradient.d_theta0;
       };
@@ -500,16 +500,14 @@ namespace clothoids {
 
   }  // namespace
 
-  Dubins3pResult build_dubins_3p(real_type xi,
-                                 real_type yi,
-                                 real_type thetai,
-                                 real_type xm,
-                                 real_type ym,
-                                 real_type xf,
-                                 real_type yf,
-                                 real_type thetaf,
+  Dubins3pResult build_dubins_3p(const Pose &start,
+                                 const Vec2 &middle,
+                                 const Pose &goal,
                                  real_type k_max,
                                  const Dubins3pOptions &options) noexcept {
+    const auto [xi, yi, thetai] = start;
+    const auto [xm, ym]         = middle;
+    const auto [xf, yf, thetaf] = goal;
     Dubins3pResult r;
     for (const real_type v : { xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max }) {
       if (!std::isfinite(v)) {

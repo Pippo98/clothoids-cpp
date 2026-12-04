@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <span>
+#include <vector>
 
 #include "clothoids/arcs.hpp"
 #include "clothoids/clothoid_curve.hpp"
@@ -94,7 +95,7 @@ namespace clothoids {
   };
 
   /// @brief The pair of segments where a collision check of two lists, or of a list and an arc, last found a
-  /// collision: see ClothoidListBase::collision_ISO(const ClothoidListBase &, CollisionHint &, real_type, real_type).
+  /// collision: see ClothoidListBase::collision(const ClothoidListBase &, CollisionHint &, real_type, real_type).
   ///
   /// Checks repeated on lists that move or change little mostly collide where they did before: a check with a hint
   /// solves that pair first, and stores in it the pair where it finds a collision. A hint is kept by the caller, one
@@ -188,60 +189,36 @@ namespace clothoids {
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const ClothoidListBase &other) noexcept;
 
-    /// @brief Appends the G1 clothoid from the end of the list to (x1, y1) with angle theta1, see build_G1().
-    /// @param x1 x coordinate of the final point.
-    /// @param y1 y coordinate of the final point.
-    /// @param theta1 Final tangent angle, in radians.
+    /// @brief Appends the G1 clothoid from the end of the list to p1, see build_G1().
+    /// @param p1 The final point and its tangent angle.
     /// @return The status of build_G1(), or that of push_back().
     /// @pre The list is not empty.
-    Status push_back_G1(real_type x1, real_type y1, real_type theta1) noexcept;
+    Status push_back_G1(const Pose &p1) noexcept;
 
-    /// @brief Appends the G1 clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see build_G1();
-    /// it is not checked that it starts where the list ends.
-    /// @param x0 x coordinate of the initial point.
-    /// @param y0 y coordinate of the initial point.
-    /// @param theta0 Initial tangent angle, in radians.
-    /// @param x1 x coordinate of the final point.
-    /// @param y1 y coordinate of the final point.
-    /// @param theta1 Final tangent angle, in radians.
+    /// @brief Appends the G1 clothoid from p0 to p1, see build_G1(); it is not checked that it starts where the list
+    /// ends.
+    /// @param p0 The initial point and its tangent angle.
+    /// @param p1 The final point and its tangent angle.
     /// @return The status of build_G1(), or that of push_back().
-    Status push_back_G1(real_type x0,
-                        real_type y0,
-                        real_type theta0,
-                        real_type x1,
-                        real_type y1,
-                        real_type theta1) noexcept;
+    Status push_back_G1(const Pose &p0, const Pose &p1) noexcept;
 
-    /// @brief Appends the segment from the end of the list to (x1, y1): a polyline grows by one vertex.
-    /// @param x1 x coordinate of the new vertex.
-    /// @param y1 y coordinate of the new vertex.
+    /// @brief Appends the segment from the end of the list to p1: a polyline grows by one vertex.
+    /// @param p1 The new vertex.
     /// @return Status::invalid_input when the point is the end of the list, or the status of push_back().
     /// @pre The list is not empty.
-    Status push_back_segment(real_type x1, real_type y1) noexcept;
+    Status push_back_segment(const Vec2 &p1) noexcept;
 
-    /// @brief Appends the biarc from the end of the list to (x1, y1) with angle theta1, see build_biarc().
-    /// @param x1 x coordinate of the final point.
-    /// @param y1 y coordinate of the final point.
-    /// @param theta1 Final tangent angle, in radians.
+    /// @brief Appends the biarc from the end of the list to p1, see build_biarc().
+    /// @param p1 The final point and its tangent angle.
     /// @return The status of build_biarc(), or that of push_back().
     /// @pre The list is not empty.
-    Status push_back_biarc(real_type x1, real_type y1, real_type theta1) noexcept;
+    Status push_back_biarc(const Pose &p1) noexcept;
 
-    /// @brief Appends the biarc from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see build_biarc(); it
-    /// is not checked that it starts where the list ends.
-    /// @param x0 x coordinate of the initial point.
-    /// @param y0 y coordinate of the initial point.
-    /// @param theta0 Initial tangent angle, in radians.
-    /// @param x1 x coordinate of the final point.
-    /// @param y1 y coordinate of the final point.
-    /// @param theta1 Final tangent angle, in radians.
+    /// @brief Appends the biarc from p0 to p1, see build_biarc(); it is not checked that it starts where the list ends.
+    /// @param p0 The initial point and its tangent angle.
+    /// @param p1 The final point and its tangent angle.
     /// @return The status of build_biarc(), or that of push_back().
-    Status push_back_biarc(real_type x0,
-                           real_type y0,
-                           real_type theta0,
-                           real_type x1,
-                           real_type y1,
-                           real_type theta1) noexcept;
+    Status push_back_biarc(const Pose &p0, const Pose &p1) noexcept;
 
     /// @}
 
@@ -337,19 +314,15 @@ namespace clothoids {
     /// solve_G2_3arc()).
     /// @param x x coordinates of the n >= 2 points.
     /// @param y y coordinates of the points, same size as x.
-    /// @param theta_init Angle at the first point.
-    /// @param kappa_init Curvature at the first point.
-    /// @param theta_end Angle at the last point.
-    /// @param kappa_end Curvature at the last point.
+    /// @param begin Angle and curvature at the first point.
+    /// @param end Angle and curvature at the last point.
     /// @param workspace At least list_workspace_size(n) reals of scratch memory.
     /// @param options Options of the spline solver.
     /// @return The status of spline_angles_G2(), build_G1() or solve_G2_3arc().
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
-                    real_type theta_init,
-                    real_type kappa_init,
-                    real_type theta_end,
-                    real_type kappa_end,
+                    const EndCondition &begin,
+                    const EndCondition &end,
                     std::span<real_type> workspace,
                     const SplineOptions &options = {}) noexcept;
 
@@ -385,17 +358,13 @@ namespace clothoids {
 
     /// @brief G2 list with a piecewise linear curvature: n - 1 segments, the curvature going linearly from kappa[k] to
     /// kappa[k + 1] on segment k, from abscissa s[k] to s[k + 1].
-    /// @param x0 x coordinate of the initial point.
-    /// @param y0 y coordinate of the initial point.
-    /// @param theta0 Initial tangent angle.
+    /// @param start The initial point and its tangent angle.
     /// @param s Abscissae of the n >= 2 breakpoints, increasing; only their differences matter.
     /// @param kappa Curvatures at the breakpoints, same size as s.
     /// @return Status::invalid_input when there are less than 2 breakpoints, the sizes differ or the abscissae do not
     ///         increase, Status::capacity_exceeded or Status::out_of_memory when the storage cannot hold the segments;
     ///         the list is unchanged then.
-    Status build_from_curvature(real_type x0,
-                                real_type y0,
-                                real_type theta0,
+    Status build_from_curvature(const Pose &start,
                                 std::span<const real_type> s,
                                 std::span<const real_type> kappa) noexcept;
 
@@ -466,6 +435,17 @@ namespace clothoids {
     /// @param i Index of the segment.
     /// @pre i < num_segments().
     [[nodiscard]] JointGap joint_gap(std::size_t i) const noexcept;
+
+    /// @brief Jumps where the end of the list meets its start, joint_gap(num_segments() - 1): zero for a curve that
+    /// closes with continuous angle and curvature, e.g. before make_closed().
+    /// @pre !empty().
+    [[nodiscard]] JointGap closing_gap() const noexcept;
+
+    /// @brief The largest absolute jump of each kind at the joints between consecutive segments, and where the list
+    /// closes when it is closed: all zero for a list continuous in position, angle and curvature (G2).
+    ///
+    /// Each component is the maximum over the joints of its own absolute value, so they can come from different joints.
+    [[nodiscard]] JointGap max_joint_gap() const noexcept;
 
     /// @}
 
@@ -600,32 +580,32 @@ namespace clothoids {
     /// @brief Point of the offset curve, eval(s) + offset normal(s).
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval(real_type s, real_type offset) const noexcept;
 
     /// @brief First derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_D(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_D(real_type s, real_type offset) const noexcept;
 
     /// @brief Second derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_DD(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_DD(real_type s, real_type offset) const noexcept;
 
     /// @brief Third derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_DDD(real_type s, real_type offset) const noexcept;
 
-    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state_ISO().
+    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state().
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] CurveState state_ISO(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] CurveState state(real_type s, real_type offset) const noexcept;
 
     /// @brief Length of the offset curve: the sum of the lengths of the offset curves of the segments, see
-    /// ClothoidCurve::length_ISO(); the gaps at the joints where the angle jumps are not counted. 0 for an empty list.
+    /// ClothoidCurve::length(); the gaps at the joints where the angle jumps are not counted. 0 for an empty list.
     /// @param offset Signed distance from the list, positive on the left.
-    [[nodiscard]] real_type length_ISO(real_type offset) const noexcept;
+    [[nodiscard]] real_type length(real_type offset) const noexcept;
 
     /// @}
 
@@ -653,12 +633,12 @@ namespace clothoids {
     /// @param offset Signed distance from the list, positive on the right.
     [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
 
-    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state_ISO().
+    /// @brief Point, angle and curvature of the offset curve, see ClothoidCurve::state().
     /// @param s Arc length abscissa of the list.
     /// @param offset Signed distance from the list, positive on the right.
     [[nodiscard]] CurveState state_SAE(real_type s, real_type offset) const noexcept;
 
-    /// @brief Length of the offset curve, see length_ISO().
+    /// @brief Length of the offset curve, see length().
     /// @param offset Signed distance from the list, positive on the right.
     [[nodiscard]] real_type length_SAE(real_type offset) const noexcept;
 
@@ -666,16 +646,16 @@ namespace clothoids {
 
     /// @name Closest point
     /// The point of the list, or of an offset curve, at minimum distance from a query point q, see
-    /// ClothoidCurve::closest_point_ISO(); s is the abscissa of the list and `segment` the index of the segment. The
+    /// ClothoidCurve::closest_point(); s is the abscissa of the list and `segment` the index of the segment. The
     /// list must not be empty. The search visits the segments whose bounding box can hold a closer point, through the
     /// spatial index when the list has it.
     /// @{
 
-    /// @brief Closest point of the offset curve eval_ISO(s, offset).
+    /// @brief Closest point of the offset curve eval(s, offset).
     /// @param qx x coordinate of the query point.
     /// @param qy y coordinate of the query point.
     /// @param offset Signed distance of the offset curve from the list, positive on the left.
-    [[nodiscard]] ClosestPoint closest_point_ISO(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+    [[nodiscard]] ClosestPoint closest_point(real_type qx, real_type qy, real_type offset = 0) const noexcept;
 
     /// @brief Closest point of the offset curve eval_SAE(s, offset).
     /// @param qx x coordinate of the query point.
@@ -683,7 +663,7 @@ namespace clothoids {
     /// @param offset Signed distance of the offset curve from the list, positive on the right.
     [[nodiscard]] ClosestPoint closest_point_SAE(real_type qx, real_type qy, real_type offset = 0) const noexcept;
 
-    /// @brief As closest_point_ISO(), on the segments first_segment, ..., last_segment.
+    /// @brief As closest_point(), on the segments first_segment, ..., last_segment.
     ///
     /// On a closed list first_segment > last_segment selects the segments from first_segment to the last one and
     /// from the first one to last_segment.
@@ -693,26 +673,26 @@ namespace clothoids {
     /// @param last_segment Index of the last segment of the range.
     /// @param offset Signed distance of the offset curve from the list, positive on the left.
     /// @pre first_segment and last_segment are less than num_segments(); first_segment <= last_segment on an open list.
-    [[nodiscard]] ClosestPoint closest_point_in_range_ISO(real_type qx,
-                                                          real_type qy,
-                                                          std::size_t first_segment,
-                                                          std::size_t last_segment,
-                                                          real_type offset = 0) const noexcept;
+    [[nodiscard]] ClosestPoint closest_point_in_range(real_type qx,
+                                                      real_type qy,
+                                                      std::size_t first_segment,
+                                                      std::size_t last_segment,
+                                                      real_type offset = 0) const noexcept;
 
-    /// @brief As closest_point_in_range_ISO(), with the SAE convention.
+    /// @brief As closest_point_in_range(), with the SAE convention.
     /// @param qx x coordinate of the query point.
     /// @param qy y coordinate of the query point.
     /// @param first_segment Index of the first segment of the range.
     /// @param last_segment Index of the last segment of the range.
     /// @param offset Signed distance of the offset curve from the list, positive on the right.
-    /// @pre As closest_point_in_range_ISO().
+    /// @pre As closest_point_in_range().
     [[nodiscard]] ClosestPoint closest_point_in_range_SAE(real_type qx,
                                                           real_type qy,
                                                           std::size_t first_segment,
                                                           std::size_t last_segment,
                                                           real_type offset = 0) const noexcept;
 
-    /// @brief As closest_point_ISO(), with the abscissa in [s_begin, s_end].
+    /// @brief As closest_point(), with the abscissa in [s_begin, s_end].
     ///
     /// On an open list the range is clipped to [0, length()]. On a closed list it is the part of the list from s_begin
     /// forward to s_end, wrapping at the closing point, and the whole list when s_end - s_begin >= length().
@@ -722,19 +702,19 @@ namespace clothoids {
     /// @param s_end Abscissa of the end of the range.
     /// @param offset Signed distance of the offset curve from the list, positive on the left.
     /// @pre s_begin <= s_end on an open list.
-    [[nodiscard]] ClosestPoint closest_point_in_s_range_ISO(real_type qx,
-                                                            real_type qy,
-                                                            real_type s_begin,
-                                                            real_type s_end,
-                                                            real_type offset = 0) const noexcept;
+    [[nodiscard]] ClosestPoint closest_point_in_s_range(real_type qx,
+                                                        real_type qy,
+                                                        real_type s_begin,
+                                                        real_type s_end,
+                                                        real_type offset = 0) const noexcept;
 
-    /// @brief As closest_point_in_s_range_ISO(), with the SAE convention.
+    /// @brief As closest_point_in_s_range(), with the SAE convention.
     /// @param qx x coordinate of the query point.
     /// @param qy y coordinate of the query point.
     /// @param s_begin Abscissa of the start of the range.
     /// @param s_end Abscissa of the end of the range.
     /// @param offset Signed distance of the offset curve from the list, positive on the right.
-    /// @pre As closest_point_in_s_range_ISO().
+    /// @pre As closest_point_in_s_range().
     [[nodiscard]] ClosestPoint closest_point_in_s_range_SAE(real_type qx,
                                                             real_type qy,
                                                             real_type s_begin,
@@ -745,65 +725,65 @@ namespace clothoids {
 
     /// @name Intersections
     /// The points common to two lists, or to a list and an arc, or to their offset curves, as in
-    /// ClothoidCurve::intersect_ISO(): s1 and segment1 refer to this list, s2 and segment2 to the other list (0 for an
+    /// ClothoidCurve::intersect(): s1 and segment1 refer to this list, s2 and segment2 to the other list (0 for an
     /// arc). Only the pairs of segments whose boxes, enlarged by the offsets, overlap are solved, found through the
     /// spatial indices when the lists have them (else all the pairs of boxes are compared). A point at a joint
     /// between two segments is reported once. Nothing is allocated.
     /// @{
 
-    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset).
+    /// @brief Intersections of the offset curves eval(s, offset) and other.eval(t, other_offset).
     /// @param other The other list.
     /// @param out Where the intersections are written, sorted by s1 and then s2.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the other list, positive on the left.
     /// @return The number of intersections; Status::capacity_exceeded when they do not fit in @p out.
-    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidListBase &other,
-                                                   std::span<Intersection> out,
-                                                   real_type offset       = 0,
-                                                   real_type other_offset = 0) const noexcept;
+    [[nodiscard]] IntersectionResult intersect(const ClothoidListBase &other,
+                                               std::span<Intersection> out,
+                                               real_type offset       = 0,
+                                               real_type other_offset = 0) const noexcept;
 
-    /// @brief As intersect_ISO(), with the offsets positive on the right.
+    /// @brief As intersect(), with the offsets positive on the right.
     /// @param other The other list.
     /// @param out Where the intersections are written.
     /// @param offset Offset of this list, positive on the right.
     /// @param other_offset Offset of the other list, positive on the right.
-    /// @return As intersect_ISO().
+    /// @return As intersect().
     [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidListBase &other,
                                                    std::span<Intersection> out,
                                                    real_type offset       = 0,
                                                    real_type other_offset = 0) const noexcept;
 
-    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset) of an arc.
+    /// @brief Intersections of the offset curves eval(s, offset) and other.eval(t, other_offset) of an arc.
     /// @param other The arc.
     /// @param out Where the intersections are written, sorted by s1 and then s2.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the arc, positive on the left.
-    /// @return As intersect_ISO().
-    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidCurve &other,
-                                                   std::span<Intersection> out,
-                                                   real_type offset       = 0,
-                                                   real_type other_offset = 0) const noexcept;
+    /// @return As intersect().
+    [[nodiscard]] IntersectionResult intersect(const ClothoidCurve &other,
+                                               std::span<Intersection> out,
+                                               real_type offset       = 0,
+                                               real_type other_offset = 0) const noexcept;
 
-    /// @brief As intersect_ISO() with an arc, with the offsets positive on the right.
+    /// @brief As intersect() with an arc, with the offsets positive on the right.
     /// @param other The arc.
     /// @param out Where the intersections are written.
     /// @param offset Offset of this list, positive on the right.
     /// @param other_offset Offset of the arc, positive on the right.
-    /// @return As intersect_ISO().
+    /// @return As intersect().
     [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidCurve &other,
                                                    std::span<Intersection> out,
                                                    real_type offset       = 0,
                                                    real_type other_offset = 0) const noexcept;
 
-    /// @brief True when the offset curves of intersect_ISO() have a point in common; it stops at the first one.
+    /// @brief True when the offset curves of intersect() have a point in common; it stops at the first one.
     /// @param other The other list.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the other list, positive on the left.
-    [[nodiscard]] bool collision_ISO(const ClothoidListBase &other,
-                                     real_type offset       = 0,
-                                     real_type other_offset = 0) const noexcept;
+    [[nodiscard]] bool collision(const ClothoidListBase &other,
+                                 real_type offset       = 0,
+                                 real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO(), with the offsets positive on the right.
+    /// @brief As collision(), with the offsets positive on the right.
     /// @param other The other list.
     /// @param offset Offset of this list, positive on the right.
     /// @param other_offset Offset of the other list, positive on the right.
@@ -811,15 +791,15 @@ namespace clothoids {
                                      real_type offset       = 0,
                                      real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO() with a list, with an arc.
+    /// @brief As collision() with a list, with an arc.
     /// @param other The arc.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the arc, positive on the left.
-    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
-                                     real_type offset       = 0,
-                                     real_type other_offset = 0) const noexcept;
+    [[nodiscard]] bool collision(const ClothoidCurve &other,
+                                 real_type offset       = 0,
+                                 real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO() with an arc, with the offsets positive on the right.
+    /// @brief As collision() with an arc, with the offsets positive on the right.
     /// @param other The arc.
     /// @param offset Offset of this list, positive on the right.
     /// @param other_offset Offset of the arc, positive on the right.
@@ -827,7 +807,7 @@ namespace clothoids {
                                      real_type offset       = 0,
                                      real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO(), for checks repeated on lists that move or change little: the pair of segments of
+    /// @brief As collision(), for checks repeated on lists that move or change little: the pair of segments of
     /// the hint is solved first, and a collision found is stored in the hint.
     ///
     /// The result is the same as without the hint; only the time to find a collision changes.
@@ -835,12 +815,12 @@ namespace clothoids {
     /// @param hint Where the last collision of these lists was found; updated when a collision is found.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the other list, positive on the left.
-    [[nodiscard]] bool collision_ISO(const ClothoidListBase &other,
-                                     CollisionHint &hint,
-                                     real_type offset       = 0,
-                                     real_type other_offset = 0) const noexcept;
+    [[nodiscard]] bool collision(const ClothoidListBase &other,
+                                 CollisionHint &hint,
+                                 real_type offset       = 0,
+                                 real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO() with a hint, with the offsets positive on the right.
+    /// @brief As collision() with a hint, with the offsets positive on the right.
     /// @param other The other list.
     /// @param hint Where the last collision of these lists was found; updated when a collision is found.
     /// @param offset Offset of this list, positive on the right.
@@ -850,17 +830,17 @@ namespace clothoids {
                                      real_type offset       = 0,
                                      real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO() with a list and a hint, with an arc: segment2 of the hint is 0.
+    /// @brief As collision() with a list and a hint, with an arc: segment2 of the hint is 0.
     /// @param other The arc.
     /// @param hint Where the last collision with the arc was found; updated when a collision is found.
     /// @param offset Offset of this list, positive on the left.
     /// @param other_offset Offset of the arc, positive on the left.
-    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
-                                     CollisionHint &hint,
-                                     real_type offset       = 0,
-                                     real_type other_offset = 0) const noexcept;
+    [[nodiscard]] bool collision(const ClothoidCurve &other,
+                                 CollisionHint &hint,
+                                 real_type offset       = 0,
+                                 real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO() with an arc and a hint, with the offsets positive on the right.
+    /// @brief As collision() with an arc and a hint, with the offsets positive on the right.
     /// @param other The arc.
     /// @param hint Where the last collision with the arc was found; updated when a collision is found.
     /// @param offset Offset of this list, positive on the right.
@@ -883,38 +863,38 @@ namespace clothoids {
     [[nodiscard]] BoundingBox bounding_box() const noexcept;
 
     /// @brief Smallest axis-aligned box containing the offset curves of the segments, see
-    /// ClothoidCurve::bounding_box_ISO(); empty for an empty list.
+    /// ClothoidCurve::bounding_box(); empty for an empty list.
     /// @param offset Signed distance of the offset curve from the list, positive on the left.
-    [[nodiscard]] BoundingBox bounding_box_ISO(real_type offset) const noexcept;
+    [[nodiscard]] BoundingBox bounding_box(real_type offset) const noexcept;
 
-    /// @brief As bounding_box_ISO(), with the offset positive on the right.
+    /// @brief As bounding_box(), with the offset positive on the right.
     /// @param offset Signed distance of the offset curve from the list, positive on the right.
     [[nodiscard]] BoundingBox bounding_box_SAE(real_type offset) const noexcept;
 
     /// @}
 
     /// @name Sampling
-    /// Abscissae of the list for drawing it, or an offset curve, as a polyline, see ClothoidCurve::sample_ISO(): from 0
+    /// Abscissae of the list for drawing it, or an offset curve, as a polyline, see ClothoidCurve::sample(): from 0
     /// to length(), with the breakpoints among them. The list must not be empty.
     /// @{
 
-    /// @brief Abscissae of the offset curve eval_ISO(s, offset).
+    /// @brief Abscissae of the offset curve eval(s, offset).
     /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
     /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
     /// @param out Where the abscissae are written, increasing.
     /// @param offset Signed distance of the offset curve from the list, positive on the left.
-    /// @return As ClothoidCurve::sample_ISO().
-    [[nodiscard]] SampleResult sample_ISO(real_type max_angle,
-                                          real_type max_length,
-                                          std::span<real_type> out,
-                                          real_type offset = 0) const noexcept;
+    /// @return As ClothoidCurve::sample().
+    [[nodiscard]] SampleResult sample(real_type max_angle,
+                                      real_type max_length,
+                                      std::span<real_type> out,
+                                      real_type offset = 0) const noexcept;
 
-    /// @brief As sample_ISO(), with the offset positive on the right.
+    /// @brief As sample(), with the offset positive on the right.
     /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
     /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
     /// @param out Where the abscissae are written, increasing.
     /// @param offset Signed distance of the offset curve from the list, positive on the right.
-    /// @return As ClothoidCurve::sample_ISO().
+    /// @return As ClothoidCurve::sample().
     [[nodiscard]] SampleResult sample_SAE(real_type max_angle,
                                           real_type max_length,
                                           std::span<real_type> out,
@@ -1025,13 +1005,13 @@ namespace clothoids {
                                                 SegmentLocation last) const noexcept;
     // Intersections with other_list, or with other_curve when other_list is null; out is empty for a collision test,
     // which stops at the first intersection, and then can start from the pair of segments of a hint.
-    [[nodiscard]] IntersectionResult intersect(const ClothoidListBase *other_list,
-                                               const ClothoidCurve *other_curve,
-                                               std::span<Intersection> out,
-                                               real_type offset,
-                                               real_type other_offset,
-                                               bool stop_at_first,
-                                               CollisionHint *hint) const noexcept;
+    [[nodiscard]] IntersectionResult intersect_impl(const ClothoidListBase *other_list,
+                                                    const ClothoidCurve *other_curve,
+                                                    std::span<Intersection> out,
+                                                    real_type offset,
+                                                    real_type other_offset,
+                                                    bool stop_at_first,
+                                                    CollisionHint *hint) const noexcept;
 
     ClothoidCurve *m_segments{ nullptr };
     real_type *m_s{ nullptr };  // m_s[i] = abscissa of the start of segment i
@@ -1112,17 +1092,13 @@ namespace clothoids {
     /// @brief As ClothoidListBase::build_G2() with end curvatures, allocating the workspace.
     /// @param x x coordinates of the n >= 2 points.
     /// @param y y coordinates of the points, same size as x.
-    /// @param theta_init Angle at the first point.
-    /// @param kappa_init Curvature at the first point.
-    /// @param theta_end Angle at the last point.
-    /// @param kappa_end Curvature at the last point.
+    /// @param begin Angle and curvature at the first point.
+    /// @param end Angle and curvature at the last point.
     /// @param options Options of the spline solver.
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
-                    real_type theta_init,
-                    real_type kappa_init,
-                    real_type theta_end,
-                    real_type kappa_end,
+                    const EndCondition &begin,
+                    const EndCondition &end,
                     const SplineOptions &options = {}) noexcept;
 
     /// @brief As ClothoidListBase::build_G2_cyclic(), allocating the workspace.
@@ -1145,6 +1121,77 @@ namespace clothoids {
 
     /// @}
 
+    /// @name Results of variable size in vectors
+    /// The queries of ClothoidListBase that write to caller-provided storage, plus overloads that return all their
+    /// results in a std::vector.
+    /// @{
+
+    using ClothoidListBase::intersect;
+    using ClothoidListBase::intersect_SAE;
+    using ClothoidListBase::sample;
+    using ClothoidListBase::sample_SAE;
+
+    /// @brief All the intersections of the offset curves of this list and another list, see
+    /// ClothoidListBase::intersect().
+    /// @param other The other list.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the other list, positive on the left.
+    /// @return The intersections, ordered as by ClothoidListBase::intersect().
+    /// @throw std::bad_alloc when the vector cannot be allocated; std::abort() without exceptions.
+    [[nodiscard]] std::vector<Intersection> intersect(const ClothoidListBase &other,
+                                                      real_type offset       = 0,
+                                                      real_type other_offset = 0) const;
+
+    /// @brief As intersect() with a list, with the offsets positive on the right.
+    /// @param other The other list.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the other list, positive on the right.
+    /// @return As intersect().
+    /// @throw std::bad_alloc As intersect().
+    [[nodiscard]] std::vector<Intersection> intersect_SAE(const ClothoidListBase &other,
+                                                          real_type offset       = 0,
+                                                          real_type other_offset = 0) const;
+
+    /// @brief All the intersections of the offset curves of this list and an arc, see ClothoidListBase::intersect().
+    /// @param other The arc.
+    /// @param offset Offset of this list, positive on the left.
+    /// @param other_offset Offset of the arc, positive on the left.
+    /// @return As intersect() with a list.
+    /// @throw std::bad_alloc As intersect() with a list.
+    [[nodiscard]] std::vector<Intersection> intersect(const ClothoidCurve &other,
+                                                      real_type offset       = 0,
+                                                      real_type other_offset = 0) const;
+
+    /// @brief As intersect() with an arc, with the offsets positive on the right.
+    /// @param other The arc.
+    /// @param offset Offset of this list, positive on the right.
+    /// @param other_offset Offset of the arc, positive on the right.
+    /// @return As intersect() with a list.
+    /// @throw std::bad_alloc As intersect() with a list.
+    [[nodiscard]] std::vector<Intersection> intersect_SAE(const ClothoidCurve &other,
+                                                          real_type offset       = 0,
+                                                          real_type other_offset = 0) const;
+
+    /// @brief The abscissae of all the sample points of ClothoidListBase::sample().
+    /// @param max_angle Largest turn of the tangent between two points, > 0.
+    /// @param max_length Largest distance along the curve between two points, > 0.
+    /// @param offset Signed distance of the offset curve from the list, positive on the left.
+    /// @return The abscissae; empty when a bound is not positive or the list is empty.
+    /// @throw std::bad_alloc As intersect() with a list.
+    [[nodiscard]] std::vector<real_type> sample(real_type max_angle, real_type max_length, real_type offset = 0) const;
+
+    /// @brief As sample() with a vector, with the offset positive on the right.
+    /// @param max_angle Largest turn of the tangent between two points, > 0.
+    /// @param max_length Largest distance along the curve between two points, > 0.
+    /// @param offset Signed distance of the offset curve from the list, positive on the right.
+    /// @return As sample() with a vector.
+    /// @throw std::bad_alloc As intersect() with a list.
+    [[nodiscard]] std::vector<real_type> sample_SAE(real_type max_angle,
+                                                    real_type max_length,
+                                                    real_type offset = 0) const;
+
+    /// @}
+
    private:
     Status reserve_storage(std::size_t nseg) noexcept override;
     void take_storage(ClothoidList &other) noexcept;
@@ -1156,7 +1203,7 @@ namespace clothoids {
   };
 
   /// @brief Clothoid list on caller-provided storage of fixed capacity; it never allocates.
-  class FixedClothoidList final : public ClothoidListBase {
+  class FixedClothoidList : public ClothoidListBase {
    public:
     /// @brief Empty list on the given storage, which must outlive the list.
     ///
@@ -1171,6 +1218,95 @@ namespace clothoids {
 
    private:
     Status reserve_storage(std::size_t nseg) noexcept override;
+  };
+
+  namespace detail {
+
+    /// @brief The storage of a StaticClothoidList: a base class, so that it is built before the FixedClothoidList
+    /// on it.
+    /// @tparam MaxSegments Capacity of the list, in segments.
+    /// @tparam MaxPoints Largest number of points of the G2 builders.
+    template <std::size_t MaxSegments, std::size_t MaxPoints>
+    struct StaticListStorage {
+      ClothoidListBuffer<MaxSegments> buffer;                               ///< Segments, abscissae and index.
+      std::array<real_type, list_workspace_size_v<MaxPoints>> workspace{};  ///< Workspace of the G2 builders.
+    };
+
+  }  // namespace detail
+
+  /// @brief Clothoid list that holds its storage and the workspace of its builders: a FixedClothoidList ready to use,
+  /// e.g. as a static variable on a microcontroller. It never allocates.
+  ///
+  /// The segments a builder makes from n points: n - 1 for build_G1(), build_G2() with end angles, build_G2_cyclic()
+  /// and build_G2_optimal(); n + 3 for build_G2() with end angles and curvatures; 2 (n - 1) for build_biarc_G1().
+  /// @tparam MaxSegments Capacity of the list, in segments; a power of two wastes no space in the spatial index.
+  /// @tparam MaxPoints Largest number of points of the builders that need a workspace (the G2 splines).
+  template <std::size_t MaxSegments, std::size_t MaxPoints = MaxSegments + 1>
+  class StaticClothoidList final : private detail::StaticListStorage<MaxSegments, MaxPoints>, public FixedClothoidList {
+   public:
+    /// @brief Empty list, with a spatial index.
+    StaticClothoidList() noexcept;
+
+    /// @brief Not copyable: the list points to its own storage. See assign().
+    StaticClothoidList(const StaticClothoidList &) = delete;
+    /// @brief Not copyable: the list points to its own storage. See assign().
+    StaticClothoidList &operator=(const StaticClothoidList &) = delete;
+
+    /// @name Building through points with the workspace of the list
+    /// The builders of ClothoidListBase, plus overloads that use the workspace held by the list.
+    /// @{
+
+    using ClothoidListBase::build_G2;
+    using ClothoidListBase::build_G2_cyclic;
+    using ClothoidListBase::build_G2_optimal;
+
+    /// @brief As ClothoidListBase::build_G2(), with the workspace of the list.
+    /// @param x x coordinates of the 2 <= n <= MaxPoints points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param options Options of the spline solver.
+    /// @return As ClothoidListBase::build_G2(); Status::capacity_exceeded when n > MaxPoints.
+    Status build_G2(std::span<const real_type> x,
+                    std::span<const real_type> y,
+                    real_type theta_init,
+                    real_type theta_end,
+                    const SplineOptions &options = {}) noexcept;
+
+    /// @brief As ClothoidListBase::build_G2() with end curvatures, with the workspace of the list.
+    /// @param x x coordinates of the 2 <= n <= MaxPoints points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param begin Angle and curvature at the first point.
+    /// @param end Angle and curvature at the last point.
+    /// @param options Options of the spline solver.
+    /// @return As the other build_G2().
+    Status build_G2(std::span<const real_type> x,
+                    std::span<const real_type> y,
+                    const EndCondition &begin,
+                    const EndCondition &end,
+                    const SplineOptions &options = {}) noexcept;
+
+    /// @brief As ClothoidListBase::build_G2_cyclic(), with the workspace of the list.
+    /// @param x x coordinates of the 3 <= n <= MaxPoints points; the last point must coincide with the first one.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param options Options of the spline solver.
+    /// @return As the other build_G2().
+    Status build_G2_cyclic(std::span<const real_type> x,
+                           std::span<const real_type> y,
+                           const SplineOptions &options = {}) noexcept;
+
+    /// @brief As ClothoidListBase::build_G2_optimal(), with the workspace of the list.
+    /// @param x x coordinates of the 2 <= n <= MaxPoints points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param target Functional to minimize.
+    /// @param options Options of the spline solver.
+    /// @return As the other build_G2().
+    Status build_G2_optimal(std::span<const real_type> x,
+                            std::span<const real_type> y,
+                            SplineTarget target,
+                            const SplineOptions &options = {}) noexcept;
+
+    /// @}
   };
 
   /// @brief Angles at the three points of the biarc through them, see three_point_angles().
@@ -1291,6 +1427,43 @@ namespace clothoids {
   inline std::size_t ClothoidListBase::last() const noexcept {
     CLOTHOIDS_ASSERT(!empty());
     return m_size - 1;
+  }
+
+  template <std::size_t MaxSegments, std::size_t MaxPoints>
+  StaticClothoidList<MaxSegments, MaxPoints>::StaticClothoidList() noexcept
+      : FixedClothoidList(this->buffer.segments, this->buffer.abscissae, this->buffer.index) {}
+
+  template <std::size_t MaxSegments, std::size_t MaxPoints>
+  Status StaticClothoidList<MaxSegments, MaxPoints>::build_G2(std::span<const real_type> x,
+                                                              std::span<const real_type> y,
+                                                              real_type theta_init,
+                                                              real_type theta_end,
+                                                              const SplineOptions &options) noexcept {
+    return ClothoidListBase::build_G2(x, y, theta_init, theta_end, this->workspace, options);
+  }
+
+  template <std::size_t MaxSegments, std::size_t MaxPoints>
+  Status StaticClothoidList<MaxSegments, MaxPoints>::build_G2(std::span<const real_type> x,
+                                                              std::span<const real_type> y,
+                                                              const EndCondition &begin,
+                                                              const EndCondition &end,
+                                                              const SplineOptions &options) noexcept {
+    return ClothoidListBase::build_G2(x, y, begin, end, this->workspace, options);
+  }
+
+  template <std::size_t MaxSegments, std::size_t MaxPoints>
+  Status StaticClothoidList<MaxSegments, MaxPoints>::build_G2_cyclic(std::span<const real_type> x,
+                                                                     std::span<const real_type> y,
+                                                                     const SplineOptions &options) noexcept {
+    return ClothoidListBase::build_G2_cyclic(x, y, this->workspace, options);
+  }
+
+  template <std::size_t MaxSegments, std::size_t MaxPoints>
+  Status StaticClothoidList<MaxSegments, MaxPoints>::build_G2_optimal(std::span<const real_type> x,
+                                                                      std::span<const real_type> y,
+                                                                      SplineTarget target,
+                                                                      const SplineOptions &options) noexcept {
+    return ClothoidListBase::build_G2_optimal(x, y, target, this->workspace, options);
   }
 
 }  // namespace clothoids

@@ -26,7 +26,7 @@ namespace clothoids {
 
     // Segment that ends at (x, y) with angle theta and curvature kappa.
     ClothoidCurve curve_ending_at(const CurveState &p, real_type dkappa, real_type length) noexcept {
-      ClothoidCurve c(p.x, p.y, p.theta, p.kappa, dkappa, length);
+      ClothoidCurve c({ p.x, p.y, p.theta, p.kappa }, dkappa, length);
       c.change_curvilinear_origin(-length, length);
       return c;
     }
@@ -207,7 +207,7 @@ namespace clothoids {
         s1 *= m_lambda;
         dk0 /= m_lambda * m_lambda;
         dk1 /= m_lambda * m_lambda;
-        sol.segments[0] = ClothoidCurve(m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa, dk0, s0);
+        sol.segments[0] = ClothoidCurve({ m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa }, dk0, s0);
         sol.segments[1] = curve_ending_at(m_p1, dk1, s1);
       }
 
@@ -310,10 +310,10 @@ namespace clothoids {
         if (!(L0 > 0 && L1 > 0)) {
           return false;
         }
-        const ClothoidCurve S0(m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa, dk0, L0);
+        const ClothoidCurve S0({ m_p0.x, m_p0.y, m_p0.theta, m_p0.kappa }, dk0, L0);
         const Vec2 e    = S0.end_point();
         sol.segments[0] = S0;
-        sol.segments[1] = ClothoidCurve(e.x, e.y, S0.theta_end(), 0, 0, 2 * sM * m_lambda);
+        sol.segments[1] = ClothoidCurve({ e.x, e.y, S0.theta_end(), 0 }, 0, 2 * sM * m_lambda);
         sol.segments[2] = curve_ending_at(m_p1, dk1, L1);
         return true;
       }
@@ -355,7 +355,7 @@ namespace clothoids {
           dmax = pi / 4;
         }
 
-        const G1Result guess = build_G1(-1, 0, m_th0, 1, 0, m_th1);
+        const G1Result guess = build_G1({ -1, 0, m_th0 }, { 1, 0, m_th1 });
         if (!guess.ok()) {
           sol.status = guess.status;
           return sol;
@@ -409,7 +409,7 @@ namespace clothoids {
           sol.status = Status::invalid_input;
           return sol;
         }
-        const G1Result guess = build_G1(-1, 0, m_th0, 1, 0, m_th1);
+        const G1Result guess = build_G1({ -1, 0, m_th0 }, { 1, 0, m_th1 });
         if (!guess.ok()) {
           sol.status = guess.status;
           return sol;
@@ -580,14 +580,14 @@ namespace clothoids {
         dKM *= power2(m_Lscale / sM);
         KM *= m_Lscale / sM;
 
-        sol.segments[0] = ClothoidCurve(m_p0.x, m_p0.y, m_phi + m_th0, m_p0.kappa, dK0, L0);
+        sol.segments[0] = ClothoidCurve({ m_p0.x, m_p0.y, m_phi + m_th0, m_p0.kappa }, dK0, L0);
         sol.segments[2] = curve_ending_at({ m_p1.x, m_p1.y, m_phi + m_th1, m_p1.kappa }, dK1, L1);
 
         const real_type C  = std::cos(m_phi);
         const real_type S  = std::sin(m_phi);
         const real_type dx = (xM + 1) / m_Lscale;
         const real_type dy = yM / m_Lscale;
-        ClothoidCurve SM(m_p0.x + C * dx - S * dy, m_p0.y + C * dy + S * dx, thM + m_phi, KM, dKM, 2 * LM);
+        ClothoidCurve SM({ m_p0.x + C * dx - S * dy, m_p0.y + C * dy + S * dx, thM + m_phi, KM }, dKM, 2 * LM);
         SM.change_curvilinear_origin(-LM, 2 * LM);
         sol.segments[1] = SM;
       }

@@ -73,7 +73,7 @@ TEST_CASE("save and load give back the list", "[io]") {
 
 TEST_CASE("export and import of the table are exact", "[io]") {
   ClothoidList L = spline();
-  L.push_back(ClothoidCurve(5, -1, 1e-300, -0.1, 1.0 / 3, 1e-9));  // not continuous: the table does not need it
+  L.push_back(ClothoidCurve({ 5, -1, 1e-300, -0.1 }, 1.0 / 3, 1e-9));  // not continuous: the table does not need it
   std::ostringstream out;
   REQUIRE(clothoids::export_table(out, L) == Status::ok);
   CHECK(out.str().starts_with("x\ty\ttheta0\tkappa0\tdkappa\tL\n"));

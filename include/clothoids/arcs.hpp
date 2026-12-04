@@ -49,90 +49,55 @@ namespace clothoids {
   /// @name Segments and circle arcs
   /// @{
 
-  /// @brief The segment from (x0, y0) to (x1, y1).
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
+  /// @brief The segment from p0 to p1.
+  /// @param p0 The initial point.
+  /// @param p1 The final point.
   /// @return The segment; the status is Status::invalid_input when the points coincide or are not finite.
-  [[nodiscard]] ArcResult build_segment(real_type x0, real_type y0, real_type x1, real_type y1) noexcept;
+  [[nodiscard]] ArcResult build_segment(const Vec2 &p0, const Vec2 &p1) noexcept;
 
-  /// @brief The circle arc from (x0, y0) with angle theta0 to (x1, y1): G1 Hermite interpolation with one end angle.
+  /// @brief The circle arc from p0 to p1: G1 Hermite interpolation with one end angle.
   ///
-  /// The arc turns by twice the angle between theta0 and the chord, taken in [-pi, pi]: it is a segment when the
-  /// chord has the direction theta0.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
+  /// The arc turns by twice the angle between p0.theta and the chord, taken in [-pi, pi]: it is a segment when the
+  /// chord has the direction p0.theta.
+  /// @param p0 The initial point and its tangent angle.
+  /// @param p1 The final point.
   /// @return The arc; the status is Status::invalid_input when the points coincide or the final point is behind the
-  ///         initial one, on the line of theta0 (no circle passes there with that tangent).
-  [[nodiscard]] ArcResult build_arc_G1(real_type x0,
-                                       real_type y0,
-                                       real_type theta0,
-                                       real_type x1,
-                                       real_type y1) noexcept;
+  ///         initial one, on the line of p0.theta (no circle passes there with that tangent).
+  [[nodiscard]] ArcResult build_arc_G1(const Pose &p0, const Vec2 &p1) noexcept;
 
-  /// @brief The circle arc from (x0, y0) through (x1, y1) to (x2, y2).
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param x1 x coordinate of the intermediate point.
-  /// @param y1 y coordinate of the intermediate point.
-  /// @param x2 x coordinate of the final point.
-  /// @param y2 y coordinate of the final point.
+  /// @brief The circle arc from p0 through p1 to p2.
+  /// @param p0 The initial point.
+  /// @param p1 The intermediate point.
+  /// @param p2 The final point.
   /// @return The arc, a segment when the points are aligned in this order; the status is Status::invalid_input when
   ///         two points coincide or the points are aligned in another order.
-  [[nodiscard]] ArcResult build_arc_3P(real_type x0,
-                                       real_type y0,
-                                       real_type x1,
-                                       real_type y1,
-                                       real_type x2,
-                                       real_type y2) noexcept;
+  [[nodiscard]] ArcResult build_arc_3P(const Vec2 &p0, const Vec2 &p1, const Vec2 &p2) noexcept;
 
   /// @}
 
   /// @name Biarcs
   /// @{
 
-  /// @brief The biarc from (x0, y0) with angle theta0 to (x1, y1) with angle theta1: G1 Hermite interpolation with two
-  /// circle arcs.
+  /// @brief The biarc from p0 to p1: G1 Hermite interpolation with two circle arcs.
   ///
   /// Among the biarcs joining the two states, the one whose arcs meet on the bisector of the end tangents is taken;
   /// the end angles are reduced to [-pi, pi] with respect to the chord, so each arc turns by at most 2 pi.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param theta0 Initial tangent angle, in radians.
-  /// @param x1 x coordinate of the final point.
-  /// @param y1 y coordinate of the final point.
-  /// @param theta1 Final tangent angle, in radians.
+  /// @param p0 The initial point and its tangent angle.
+  /// @param p1 The final point and its tangent angle.
   /// @return The two arcs; the status is Status::invalid_input when the points coincide or an arc would have zero
   ///         length.
-  [[nodiscard]] BiarcResult build_biarc(real_type x0,
-                                        real_type y0,
-                                        real_type theta0,
-                                        real_type x1,
-                                        real_type y1,
-                                        real_type theta1) noexcept;
+  [[nodiscard]] BiarcResult build_biarc(const Pose &p0, const Pose &p1) noexcept;
 
-  /// @brief The biarc from (x0, y0) through (x1, y1) to (x2, y2) that meets at the middle point and minimizes a
-  /// measure of its bending (see three_point_angles()).
+  /// @brief The biarc from p0 through p1 to p2 that meets at the middle point and minimizes a measure of its bending
+  /// (see three_point_angles()).
   ///
   /// X. Yang, G. Wang, "Planar point set fairing and fitting by arc splines", Computer-Aided Design, 33, 2001.
-  /// @param x0 x coordinate of the initial point.
-  /// @param y0 y coordinate of the initial point.
-  /// @param x1 x coordinate of the middle point, where the arcs meet.
-  /// @param y1 y coordinate of the middle point.
-  /// @param x2 x coordinate of the final point.
-  /// @param y2 y coordinate of the final point.
+  /// @param p0 The initial point.
+  /// @param p1 The middle point, where the arcs meet.
+  /// @param p2 The final point.
   /// @return The two arcs; the status is Status::invalid_input when two consecutive points coincide,
   ///         Status::not_converged when the Halley iterations of three_point_angles() do not converge.
-  [[nodiscard]] BiarcResult build_biarc_3P(real_type x0,
-                                           real_type y0,
-                                           real_type x1,
-                                           real_type y1,
-                                           real_type x2,
-                                           real_type y2) noexcept;
+  [[nodiscard]] BiarcResult build_biarc_3P(const Vec2 &p0, const Vec2 &p1, const Vec2 &p2) noexcept;
 
   /// @}
 

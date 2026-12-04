@@ -22,7 +22,7 @@ namespace clothoids::detail {
   // SIAM J. Sci. Comput. 41(5), 2019.
   [[nodiscard]] ArcProjection project_on_arc(const ClothoidCurve &c, real_type qx, real_type qy) noexcept;
 
-  // Projection on the offset curve eval_ISO(s, offset): osculating circle iteration on pieces of the arc that turn by a
+  // Projection on the offset curve eval(s, offset): osculating circle iteration on pieces of the arc that turn by a
   // small angle, found by halving the arc and skipping the halves that cannot be closer than the best point found, so
   // that the cost does not grow with the number of turns.
   [[nodiscard]] ArcProjection project_on_offset_arc(const ClothoidCurve &c,

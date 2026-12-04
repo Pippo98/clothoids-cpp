@@ -38,20 +38,12 @@ namespace clothoids {
     /// @brief Degenerate arc of zero length at the origin, with zero angle and curvature.
     ClothoidCurve() noexcept = default;
 
-    /// @brief Arc with the given parameters.
-    /// @param x0 x coordinate of the initial point.
-    /// @param y0 y coordinate of the initial point.
-    /// @param theta0 Initial tangent angle, in radians.
-    /// @param kappa0 Initial curvature.
+    /// @brief Arc from the given initial state.
+    /// @param start Initial point, tangent angle and curvature.
     /// @param dkappa Derivative of the curvature with respect to the arc length (constant).
     /// @param length Length of the arc.
     /// @pre length >= 0.
-    ClothoidCurve(real_type x0,
-                  real_type y0,
-                  real_type theta0,
-                  real_type kappa0,
-                  real_type dkappa,
-                  real_type length) noexcept;
+    ClothoidCurve(const CurveState &start, real_type dkappa, real_type length) noexcept;
 
     /// @brief Exact comparison of the six parameters.
     friend bool operator==(const ClothoidCurve &, const ClothoidCurve &) noexcept = default;
@@ -186,22 +178,22 @@ namespace clothoids {
     /// @brief Point of the offset curve, eval(s) + offset normal(s).
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval(real_type s, real_type offset) const noexcept;
 
     /// @brief First derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_D(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_D(real_type s, real_type offset) const noexcept;
 
     /// @brief Second derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_DD(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_DD(real_type s, real_type offset) const noexcept;
 
     /// @brief Third derivative of the offset curve with respect to s.
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] Vec2 eval_ISO_DDD(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] Vec2 eval_DDD(real_type s, real_type offset) const noexcept;
 
     /// @brief Point, angle and curvature of the offset curve.
     ///
@@ -210,11 +202,11 @@ namespace clothoids {
     /// backwards and the curvature changes sign; at the cusp it is infinite.
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] CurveState state_ISO(real_type s, real_type offset) const noexcept;
+    [[nodiscard]] CurveState state(real_type s, real_type offset) const noexcept;
 
     /// @brief Length of the offset curve, int_0^L |1 - offset kappa(s)| ds; the two sides of a cusp are added.
     /// @param offset Signed distance from the curve, positive on the left.
-    [[nodiscard]] real_type length_ISO(real_type offset) const noexcept;
+    [[nodiscard]] real_type length(real_type offset) const noexcept;
 
     /// @}
 
@@ -241,12 +233,12 @@ namespace clothoids {
     /// @param offset Signed distance from the curve, positive on the right.
     [[nodiscard]] Vec2 eval_SAE_DDD(real_type s, real_type offset) const noexcept;
 
-    /// @brief Point, angle and curvature of the offset curve, see state_ISO().
+    /// @brief Point, angle and curvature of the offset curve, see state().
     /// @param s Arc length abscissa of the curve.
     /// @param offset Signed distance from the curve, positive on the right.
     [[nodiscard]] CurveState state_SAE(real_type s, real_type offset) const noexcept;
 
-    /// @brief Length of the offset curve, see length_ISO().
+    /// @brief Length of the offset curve, see length().
     /// @param offset Signed distance from the curve, positive on the right.
     [[nodiscard]] real_type length_SAE(real_type offset) const noexcept;
 
@@ -261,12 +253,12 @@ namespace clothoids {
     /// its normal (orthogonal false).
     /// @{
 
-    /// @brief Closest point of the offset curve eval_ISO(s, offset), s in [0, length()].
+    /// @brief Closest point of the offset curve eval(s, offset), s in [0, length()].
     /// @param qx x coordinate of the query point.
     /// @param qy y coordinate of the query point.
     /// @param offset Signed distance of the offset curve from the arc, positive on the left.
     /// @return The closest point; t is the distance from the offset curve along the left normal.
-    [[nodiscard]] ClosestPoint closest_point_ISO(real_type qx, real_type qy, real_type offset = 0) const noexcept;
+    [[nodiscard]] ClosestPoint closest_point(real_type qx, real_type qy, real_type offset = 0) const noexcept;
 
     /// @brief Closest point of the offset curve eval_SAE(s, offset), s in [0, length()].
     /// @param qx x coordinate of the query point.
@@ -287,37 +279,37 @@ namespace clothoids {
     /// Nothing is allocated; the search uses about 10 KB of stack.
     /// @{
 
-    /// @brief Intersections of the offset curves eval_ISO(s, offset) and other.eval_ISO(t, other_offset).
+    /// @brief Intersections of the offset curves eval(s, offset) and other.eval(t, other_offset).
     /// @param other The other arc.
     /// @param out Where the intersections are written, sorted by s1 and then s2; s1 is on this arc, s2 on @p other.
     /// @param offset Offset of this arc, positive on the left.
     /// @param other_offset Offset of the other arc, positive on the left.
     /// @return The number of intersections; Status::capacity_exceeded when they do not fit in @p out.
-    [[nodiscard]] IntersectionResult intersect_ISO(const ClothoidCurve &other,
-                                                   std::span<Intersection> out,
-                                                   real_type offset       = 0,
-                                                   real_type other_offset = 0) const noexcept;
+    [[nodiscard]] IntersectionResult intersect(const ClothoidCurve &other,
+                                               std::span<Intersection> out,
+                                               real_type offset       = 0,
+                                               real_type other_offset = 0) const noexcept;
 
-    /// @brief As intersect_ISO(), with the offsets positive on the right.
+    /// @brief As intersect(), with the offsets positive on the right.
     /// @param other The other arc.
     /// @param out Where the intersections are written.
     /// @param offset Offset of this arc, positive on the right.
     /// @param other_offset Offset of the other arc, positive on the right.
-    /// @return As intersect_ISO().
+    /// @return As intersect().
     [[nodiscard]] IntersectionResult intersect_SAE(const ClothoidCurve &other,
                                                    std::span<Intersection> out,
                                                    real_type offset       = 0,
                                                    real_type other_offset = 0) const noexcept;
 
-    /// @brief True when the offset curves of intersect_ISO() have a point in common; it stops at the first one.
+    /// @brief True when the offset curves of intersect() have a point in common; it stops at the first one.
     /// @param other The other arc.
     /// @param offset Offset of this arc, positive on the left.
     /// @param other_offset Offset of the other arc, positive on the left.
-    [[nodiscard]] bool collision_ISO(const ClothoidCurve &other,
-                                     real_type offset       = 0,
-                                     real_type other_offset = 0) const noexcept;
+    [[nodiscard]] bool collision(const ClothoidCurve &other,
+                                 real_type offset       = 0,
+                                 real_type other_offset = 0) const noexcept;
 
-    /// @brief As collision_ISO(), with the offsets positive on the right.
+    /// @brief As collision(), with the offsets positive on the right.
     /// @param other The other arc.
     /// @param offset Offset of this arc, positive on the right.
     /// @param other_offset Offset of the other arc, positive on the right.
@@ -337,9 +329,9 @@ namespace clothoids {
     /// @brief Smallest axis-aligned box containing the offset curve: its end points, its cusps and the points where
     /// the tangent is horizontal or vertical.
     /// @param offset Signed distance of the offset curve from the arc, positive on the left.
-    [[nodiscard]] BoundingBox bounding_box_ISO(real_type offset) const noexcept;
+    [[nodiscard]] BoundingBox bounding_box(real_type offset) const noexcept;
 
-    /// @brief As bounding_box_ISO(), with the offset positive on the right.
+    /// @brief As bounding_box(), with the offset positive on the right.
     /// @param offset Signed distance of the offset curve from the arc, positive on the right.
     [[nodiscard]] BoundingBox bounding_box_SAE(real_type offset) const noexcept;
 
@@ -353,24 +345,24 @@ namespace clothoids {
     /// are, so that a second call with that room writes them all.
     /// @{
 
-    /// @brief Abscissae of the offset curve eval_ISO(s, offset).
+    /// @brief Abscissae of the offset curve eval(s, offset).
     /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
     /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
     /// @param out Where the abscissae are written, increasing.
     /// @param offset Signed distance of the offset curve from the arc, positive on the left.
     /// @return The number of abscissae; Status::capacity_exceeded when they do not fit in @p out, Status::invalid_input
     ///         when a bound is not positive.
-    [[nodiscard]] SampleResult sample_ISO(real_type max_angle,
-                                          real_type max_length,
-                                          std::span<real_type> out,
-                                          real_type offset = 0) const noexcept;
+    [[nodiscard]] SampleResult sample(real_type max_angle,
+                                      real_type max_length,
+                                      std::span<real_type> out,
+                                      real_type offset = 0) const noexcept;
 
-    /// @brief As sample_ISO(), with the offset positive on the right.
+    /// @brief As sample(), with the offset positive on the right.
     /// @param max_angle Largest turn of the tangent between two consecutive abscissae, > 0.
     /// @param max_length Largest length of the (offset) curve between two consecutive abscissae, > 0.
     /// @param out Where the abscissae are written, increasing.
     /// @param offset Signed distance of the offset curve from the arc, positive on the right.
-    /// @return As sample_ISO().
+    /// @return As sample().
     [[nodiscard]] SampleResult sample_SAE(real_type max_angle,
                                           real_type max_length,
                                           std::span<real_type> out,
@@ -465,16 +457,11 @@ namespace clothoids {
 
   // -- Inline definitions ---------------------------------------------------------------------------------------------
 
-  inline ClothoidCurve::ClothoidCurve(real_type x0,
-                                      real_type y0,
-                                      real_type theta0,
-                                      real_type kappa0,
-                                      real_type dkappa,
-                                      real_type length) noexcept
-      : m_x0(x0),
-        m_y0(y0),
-        m_theta0(theta0),
-        m_kappa0(kappa0),
+  inline ClothoidCurve::ClothoidCurve(const CurveState &start, real_type dkappa, real_type length) noexcept
+      : m_x0(start.x),
+        m_y0(start.y),
+        m_theta0(start.theta),
+        m_kappa0(start.kappa),
         m_dkappa(dkappa),
         m_length(length) {
     CLOTHOIDS_ASSERT(length >= 0);
@@ -573,13 +560,13 @@ namespace clothoids {
     return { -std::sin(th), std::cos(th) };
   }
 
-  inline Vec2 ClothoidCurve::eval_ISO_D(real_type s, real_type offset) const noexcept {
+  inline Vec2 ClothoidCurve::eval_D(real_type s, real_type offset) const noexcept {
     const real_type th    = theta(s);
     const real_type scale = 1 - offset * kappa(s);
     return { std::cos(th) * scale, std::sin(th) * scale };
   }
 
-  inline Vec2 ClothoidCurve::eval_ISO_DD(real_type s, real_type offset) const noexcept {
+  inline Vec2 ClothoidCurve::eval_DD(real_type s, real_type offset) const noexcept {
     const real_type th = theta(s);
     const real_type k  = kappa(s);
     const real_type c  = std::cos(th);
@@ -589,7 +576,7 @@ namespace clothoids {
     return { -tn * sn + c * tt, tn * c + sn * tt };
   }
 
-  inline Vec2 ClothoidCurve::eval_ISO_DDD(real_type s, real_type offset) const noexcept {
+  inline Vec2 ClothoidCurve::eval_DDD(real_type s, real_type offset) const noexcept {
     const real_type th = theta(s);
     const real_type k  = kappa(s);
     const real_type c  = std::cos(th);
@@ -600,15 +587,15 @@ namespace clothoids {
   }
 
   inline Vec2 ClothoidCurve::eval_SAE_D(real_type s, real_type offset) const noexcept {
-    return eval_ISO_D(s, -offset);
+    return eval_D(s, -offset);
   }
 
   inline Vec2 ClothoidCurve::eval_SAE_DD(real_type s, real_type offset) const noexcept {
-    return eval_ISO_DD(s, -offset);
+    return eval_DD(s, -offset);
   }
 
   inline Vec2 ClothoidCurve::eval_SAE_DDD(real_type s, real_type offset) const noexcept {
-    return eval_ISO_DDD(s, -offset);
+    return eval_DDD(s, -offset);
   }
 
 }  // namespace clothoids

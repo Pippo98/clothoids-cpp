@@ -30,18 +30,22 @@ namespace clothoids {
 
   // -- Segments and circle arcs ---------------------------------------------------------------------------------------
 
-  ArcResult build_segment(real_type x0, real_type y0, real_type x1, real_type y1) noexcept {
+  ArcResult build_segment(const Vec2 &p0, const Vec2 &p1) noexcept {
+    const auto [x0, y0] = p0;
+    const auto [x1, y1] = p1;
     ArcResult r;
     const real_type L = std::hypot(x1 - x0, y1 - y0);
     if (!finite(x0, y0, x1, y1) || !(L > 0)) {
       return r;
     }
-    r.curve  = ClothoidCurve(x0, y0, std::atan2(y1 - y0, x1 - x0), 0, 0, L);
+    r.curve  = ClothoidCurve({ x0, y0, std::atan2(y1 - y0, x1 - x0), 0 }, 0, L);
     r.status = Status::ok;
     return r;
   }
 
-  ArcResult build_arc_G1(real_type x0, real_type y0, real_type theta0, real_type x1, real_type y1) noexcept {
+  ArcResult build_arc_G1(const Pose &p0, const Vec2 &p1) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1]         = p1;
     ArcResult r;
     const real_type dx = x1 - x0;
     const real_type dy = y1 - y0;
@@ -55,12 +59,15 @@ namespace clothoids {
     if (!admissible_length(L, d)) {
       return r;
     }
-    r.curve  = ClothoidCurve(x0, y0, theta0, 2 * std::sin(th) / d, 0, L);
+    r.curve  = ClothoidCurve({ x0, y0, theta0, 2 * std::sin(th) / d }, 0, L);
     r.status = Status::ok;
     return r;
   }
 
-  ArcResult build_arc_3P(real_type x0, real_type y0, real_type x1, real_type y1, real_type x2, real_type y2) noexcept {
+  ArcResult build_arc_3P(const Vec2 &p0, const Vec2 &p1, const Vec2 &p2) noexcept {
+    const auto [x0, y0] = p0;
+    const auto [x1, y1] = p1;
+    const auto [x2, y2] = p2;
     // The chords a = p1 - p0 and b = p2 - p1 turn by omega; on the circle the arcs p0 p1 and p1 p2 turn by 2 alpha_a
     // and 2 alpha_b, with alpha_a + alpha_b = omega and |a| / |b| = sin(alpha_a) / sin(alpha_b).
     const real_type ax = x1 - x0;
@@ -74,17 +81,14 @@ namespace clothoids {
     }
     const real_type omega   = std::atan2(ax * by - ay * bx, ax * bx + ay * by);
     const real_type alpha_a = std::atan2(La * std::sin(omega), Lb + La * std::cos(omega));
-    return build_arc_G1(x0, y0, std::atan2(ay, ax) - alpha_a, x2, y2);
+    return build_arc_G1({ x0, y0, std::atan2(ay, ax) - alpha_a }, { x2, y2 });
   }
 
   // -- Biarcs ---------------------------------------------------------------------------------------------------------
 
-  BiarcResult build_biarc(real_type x0,
-                          real_type y0,
-                          real_type theta0,
-                          real_type x1,
-                          real_type y1,
-                          real_type theta1) noexcept {
+  BiarcResult build_biarc(const Pose &p0, const Pose &p1) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
     BiarcResult r;
     const real_type dx = x1 - x0;
     const real_type dy = y1 - y0;
@@ -110,18 +114,16 @@ namespace clothoids {
     const real_type an = omega + (thstar + th0) / 2;
     const real_type xm = x0 + std::cos(an) / t;
     const real_type ym = y0 + std::sin(an) / t;
-    r.segments[0]      = ClothoidCurve(x0, y0, theta0, 2 * t * std::sin(dth0), 0, l0);
-    r.segments[1]      = ClothoidCurve(xm, ym, theta0 + 2 * dth0, -2 * t * std::sin(dth1), 0, l1);
+    r.segments[0]      = ClothoidCurve({ x0, y0, theta0, 2 * t * std::sin(dth0) }, 0, l0);
+    r.segments[1]      = ClothoidCurve({ xm, ym, theta0 + 2 * dth0, -2 * t * std::sin(dth1) }, 0, l1);
     r.status           = Status::ok;
     return r;
   }
 
-  BiarcResult build_biarc_3P(real_type x0,
-                             real_type y0,
-                             real_type x1,
-                             real_type y1,
-                             real_type x2,
-                             real_type y2) noexcept {
+  BiarcResult build_biarc_3P(const Vec2 &p0, const Vec2 &p1, const Vec2 &p2) noexcept {
+    const auto [x0, y0] = p0;
+    const auto [x1, y1] = p1;
+    const auto [x2, y2] = p2;
     BiarcResult r;
     if (!finite(x0, y0, x1, y1) || !std::isfinite(x2) || !std::isfinite(y2) ||
         !(std::hypot(x1 - x0, y1 - y0) > 0 && std::hypot(x2 - x1, y2 - y1) > 0)) {
@@ -132,8 +134,8 @@ namespace clothoids {
       r.status = Status::not_converged;
       return r;
     }
-    const ArcResult c0 = build_arc_G1(x0, y0, a.theta_begin, x1, y1);
-    const ArcResult c1 = build_arc_G1(x1, y1, c0.curve.theta_end(), x2, y2);
+    const ArcResult c0 = build_arc_G1({ x0, y0, a.theta_begin }, { x1, y1 });
+    const ArcResult c1 = build_arc_G1({ x1, y1, c0.curve.theta_end() }, { x2, y2 });
     if (!c0.ok() || !c1.ok()) {
       return r;
     }

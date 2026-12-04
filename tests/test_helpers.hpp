@@ -66,7 +66,7 @@ namespace test {
   }
 
   inline clothoids::ClothoidCurve make_curve(const reference::CurveParams &p) {
-    return { p.x0, p.y0, p.theta0, p.kappa0, p.dkappa, p.length };
+    return { { p.x0, p.y0, p.theta0, p.kappa0 }, p.dkappa, p.length };
   }
 
   // Distance between two angles modulo 2 pi.

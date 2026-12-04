@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <fstream>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 #include "clothoids/clothoids.hpp"
@@ -110,7 +111,7 @@ namespace {
       const double x1     = get_scalar(prhs[5], "x1");
       const double y1     = get_scalar(prhs[6], "y1");
       const double theta1 = get_scalar(prhs[7], "theta1");
-      check(list.push_back_G1(x0, y0, theta0, x1, y1, theta1));
+      check(list.push_back_G1({ x0, y0, theta0 }, { x1, y1, theta1 }));
       return;
     }
     if (nrhs != 5) {
@@ -120,7 +121,7 @@ namespace {
     const double y1     = get_scalar(prhs[3], "y1");
     const double theta1 = get_scalar(prhs[4], "theta1");
     require(!list.empty(), "the list is empty");
-    check(list.push_back_G1(x1, y1, theta1));
+    check(list.push_back_G1({ x1, y1, theta1 }));
   }
 
   void do_push_back_segment(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -129,7 +130,7 @@ namespace {
     const double x1    = get_scalar(prhs[2], "x1");
     const double y1    = get_scalar(prhs[3], "y1");
     require(!list.empty(), "the list is empty");
-    check(list.push_back_segment(x1, y1));
+    check(list.push_back_segment({ x1, y1 }));
   }
 
   void do_push_back_biarc(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -142,7 +143,7 @@ namespace {
       const double x1     = get_scalar(prhs[5], "x1");
       const double y1     = get_scalar(prhs[6], "y1");
       const double theta1 = get_scalar(prhs[7], "theta1");
-      check(list.push_back_biarc(x0, y0, theta0, x1, y1, theta1));
+      check(list.push_back_biarc({ x0, y0, theta0 }, { x1, y1, theta1 }));
       return;
     }
     if (nrhs != 5) {
@@ -152,7 +153,7 @@ namespace {
     const double y1     = get_scalar(prhs[3], "y1");
     const double theta1 = get_scalar(prhs[4], "theta1");
     require(!list.empty(), "the list is empty");
-    check(list.push_back_biarc(x1, y1, theta1));
+    check(list.push_back_biarc({ x1, y1, theta1 }));
   }
 
   // -- Builders through points ----------------------------------------------------------------------------------------
@@ -223,7 +224,7 @@ namespace {
       const double kappa0 = get_scalar(prhs[5], "kappa0");
       const double theta1 = get_scalar(prhs[6], "theta1");
       const double kappa1 = get_scalar(prhs[7], "kappa1");
-      check(list.build_G2(p.x, p.y, theta0, kappa0, theta1, kappa1));
+      check(list.build_G2(p.x, p.y, { theta0, kappa0 }, { theta1, kappa1 }));
     } else {
       raise_usage("wrong number of arguments");
     }
@@ -263,7 +264,7 @@ namespace {
     const double theta0                 = get_scalar(prhs[4], "theta0");
     const std::span<const double> s     = get_array(prhs[5], "s");
     const std::span<const double> kappa = get_like(prhs[6], "kappa", s.size());
-    check(list.build_from_curvature(x0, y0, theta0, s, kappa));
+    check(list.build_from_curvature({ x0, y0, theta0 }, s, kappa));
   }
 
   void do_build_from_nodes(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -308,7 +309,12 @@ namespace {
     for (int i = 0; i < 6; ++i) {
       a[i] = get_scalar(prhs[i + 2], "argument");
     }
-    const clothoids::BiarcResult r = Build(a[0], a[1], a[2], a[3], a[4], a[5]);
+    clothoids::BiarcResult r;
+    if constexpr (std::is_invocable_v<decltype(Build), clothoids::Pose, clothoids::Pose>) {  // two poses
+      r = Build({ a[0], a[1], a[2] }, { a[3], a[4], a[5] });
+    } else {                                                                                 // three points
+      r = Build({ a[0], a[1] }, { a[2], a[3] }, { a[4], a[5] });
+    }
     check(r.status);
     list.clear();
     check(list.push_back(r));
@@ -325,7 +331,7 @@ namespace {
     for (int i = 0; i < 7; ++i) {
       a[i] = get_scalar(prhs[i + 2], names[i]);
     }
-    const clothoids::DubinsResult r = clothoids::build_dubins(a[0], a[1], a[2], a[3], a[4], a[5], a[6]);
+    const clothoids::DubinsResult r = clothoids::build_dubins({ a[0], a[1], a[2] }, { a[3], a[4], a[5] }, a[6]);
     check(r.status);
     list.clear();
     check(list.push_back(r));
@@ -367,8 +373,11 @@ namespace {
     if (nrhs > 12) {
       options.tolerance = get_scalar(prhs[12], "tolerance");
     }
-    const clothoids::Dubins3pResult
-        r = clothoids::build_dubins_3p(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], options);
+    const clothoids::Dubins3pResult r = clothoids::build_dubins_3p({ a[0], a[1], a[2] },
+                                                                   { a[3], a[4] },
+                                                                   { a[5], a[6], a[7] },
+                                                                   a[8],
+                                                                   options);
     check(r.status);
     list.clear();
     check(list.push_back(r));
@@ -404,8 +413,10 @@ namespace {
       a[i] = get_scalar(prhs[i + 2], names[i]);
     }
     const auto method = nrhs > 9 ? get_reeds_shepp_method(prhs[9]) : clothoids::ReedsSheppMethod::accelerated;
-    const clothoids::ReedsSheppResult
-        r = clothoids::build_reeds_shepp(a[0], a[1], a[2], a[3], a[4], a[5], a[6], method);
+    const clothoids::ReedsSheppResult r = clothoids::build_reeds_shepp({ a[0], a[1], a[2] },
+                                                                       { a[3], a[4], a[5] },
+                                                                       a[6],
+                                                                       method);
     check(r.status);
     list.clear();
     check(list.push_back(r));
@@ -433,7 +444,9 @@ namespace {
     for (int i = 0; i < 6; ++i) {
       a[i] = get_scalar(prhs[i + 2], names[i]);
     }
-    const clothoids::ReedsSheppResult r = clothoids::build_reeds_shepp_to_point(a[0], a[1], a[2], a[3], a[4], a[5]);
+    const clothoids::ReedsSheppResult r = clothoids::build_reeds_shepp_to_point({ a[0], a[1], a[2] },
+                                                                                { a[3], a[4] },
+                                                                                a[5]);
     check(r.status);
     list.clear();
     check(list.push_back(r));
@@ -467,7 +480,7 @@ namespace {
     double *L = nullptr;
     plhs[0]   = new_matrix_like(prhs[4], L);
     for (std::size_t i = 0; i < x1.size(); ++i) {
-      L[i] = clothoids::reeds_shepp_length_to_point(x0, y0, theta0, x1[i], y1[i], k_max);
+      L[i] = clothoids::reeds_shepp_length_to_point({ x0, y0, theta0 }, { x1[i], y1[i] }, k_max);
     }
   }
 
@@ -490,7 +503,7 @@ namespace {
     double *L = nullptr;
     plhs[0]   = new_matrix_like(prhs[4], L);
     for (std::size_t i = 0; i < x1.size(); ++i) {
-      L[i] = clothoids::reeds_shepp_length(x0, y0, theta0, x1[i], y1[i], th1[i], k_max, method);
+      L[i] = clothoids::reeds_shepp_length({ x0, y0, theta0 }, { x1[i], y1[i], th1[i] }, k_max, method);
     }
   }
 
@@ -831,7 +844,7 @@ namespace {
     require(first <= last || list.is_closed(), "first must be <= last on an open list");
     const QueryPoints q(nrhs, prhs, 2, 6);
     set_closest_points(nlhs, plhs, q, true, [&](double qx, double qy, double offset) {
-      return list.closest_point_in_range_ISO(qx, qy, first, last, offset);
+      return list.closest_point_in_range(qx, qy, first, last, offset);
     });
   }
 
@@ -843,7 +856,7 @@ namespace {
     require(s_begin <= s_end || list.is_closed(), "s_begin must be <= s_end on an open list");
     const QueryPoints q(nrhs, prhs, 2, 6);
     set_closest_points(nlhs, plhs, q, true, [&](double qx, double qy, double offset) {
-      return list.closest_point_in_s_range_ISO(qx, qy, s_begin, s_end, offset);
+      return list.closest_point_in_s_range(qx, qy, s_begin, s_end, offset);
     });
   }
 
@@ -860,12 +873,12 @@ namespace {
     { "push_back_list", do_push_back_list, "list.push_back(other_list)" },
     { "push_back_G1",
       do_push_back_G1,
-      "list.push_back_G1(x1, y1, theta1) or list.push_back_G1(x0, y0, theta0, x1, y1, theta1)" },
-    { "push_back_segment", do_push_back_segment, "list.push_back_segment(x1, y1)" },
+      "list.push_back_G1({ x1, y1, theta1 }) or list.push_back_G1({ x0, y0, theta0 }, { x1, y1, theta1 })" },
+    { "push_back_segment", do_push_back_segment, "list.push_back_segment({ x1, y1 })" },
     { "push_back_biarc",
       do_push_back_biarc,
-      "list.push_back_biarc(x1, y1, theta1) or list.push_back_biarc(x0, y0, theta0, x1, y1, theta1)" },
-    { "build_from_curvature", do_build_from_curvature, "list.build_from_curvature(x0, y0, theta0, s, kappa)" },
+      "list.push_back_biarc({ x1, y1, theta1 }) or list.push_back_biarc({ x0, y0, theta0 }, { x1, y1, theta1 })" },
+    { "build_from_curvature", do_build_from_curvature, "list.build_from_curvature({ x0, y0, theta0 }, s, kappa)" },
     { "build_from_nodes", do_build_from_nodes, "list.build_from_nodes(x, y, s, theta, kappa)" },
     { "build_G1", do_build_G1, "list.build_G1(x, y [, theta])" },
     { "build_biarc_G1", do_build_biarc_G1, "list.build_biarc_G1(x, y [, theta])" },

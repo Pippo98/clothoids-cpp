@@ -111,7 +111,9 @@ namespace {
 
 TEST_CASE("Dubins paths match the original library", "[dubins]") {
   for (const auto &row : reference::dubins_paths) {
-    const DubinsResult r = clothoids::build_dubins(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1, row.k_max);
+    const DubinsResult r = clothoids::build_dubins({ row.x0, row.y0, row.theta0 },
+                                                   { row.x1, row.y1, row.theta1 },
+                                                   row.k_max);
     REQUIRE(row.ok == 1);
     check_path(r, row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1, row.k_max);
     CHECK(static_cast<int>(r.type) == row.type);
@@ -130,7 +132,7 @@ TEST_CASE("Dubins paths are the shortest ones", "[dubins]") {
     const double x0 = U(gen), y0 = U(gen), theta0 = 4 * U(gen), theta1 = 4 * U(gen);
     const double r = 3 * (U(gen) + 1), w = 4 * U(gen), k_max = 0.5 + (U(gen) + 1);
     const double x1 = x0 + r * std::cos(w), y1 = y0 + r * std::sin(w);
-    const DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+    const DubinsResult p = clothoids::build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max);
     INFO("case " << k << ": " << clothoids::to_string(p.type));
     check_path(p, x0, y0, theta0, x1, y1, theta1, k_max);
     const double th = std::atan2(y1 - y0, x1 - x0);
@@ -147,13 +149,13 @@ TEST_CASE("the gradient of the length of a Dubins path", "[dubins]") {
     const double x0 = U(gen), y0 = U(gen), theta0 = 3 * U(gen), theta1 = 3 * U(gen);
     const double r = 0.2 + 3 * (U(gen) + 1), w = 3 * U(gen), k_max = 0.5 + (U(gen) + 1);
     const double x1 = x0 + r * std::cos(w), y1 = y0 + r * std::sin(w);
-    const DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+    const DubinsResult p = clothoids::build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max);
     REQUIRE(p.ok());
     const double h         = 1e-6;
-    const DubinsResult a0p = clothoids::build_dubins(x0, y0, theta0 + h, x1, y1, theta1, k_max);
-    const DubinsResult a0m = clothoids::build_dubins(x0, y0, theta0 - h, x1, y1, theta1, k_max);
-    const DubinsResult a1p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1 + h, k_max);
-    const DubinsResult a1m = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1 - h, k_max);
+    const DubinsResult a0p = clothoids::build_dubins({ x0, y0, theta0 + h }, { x1, y1, theta1 }, k_max);
+    const DubinsResult a0m = clothoids::build_dubins({ x0, y0, theta0 - h }, { x1, y1, theta1 }, k_max);
+    const DubinsResult a1p = clothoids::build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 + h }, k_max);
+    const DubinsResult a1m = clothoids::build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 - h }, k_max);
     // only where the kind does not change, and away from the arcs of length 0 (a corner of the length)
     const bool same = a0p.type == p.type && a0m.type == p.type && a1p.type == p.type && a1m.type == p.type;
     bool smooth     = true;
@@ -173,16 +175,16 @@ TEST_CASE("the gradient of the length of a Dubins path", "[dubins]") {
 
 TEST_CASE("Dubins paths", "[dubins]") {
   // straight ahead: a segment between two arcs of length 0
-  DubinsResult p = clothoids::build_dubins(0, 0, 0, 5, 0, 0, 1);
+  DubinsResult p = clothoids::build_dubins({ 0, 0, 0 }, { 5, 0, 0 }, 1);
   check_path(p, 0, 0, 0, 5, 0, 0, 1);
   CHECK_THAT(p.length(), WithinAbs(5, 1e-14));
   CHECK_THAT(p.segments[1].length(), WithinAbs(5, 1e-14));
   // a half circle to the left, radius 1
-  p = clothoids::build_dubins(0, 0, 0, 0, 2, pi, 1);
+  p = clothoids::build_dubins({ 0, 0, 0 }, { 0, 2, pi }, 1);
   check_path(p, 0, 0, 0, 0, 2, pi, 1);
   CHECK_THAT(p.length(), WithinAbs(pi, 1e-14));
   // the same point with the opposite heading: a loop
-  p = clothoids::build_dubins(1, 1, 0, 1, 1, pi, 2);
+  p = clothoids::build_dubins({ 1, 1, 0 }, { 1, 1, pi }, 2);
   check_path(p, 1, 1, 0, 1, 1, pi, 2);
   CHECK(p.length() > 0);
   CHECK(std::string(clothoids::to_string(DubinsType::RLR)) == "RLR");
@@ -192,9 +194,9 @@ TEST_CASE("Dubins paths", "[dubins]") {
   CHECK(L.num_segments() == 3);
   CHECK_THAT(L.length(), WithinAbs(p.length(), 1e-15));
   // bad input
-  CHECK(clothoids::build_dubins(0, 0, 0, 1, 1, 0, 0).status == Status::invalid_input);
-  CHECK(clothoids::build_dubins(0, 0, 0, 1, 1, 0, -1).status == Status::invalid_input);
-  CHECK(clothoids::build_dubins(0, 0, NAN, 1, 1, 0, 1).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins({ 0, 0, 0 }, { 1, 1, 0 }, 0).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins({ 0, 0, 0 }, { 1, 1, 0 }, -1).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins({ 0, 0, NAN }, { 1, 1, 0 }, 1).status == Status::invalid_input);
 }
 
 // -- Through three points ---------------------------------------------------------------------------------------------
@@ -215,14 +217,9 @@ namespace {
     clothoids::Dubins3pOptions opt;
     opt.method    = m;
     opt.tolerance = clothoids::pi / 180;  // as the original
-    return clothoids::build_dubins_3p(row.xi,
-                                      row.yi,
-                                      row.thetai,
-                                      row.xm,
-                                      row.ym,
-                                      row.xf,
-                                      row.yf,
-                                      row.thetaf,
+    return clothoids::build_dubins_3p({ row.xi, row.yi, row.thetai },
+                                      { row.xm, row.ym },
+                                      { row.xf, row.yf, row.thetaf },
                                       row.k_max,
                                       opt);
   }
@@ -261,14 +258,9 @@ TEST_CASE("Dubins paths through three points", "[dubins]") {
     row.yf                      = 2 * U(gen);
     row.thetaf                  = 4 * U(gen);
     row.k_max                   = 0.5 + (U(gen) + 1);
-    const Dubins3pResult best   = clothoids::build_dubins_3p(row.xi,
-                                                             row.yi,
-                                                             row.thetai,
-                                                             row.xm,
-                                                             row.ym,
-                                                             row.xf,
-                                                             row.yf,
-                                                             row.thetaf,
+    const Dubins3pResult best   = clothoids::build_dubins_3p({ row.xi, row.yi, row.thetai },
+                                                             { row.xm, row.ym },
+                                                             { row.xf, row.yf, row.thetaf },
                                                              row.k_max);  // the defaults
     const Dubins3pResult sample = solve_3p(row, Dubins3pMethod::sample);
     REQUIRE(best.ok());
@@ -278,15 +270,16 @@ TEST_CASE("Dubins paths through three points", "[dubins]") {
     CHECK(best.length() <= sample.length() + 1e-12);
     // a local minimum of the length as a function of the middle angle (at a stationary point, a corner or a jump)
     for (const double h : { -1e-6, 1e-6 }) {
-      const double t  = best.theta_middle() + h;
-      const double Lh = clothoids::build_dubins(row.xi, row.yi, row.thetai, row.xm, row.ym, t, row.k_max).length() +
-                        clothoids::build_dubins(row.xm, row.ym, t, row.xf, row.yf, row.thetaf, row.k_max).length();
+      const double t = best.theta_middle() + h;
+      const double
+          Lh = clothoids::build_dubins({ row.xi, row.yi, row.thetai }, { row.xm, row.ym, t }, row.k_max).length() +
+               clothoids::build_dubins({ row.xm, row.ym, t }, { row.xf, row.yf, row.thetaf }, row.k_max).length();
       CHECK(Lh >= best.length() - 1e-9);
     }
   }
 
   // the list of the six segments
-  const Dubins3pResult r = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
+  const Dubins3pResult r = clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1);
   REQUIRE(r.ok());
   clothoids::ClothoidList L;
   REQUIRE(L.push_back(r) == Status::ok);
@@ -297,16 +290,16 @@ TEST_CASE("Dubins paths through three points", "[dubins]") {
   // converged
   clothoids::Dubins3pOptions opt;
   opt.max_evaluations     = 1;
-  const Dubins3pResult r5 = clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt);
+  const Dubins3pResult r5 = clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1, opt);
   CHECK(r5.status == Status::not_converged);
   CHECK(r5.length() >= r.length());
 
   // bad input
-  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 0).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 0).status == Status::invalid_input);
   opt              = {};
   opt.sample_angle = 0.001;
-  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1, opt).status == Status::invalid_input);
   opt           = {};
   opt.tolerance = 0;
-  CHECK(clothoids::build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, opt).status == Status::invalid_input);
+  CHECK(clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1, opt).status == Status::invalid_input);
 }

@@ -85,7 +85,7 @@ namespace clothoids::detail {
     };
 
     ClothoidCurve with_length(const ClothoidCurve &c, real_type length) noexcept {
-      return { c.x_begin(), c.y_begin(), c.theta_begin(), c.kappa_begin(), c.dkappa(), length };
+      return { { c.x_begin(), c.y_begin(), c.theta_begin(), c.kappa_begin() }, c.dkappa(), length };
     }
 
     ClothoidCurve reversed(const ClothoidCurve &c) noexcept {
@@ -333,7 +333,7 @@ namespace clothoids::detail {
     // -- Offset curve
     // --------------------------------------------------------------------------------------------------
 
-    // Osculating circle iteration on the offset curve eval_ISO(s, offset), s in [a, b], from the middle of the piece.
+    // Osculating circle iteration on the offset curve eval(s, offset), s in [a, b], from the middle of the piece.
     Root newton_on_offset(const ClothoidCurve &c,
                           real_type offset,
                           real_type a,
@@ -361,7 +361,7 @@ namespace clothoids::detail {
       return { false, s };
     }
 
-    // A point of the offset curve eval_ISO(s, offset) seen from q.
+    // A point of the offset curve eval(s, offset) seen from q.
     struct OffsetPoint {
       real_type s{ 0 };
       real_type distance{ 0 };  // from q
@@ -424,8 +424,8 @@ namespace clothoids::detail {
       const real_type s_flex = -k0 / dk;
       const Vec2 pf          = c.eval(s_flex);
       const real_type th     = c.theta(s_flex);
-      const Candidate p0     = monotone(ClothoidCurve(pf.x, pf.y, th, 0, dk, L - s_flex), qx, qy);
-      const Candidate p1     = monotone(ClothoidCurve(pf.x, pf.y, th + pi, 0, dk, s_flex), qx, qy);
+      const Candidate p0     = monotone(ClothoidCurve({ pf.x, pf.y, th, 0 }, dk, L - s_flex), qx, qy);
+      const Candidate p1     = monotone(ClothoidCurve({ pf.x, pf.y, th + pi, 0 }, dk, s_flex), qx, qy);
       p                      = p1.distance < p0.distance ? Candidate{ s_flex - p1.s, p1.distance, true }
                                                          : Candidate{ s_flex + p0.s, p0.distance, true };
       p.converged            = p0.converged && p1.converged;
@@ -520,7 +520,7 @@ namespace clothoids::detail {
         if (!(s > p.a.s && s < p.b.s)) {
           const Root r = newton_on_offset(c, offset, p.a.s, p.b.s, qx, qy);
           if (r.s > p.a.s && r.s < p.b.s) {  // the ends are already candidates
-            const Vec2 x = c.eval_ISO(r.s, offset);
+            const Vec2 x = c.eval(r.s, offset);
             consider(r.s, std::hypot(x.x - qx, x.y - qy), r.ok);
           }
           continue;

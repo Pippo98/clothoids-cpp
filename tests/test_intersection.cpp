@@ -25,14 +25,14 @@ namespace {
   using Buffer = std::array<Intersection, 256>;
 
   ClothoidCurve curve(const reference::CurveParams &p) {
-    return { p.x0, p.y0, p.theta0, p.kappa0, p.dkappa, p.length };
+    return { { p.x0, p.y0, p.theta0, p.kappa0 }, p.dkappa, p.length };
   }
 
   // Gap between the two offset curves at an intersection.
   template <class A, class B>
   double gap(const A &a, double oa, const B &b, double ob, const Intersection &x) {
-    const Vec2 p = a.eval_ISO(x.s1, oa);
-    const Vec2 q = b.eval_ISO(x.s2, ob);
+    const Vec2 p = a.eval(x.s1, oa);
+    const Vec2 q = b.eval(x.s2, ob);
     return std::hypot(p.x - q.x, p.y - q.y);
   }
 
@@ -42,8 +42,8 @@ namespace {
     std::vector<Vec2> pa(static_cast<std::size_t>(n) + 1);
     std::vector<Vec2> pb(static_cast<std::size_t>(n) + 1);
     for (int i = 0; i <= n; ++i) {
-      pa[static_cast<std::size_t>(i)] = a.eval_ISO(a.length() * i / n, oa);
-      pb[static_cast<std::size_t>(i)] = b.eval_ISO(b.length() * i / n, ob);
+      pa[static_cast<std::size_t>(i)] = a.eval(a.length() * i / n, oa);
+      pb[static_cast<std::size_t>(i)] = b.eval(b.length() * i / n, ob);
     }
     // boxes of chunks of 64 segments of the second polyline, to skip the segments far apart
     constexpr std::size_t chunk = 64;
@@ -87,8 +87,8 @@ namespace {
         double s = a.length() * (static_cast<double>(i) + u) / n;
         double t = b.length() * (static_cast<double>(j) + v) / n;
         for (int it = 0; it < 50; ++it) {
-          const Vec2 X = a.eval_ISO(s, oa), Y = b.eval_ISO(t, ob);
-          const Vec2 dX = a.eval_ISO_D(s, oa), dY = b.eval_ISO_D(t, ob);
+          const Vec2 X = a.eval(s, oa), Y = b.eval(t, ob);
+          const Vec2 dX = a.eval_D(s, oa), dY = b.eval_D(t, ob);
           const double Fx = X.x - Y.x, Fy = X.y - Y.y, d = dY.x * dX.y - dY.y * dX.x;
           if (d == 0) {
             break;
@@ -129,11 +129,11 @@ namespace {
 
 TEST_CASE("intersections of lines and circles", "[intersection]") {
   Buffer out;
-  const ClothoidCurve lx(-2, 0, 0, 0, 0, 4);
-  const ClothoidCurve circle(1, 0, pi / 2, 1, 0, 2 * pi);  // unit circle around the origin, from (1, 0)
+  const ClothoidCurve lx({ -2, 0, 0, 0 }, 0, 4);
+  const ClothoidCurve circle({ 1, 0, pi / 2, 1 }, 0, 2 * pi);  // unit circle around the origin, from (1, 0)
 
   SECTION("two lines") {
-    const IntersectionResult r = lx.intersect_ISO(ClothoidCurve(0, -2, pi / 2, 0, 0, 4), out);
+    const IntersectionResult r = lx.intersect(ClothoidCurve({ 0, -2, pi / 2, 0 }, 0, 4), out);
     REQUIRE(r.ok());
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].s1, WithinAbs(2, 1e-14));
@@ -143,7 +143,7 @@ TEST_CASE("intersections of lines and circles", "[intersection]") {
   }
   SECTION("a line through a circle, on its ends") {
     // the circle passes (1, 0) at both ends
-    const IntersectionResult r = lx.intersect_ISO(circle, out);
+    const IntersectionResult r = lx.intersect(circle, out);
     REQUIRE(r.count == 3);
     CHECK_THAT(out[0].s1, WithinAbs(1, 1e-14));
     CHECK_THAT(out[0].s2, WithinAbs(pi, 1e-14));
@@ -153,8 +153,8 @@ TEST_CASE("intersections of lines and circles", "[intersection]") {
   }
   SECTION("two circles") {
     // radii 1 and 1.5, centers 2 apart: the points at x = (4 + 1 - 2.25) / 4
-    const ClothoidCurve other(2 - 1.5, 0, pi / 2, -1 / 1.5, 0, 2 * pi * 1.5);
-    const IntersectionResult r = circle.intersect_ISO(other, out);
+    const ClothoidCurve other({ 2 - 1.5, 0, pi / 2, -1 / 1.5 }, 0, 2 * pi * 1.5);
+    const IntersectionResult r = circle.intersect(other, out);
     REQUIRE(r.count == 2);
     const double x = (4 + 1 - 2.25) / 4;
     CHECK_THAT(out[0].point.x, WithinAbs(x, 1e-14));
@@ -165,64 +165,64 @@ TEST_CASE("intersections of lines and circles", "[intersection]") {
     // ISO offset o of the counterclockwise unit circle: the circle of radius |1 - o|
     for (double o : { 0.5, -0.5, 1.5 }) {
       INFO("offset " << o);
-      const IntersectionResult r = lx.intersect_ISO(circle, out, 0, o);
+      const IntersectionResult r = lx.intersect(circle, out, 0, o);
       REQUIRE(r.count == 3);
       CHECK_THAT(out[0].s1, WithinAbs(2 - std::abs(1 - o), 1e-13));
       CHECK_THAT(out[2].s1, WithinAbs(2 + std::abs(1 - o), 1e-13));
     }
     // the offset of a line
-    const IntersectionResult r = lx.intersect_ISO(circle, out, 0.5, 0);
+    const IntersectionResult r = lx.intersect(circle, out, 0.5, 0);
     REQUIRE(r.count == 2);
     CHECK_THAT(out[0].point.y, WithinAbs(0.5, 1e-14));
     CHECK_THAT(out[0].point.x, WithinAbs(-std::sqrt(0.75), 1e-14));
   }
   SECTION("tangent contacts") {
     // a line tangent to the circle at (0, 1)
-    IntersectionResult r = ClothoidCurve(-1, 1, 0, 0, 0, 2).intersect_ISO(circle, out);
+    IntersectionResult r = ClothoidCurve({ -1, 1, 0, 0 }, 0, 2).intersect(circle, out);
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].point.x, WithinAbs(0, 1e-7));  // a tangent point is ill conditioned
     CHECK_THAT(out[0].s2, WithinAbs(pi / 2, 1e-7));
     // a circle tangent from inside at (-1, 0): radius 2, center (1, 0)
-    r = circle.intersect_ISO(ClothoidCurve(3, 0, pi / 2, 0.5, 0, 4 * pi), out);
+    r = circle.intersect(ClothoidCurve({ 3, 0, pi / 2, 0.5 }, 0, 4 * pi), out);
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].s1, WithinAbs(pi, 1e-7));
     CHECK_THAT(out[0].s2, WithinAbs(2 * pi, 1e-7));
     // the same contact at the end of pieces of the two arcs: found once
     for (double w : { 0.5, 0.1, 1e-3 }) {
       ClothoidCurve a = circle;
-      ClothoidCurve b(3, 0, pi / 2, 0.5, 0, 4 * pi);
+      ClothoidCurve b({ 3, 0, pi / 2, 0.5 }, 0, 4 * pi);
       a.trim(pi - w, pi + w);
       b.trim(2 * pi - 2 * w, 2 * pi + 2 * w);
       INFO("half width " << w);
-      CHECK(a.intersect_ISO(b, out).count == 1);
+      CHECK(a.intersect(b, out).count == 1);
     }
   }
   SECTION("two crossings close together") {
     // an arc of radius 100 just above the line y = 0: the original finds one of the two (README.md, Fixed)
-    const ClothoidCurve arc(-100 * std::sin(0.05), -99.9 + 100 * std::cos(0.05), 0.05, -0.01, 0, 10);
-    const IntersectionResult r = arc.intersect_ISO(ClothoidCurve(-20, 0, 0, 0, 0, 40), out);
+    const ClothoidCurve arc({ -100 * std::sin(0.05), -99.9 + 100 * std::cos(0.05), 0.05, -0.01 }, 0, 10);
+    const IntersectionResult r = arc.intersect(ClothoidCurve({ -20, 0, 0, 0 }, 0, 40), out);
     REQUIRE(r.count == 2);
     CHECK_THAT(out[0].point.x, WithinAbs(-std::sqrt(100 * 100 - 99.9 * 99.9), 1e-12));
     CHECK_THAT(out[1].point.x, WithinAbs(std::sqrt(100 * 100 - 99.9 * 99.9), 1e-12));
   }
   SECTION("touching ends and no intersection") {
-    IntersectionResult r = lx.intersect_ISO(ClothoidCurve(2, 0, 1, 0, 0, 1), out);
+    IntersectionResult r = lx.intersect(ClothoidCurve({ 2, 0, 1, 0 }, 0, 1), out);
     REQUIRE(r.count == 1);
     CHECK(out[0].s1 == 4);
     CHECK(out[0].s2 == 0);
-    r = lx.intersect_ISO(ClothoidCurve(-2, 1, 0, 0, 0, 4), out);
+    r = lx.intersect(ClothoidCurve({ -2, 1, 0, 0 }, 0, 4), out);
     CHECK(r.ok());
     CHECK(r.count == 0);
-    CHECK_FALSE(lx.collision_ISO(ClothoidCurve(-2, 1, 0, 0, 0, 4)));
-    CHECK(lx.collision_ISO(circle));
+    CHECK_FALSE(lx.collision(ClothoidCurve({ -2, 1, 0, 0 }, 0, 4)));
+    CHECK(lx.collision(circle));
   }
 }
 
 TEST_CASE("curves sharing a stretch", "[intersection]") {
   Buffer out;
-  const ClothoidCurve half(1, 0, pi / 2, 1, 0, pi);  // upper half of the unit circle
+  const ClothoidCurve half({ 1, 0, pi / 2, 1 }, 0, pi);  // upper half of the unit circle
   SECTION("same direction") {
-    const IntersectionResult r = half.intersect_ISO(ClothoidCurve(0, 1, pi, 1, 0, pi), out);
+    const IntersectionResult r = half.intersect(ClothoidCurve({ 0, 1, pi, 1 }, 0, pi), out);
     REQUIRE(r.count == 1);
     CHECK(out[0].overlap);
     CHECK_THAT(out[0].s1, WithinAbs(pi / 2, 1e-12));
@@ -231,7 +231,7 @@ TEST_CASE("curves sharing a stretch", "[intersection]") {
     CHECK_THAT(out[0].s2_end, WithinAbs(pi / 2, 1e-12));
   }
   SECTION("opposite directions") {
-    const IntersectionResult r = half.intersect_ISO(ClothoidCurve(-1, 0, pi / 2, -1, 0, pi), out);
+    const IntersectionResult r = half.intersect(ClothoidCurve({ -1, 0, pi / 2, -1 }, 0, pi), out);
     REQUIRE(r.count == 1);
     CHECK(out[0].overlap);
     CHECK_THAT(out[0].s1, WithinAbs(0, 1e-12));
@@ -240,16 +240,16 @@ TEST_CASE("curves sharing a stretch", "[intersection]") {
     CHECK_THAT(out[0].s2_end, WithinAbs(0, 1e-12));
   }
   SECTION("closer than the tolerance") {
-    const ClothoidCurve line(-2, 0, 0, 0, 0, 4);
-    REQUIRE(line.intersect_ISO(ClothoidCurve(-1, 1e-12, 0, 0, 0, 4), out).count == 1);
+    const ClothoidCurve line({ -2, 0, 0, 0 }, 0, 4);
+    REQUIRE(line.intersect(ClothoidCurve({ -1, 1e-12, 0, 0 }, 0, 4), out).count == 1);
     CHECK(out[0].overlap);
     CHECK_THAT(out[0].s1, WithinAbs(1, 1e-12));
     CHECK_THAT(out[0].s1_end, WithinAbs(4, 1e-12));
     // the offset curves of an arc and of its offset
-    const ClothoidCurve spiral(0, 0, 0, 0.1, 0.3, 4);
-    REQUIRE(spiral.intersect_ISO(spiral, out, 0.2, 0.2).count == 1);
+    const ClothoidCurve spiral({ 0, 0, 0, 0.1 }, 0.3, 4);
+    REQUIRE(spiral.intersect(spiral, out, 0.2, 0.2).count == 1);
     CHECK(out[0].overlap);
-    CHECK(spiral.intersect_ISO(spiral, out, 0.2, -0.2).count == 0);
+    CHECK(spiral.intersect(spiral, out, 0.2, -0.2).count == 0);
   }
 }
 
@@ -258,13 +258,13 @@ TEST_CASE("intersections agree with brute force", "[intersection]") {
   Buffer out;
   std::size_t crossings = 0;
   for (int k = 0; k < 150; ++k) {
-    const ClothoidCurve a(U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U());
-    const ClothoidCurve b(U(), U(), 3 * U(), 2 * U(), 2 * U(), 3 + 2 * U());
+    const ClothoidCurve a({ U(), U(), 3 * U(), 2 * U() }, 2 * U(), 3 + 2 * U());
+    const ClothoidCurve b({ U(), U(), 3 * U(), 2 * U() }, 2 * U(), 3 + 2 * U());
     const double oa = k % 3 == 0 ? 0 : 0.3 * U();
     const double ob = k % 4 == 0 ? 0 : 0.3 * U();
     INFO("case " << k);
     const auto ref             = brute_force(a, oa, b, ob, 2000);
-    const IntersectionResult r = a.intersect_ISO(b, out, oa, ob);
+    const IntersectionResult r = a.intersect(b, out, oa, ob);
     REQUIRE(r.ok());
     CHECK(r.count == ref.size());
     for (const auto &[s, t] : ref) {
@@ -276,7 +276,7 @@ TEST_CASE("intersections agree with brute force", "[intersection]") {
     CHECK(std::is_sorted(out.begin(), out.begin() + static_cast<std::ptrdiff_t>(r.count), [](auto &x, auto &y) {
       return x.s1 < y.s1;
     }));
-    CHECK(a.collision_ISO(b, oa, ob) == (r.count > 0));
+    CHECK(a.collision(b, oa, ob) == (r.count > 0));
     crossings += ref.size();
   }
   CHECK(crossings > 40);
@@ -285,12 +285,12 @@ TEST_CASE("intersections agree with brute force", "[intersection]") {
 TEST_CASE("intersections of spirals of many turns", "[intersection]") {
   Buffer out;
   // offsets of a spiral of 14 turns (kappa from 0.1 to 7.3), and a line through its center
-  const ClothoidCurve spiral(0, 0, 0, 0.1, 0.3, 24);
-  const ClothoidCurve line(-1, 1, 0.2, 0, 0, 3);
+  const ClothoidCurve spiral({ 0, 0, 0, 0.1 }, 0.3, 24);
+  const ClothoidCurve line({ -1, 1, 0.2, 0 }, 0, 3);
   for (double o : { 0.0, 0.05, -0.1 }) {
     INFO("offset " << o);
     const auto ref             = brute_force(spiral, o, line, 0, 20000);
-    const IntersectionResult r = spiral.intersect_ISO(line, out, o, 0);
+    const IntersectionResult r = spiral.intersect(line, out, o, 0);
     REQUIRE(r.ok());
     CHECK(r.count == ref.size());
     for (const auto &[s, t] : ref) {
@@ -299,26 +299,26 @@ TEST_CASE("intersections of spirals of many turns", "[intersection]") {
   }
   // the offsets of the spiral on the two sides cross each other many times
   const auto ref             = brute_force(spiral, 0.2, spiral, -0.2, 20000);
-  const IntersectionResult r = spiral.intersect_ISO(spiral, out, 0.2, -0.2);
+  const IntersectionResult r = spiral.intersect(spiral, out, 0.2, -0.2);
   REQUIRE(r.ok());
   CHECK(r.count == ref.size());
   CHECK(r.count > 10);
 }
 
 TEST_CASE("the output buffer, the count and the SAE convention", "[intersection]") {
-  const ClothoidCurve spiral(0, 0, 0, 0.1, 0.3, 24);
-  const ClothoidCurve line(-1, 1, 0.2, 0, 0, 3);
+  const ClothoidCurve spiral({ 0, 0, 0, 0.1 }, 0.3, 24);
+  const ClothoidCurve line({ -1, 1, 0.2, 0 }, 0, 3);
   Buffer all;
-  const IntersectionResult full = spiral.intersect_ISO(line, all);
+  const IntersectionResult full = spiral.intersect(line, all);
   REQUIRE(full.count > 4);
   std::array<Intersection, 3> small;
-  const IntersectionResult r = spiral.intersect_ISO(line, small);
+  const IntersectionResult r = spiral.intersect(line, small);
   CHECK(r.status == Status::capacity_exceeded);
   CHECK(r.count >= full.count);
-  CHECK(spiral.intersect_ISO(line, std::span<Intersection>{}).count >= full.count);
+  CHECK(spiral.intersect(line, std::span<Intersection>{}).count >= full.count);
   // a buffer of count places is enough
   std::vector<Intersection> exact(r.count);
-  const IntersectionResult again = spiral.intersect_ISO(line, exact);
+  const IntersectionResult again = spiral.intersect(line, exact);
   CHECK(again.ok());
   CHECK(again.count == full.count);
   // a stretch shared by two lists is found in pieces, joined at the end: count places are enough for them
@@ -326,10 +326,10 @@ TEST_CASE("the output buffer, the count and the SAE convention", "[intersection]
   REQUIRE(S.build_G2(std::vector<double>{ 0, 1, 2, 3, 4, 5, 6 }, std::vector<double>{ 0, 1, 0.5, 2, 1, 0, 1 }, 0, 0) ==
           Status::ok);
   std::array<Intersection, 1> one;
-  const IntersectionResult pieces = S.intersect_ISO(S, one, 0.1, 0.1);
+  const IntersectionResult pieces = S.intersect(S, one, 0.1, 0.1);
   if (pieces.status == Status::capacity_exceeded) {
     std::vector<Intersection> room(pieces.count);
-    const IntersectionResult joined = S.intersect_ISO(S, room, 0.1, 0.1);
+    const IntersectionResult joined = S.intersect(S, room, 0.1, 0.1);
     CHECK(joined.ok());
     CHECK(joined.count == 1);
   } else {
@@ -338,7 +338,7 @@ TEST_CASE("the output buffer, the count and the SAE convention", "[intersection]
 
   Buffer iso;
   Buffer sae;
-  const IntersectionResult a = spiral.intersect_ISO(line, iso, 0.1, -0.05);
+  const IntersectionResult a = spiral.intersect(line, iso, 0.1, -0.05);
   const IntersectionResult b = spiral.intersect_SAE(line, sae, -0.1, 0.05);
   REQUIRE(a.count == b.count);
   for (std::size_t i = 0; i < a.count; ++i) {
@@ -355,7 +355,7 @@ TEST_CASE("intersections match the original library", "[intersection]") {
   for (const reference::IntersectRow &row : reference::curve_intersections) {
     const ClothoidCurve a      = curve(row.a);
     const ClothoidCurve b      = curve(row.b);
-    const IntersectionResult r = a.intersect_ISO(b, out, row.oa, row.ob);
+    const IntersectionResult r = a.intersect(b, out, row.oa, row.ob);
     REQUIRE(r.ok());
     for (int i = 0; i < row.n; ++i) {
       CHECK(contains(std::span(out).first(r.count), row.s1[i], row.s2[i]));
@@ -376,7 +376,7 @@ TEST_CASE("intersections match the original library", "[intersection]") {
     for (int i = 0; i < row.nb; ++i) {
       REQUIRE(b.push_back(curve(row.b[i])) == Status::ok);
     }
-    const IntersectionResult r = a.intersect_ISO(b, out, row.oa, row.ob);
+    const IntersectionResult r = a.intersect(b, out, row.oa, row.ob);
     REQUIRE(r.ok());
     for (int i = 0; i < row.n; ++i) {
       CHECK(contains(std::span(out).first(r.count), row.s1[i], row.s2[i]));
@@ -401,40 +401,40 @@ TEST_CASE("intersections of lists", "[intersection]") {
     const double d = std::sqrt(2.0);
     ClothoidList A;
     ClothoidList B;
-    A.push_back(ClothoidCurve(-1, -1, pi / 4, 0, 0, d));
-    A.push_back(ClothoidCurve(0, 0, pi / 4, 0, 0, d));
-    B.push_back(ClothoidCurve(-1, 1, -pi / 4, 0, 0, d));
-    B.push_back(ClothoidCurve(0, 0, -pi / 4, 0, 0, d));
-    const IntersectionResult r = A.intersect_ISO(B, out);
+    A.push_back(ClothoidCurve({ -1, -1, pi / 4, 0 }, 0, d));
+    A.push_back(ClothoidCurve({ 0, 0, pi / 4, 0 }, 0, d));
+    B.push_back(ClothoidCurve({ -1, 1, -pi / 4, 0 }, 0, d));
+    B.push_back(ClothoidCurve({ 0, 0, -pi / 4, 0 }, 0, d));
+    const IntersectionResult r = A.intersect(B, out);
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].s1, WithinAbs(d, 1e-14));
     CHECK_THAT(out[0].s2, WithinAbs(d, 1e-14));
   }
   SECTION("a list and itself share one stretch across the joints") {
-    IntersectionResult r = S.intersect_ISO(S, out);
+    IntersectionResult r = S.intersect(S, out);
     REQUIRE(r.count == 1);
     CHECK(out[0].overlap);
     CHECK_THAT(out[0].s1, WithinAbs(0, 1e-12));
     CHECK_THAT(out[0].s1_end, WithinAbs(S.length(), 1e-12));
     ClothoidList R = S;
     R.reverse();
-    r = S.intersect_ISO(R, out);
+    r = S.intersect(R, out);
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].s2, WithinAbs(S.length(), 1e-12));
     CHECK_THAT(out[0].s2_end, WithinAbs(0, 1e-12));
     // offset curves on the two sides do not meet
-    CHECK(S.intersect_ISO(S, out, 0.1, -0.1).count == 0);
+    CHECK(S.intersect(S, out, 0.1, -0.1).count == 0);
   }
   SECTION("a closed list") {
     ClothoidList C;
     REQUIRE(C.build_G2_cyclic(std::vector<double>{ 0, 2, 4, 4, 2, 0, 0 },
                               std::vector<double>{ 0, -1, 0, 3, 4, 3, 0 }) == Status::ok);
     // a line through the closing point: it is found once, at s = 0
-    const IntersectionResult r = C.intersect_ISO(ClothoidCurve(-1, 0, 0, 0, 0, 6), out);
+    const IntersectionResult r = C.intersect(ClothoidCurve({ -1, 0, 0, 0 }, 0, 6), out);
     REQUIRE(r.count == 2);
     CHECK(out[0].s1 == 0);
     CHECK_THAT(out[1].point.x, WithinAbs(4, 1e-12));
-    CHECK_FALSE(C.collision_ISO(C, 0, 0.3));
+    CHECK_FALSE(C.collision(C, 0, 0.3));
   }
   SECTION("with and without the spatial index, against an arc") {
     Uniform U;
@@ -456,7 +456,7 @@ TEST_CASE("intersections of lists", "[intersection]") {
       const double oa = 0.2 * U();
       const double ob = k % 2 == 0 ? 0 : 0.2 * U();
       INFO("case " << k);
-      const IntersectionResult r = A.intersect_ISO(B, out, oa, ob);
+      const IntersectionResult r = A.intersect(B, out, oa, ob);
       REQUIRE(r.ok());
       const auto ref = brute_force(A, oa, B, ob, 4000);
       CHECK(r.count == ref.size());
@@ -469,7 +469,7 @@ TEST_CASE("intersections of lists", "[intersection]") {
       clothoids::FixedClothoidList F(segments, abscissae);
       REQUIRE(F.assign(B) == Status::ok);
       Buffer scan;
-      const IntersectionResult rs = A.intersect_ISO(F, scan, oa, ob);
+      const IntersectionResult rs = A.intersect(F, scan, oa, ob);
       REQUIRE(rs.count == r.count);
       for (std::size_t i = 0; i < r.count; ++i) {
         CHECK(scan[i].s1 == out[i].s1);
@@ -479,15 +479,15 @@ TEST_CASE("intersections of lists", "[intersection]") {
       ClothoidList one;
       one.push_back(B.segment(1));
       Buffer arc;
-      const IntersectionResult ra = A.intersect_ISO(B.segment(1), arc, oa, ob);
-      const IntersectionResult rl = A.intersect_ISO(one, scan, oa, ob);
+      const IntersectionResult ra = A.intersect(B.segment(1), arc, oa, ob);
+      const IntersectionResult rl = A.intersect(one, scan, oa, ob);
       REQUIRE(ra.count == rl.count);
       for (std::size_t i = 0; i < ra.count; ++i) {
         CHECK(arc[i].s1 == scan[i].s1);
         CHECK(arc[i].s2 == scan[i].s2);
         CHECK(arc[i].segment2 == 0);
       }
-      CHECK(A.collision_ISO(B, oa, ob) == (r.count > 0));
+      CHECK(A.collision(B, oa, ob) == (r.count > 0));
       CHECK(A.collision_SAE(B.segment(1), -oa, -ob) == (ra.count > 0));
     }
   }
@@ -510,18 +510,18 @@ TEST_CASE("intersections of lists", "[intersection]") {
       INFO("step " << k);
       const double o                        = k % 3 == 0 ? 0 : 0.1;
       const clothoids::CollisionHint before = hint;
-      const bool hit                        = L.collision_ISO(M, hint, o, o);
-      CHECK(hit == L.collision_ISO(M, o, o));
+      const bool hit                        = L.collision(M, hint, o, o);
+      CHECK(hit == L.collision(M, o, o));
       CHECK(hit == L.collision_SAE(M, hint, -o, -o));
       REQUIRE(hit);
       // the hint names a pair of segments that meet
       REQUIRE(hint.segment1 < L.num_segments());
       REQUIRE(hint.segment2 < M.num_segments());
-      CHECK(L.segment(hint.segment1).collision_ISO(M.segment(hint.segment2), o, o));
+      CHECK(L.segment(hint.segment1).collision(M.segment(hint.segment2), o, o));
       moves += before.segment1 != hint.segment1 || before.segment2 != hint.segment2 ? 1 : 0;
       // with an arc: segment2 is 0
       const ClothoidCurve &arc = M.segment(hint.segment2);
-      CHECK(L.collision_ISO(arc, arc_hint, o, o));
+      CHECK(L.collision(arc, arc_hint, o, o));
       CHECK(arc_hint.segment2 == 0);
     }
     CHECK(moves > 2);   // the crossing moved
@@ -530,14 +530,14 @@ TEST_CASE("intersections of lists", "[intersection]") {
     ClothoidList far = L;
     far.translate(0, 10);
     const clothoids::CollisionHint before = hint;
-    CHECK_FALSE(L.collision_ISO(far, hint));
+    CHECK_FALSE(L.collision(far, hint));
     CHECK(hint.segment1 == before.segment1);
     CHECK(hint.segment2 == before.segment2);
     // a hint past the end of the lists is ignored
     clothoids::CollisionHint stale{ 1000, 1000 };
     ClothoidList M = L;
     M.rotate(0.3, 6, 0);
-    CHECK(L.collision_ISO(M, stale));
+    CHECK(L.collision(M, stale));
     CHECK(stale.segment1 < L.num_segments());
   }
 }

@@ -679,10 +679,7 @@ namespace clothoids {
         const bool back      = l < 0;
         const real_type turn = w.kind[i] == 'L' ? 1 : w.kind[i] == 'R' ? -1 : 0;
         const auto k         = static_cast<std::size_t>(i);
-        r.segments[k]        = ClothoidCurve(px,
-                                             py,
-                                             back ? heading + pi : heading,
-                                             (back ? -turn : turn) * k_max,
+        r.segments[k]        = ClothoidCurve({ px, py, back ? heading + pi : heading, (back ? -turn : turn) * k_max },
                                              0,
                                              std::abs(l) * radius);
         r.reverse[k]         = back;
@@ -707,14 +704,12 @@ namespace clothoids {
 
   }  // namespace
 
-  ReedsSheppResult build_reeds_shepp(real_type x0,
-                                     real_type y0,
-                                     real_type theta0,
-                                     real_type x1,
-                                     real_type y1,
-                                     real_type theta1,
+  ReedsSheppResult build_reeds_shepp(const Pose &p0,
+                                     const Pose &p1,
                                      real_type k_max,
                                      ReedsSheppMethod method) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
     Query q{};
     if (!normalize(x0, y0, theta0, x1, y1, theta1, k_max, q)) {
       return {};
@@ -728,12 +723,9 @@ namespace clothoids {
     return make_result(w, x0, y0, theta0, k_max);
   }
 
-  ReedsSheppResult build_reeds_shepp_to_point(real_type x0,
-                                              real_type y0,
-                                              real_type theta0,
-                                              real_type x1,
-                                              real_type y1,
-                                              real_type k_max) noexcept {
+  ReedsSheppResult build_reeds_shepp_to_point(const Pose &p0, const Vec2 &p1, real_type k_max) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1]         = p1;
     Query q{};
     if (!normalize(x0, y0, theta0, x1, y1, theta0, k_max, q)) {
       return {};
@@ -741,12 +733,9 @@ namespace clothoids {
     return make_result(to_point(q.x, q.y), x0, y0, theta0, k_max);
   }
 
-  real_type reeds_shepp_length_to_point(real_type x0,
-                                        real_type y0,
-                                        real_type theta0,
-                                        real_type x1,
-                                        real_type y1,
-                                        real_type k_max) noexcept {
+  real_type reeds_shepp_length_to_point(const Pose &p0, const Vec2 &p1, real_type k_max) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1]         = p1;
     Query q{};
     if (!normalize(x0, y0, theta0, x1, y1, theta0, k_max, q)) {
       return std::numeric_limits<real_type>::quiet_NaN();
@@ -754,14 +743,9 @@ namespace clothoids {
     return to_point(q.x, q.y).length / k_max;
   }
 
-  real_type reeds_shepp_length(real_type x0,
-                               real_type y0,
-                               real_type theta0,
-                               real_type x1,
-                               real_type y1,
-                               real_type theta1,
-                               real_type k_max,
-                               ReedsSheppMethod method) noexcept {
+  real_type reeds_shepp_length(const Pose &p0, const Pose &p1, real_type k_max, ReedsSheppMethod method) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
     Query q{};
     if (!normalize(x0, y0, theta0, x1, y1, theta1, k_max, q)) {
       return std::numeric_limits<real_type>::quiet_NaN();

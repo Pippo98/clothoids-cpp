@@ -97,14 +97,10 @@ namespace clothoids {
     return status == Status::ok;
   }
 
-  G1Result build_G1(real_type x0,
-                    real_type y0,
-                    real_type theta0,
-                    real_type x1,
-                    real_type y1,
-                    real_type theta1,
-                    const G1Options &options) noexcept {
-    const G1Core c = solve_core(x0, y0, theta0, x1, y1, theta1, options);
+  G1Result build_G1(const Pose &p0, const Pose &p1, const G1Options &options) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
+    const G1Core c              = solve_core(x0, y0, theta0, x1, y1, theta1, options);
     G1Result res;
     res.status     = c.status;
     res.iterations = c.iterations;
@@ -119,7 +115,7 @@ namespace clothoids {
     }
     const real_type kappa0 = (c.delta - c.A) / L;
     const real_type dkappa = 2 * c.A / L / L;
-    res.curve              = ClothoidCurve(x0, y0, theta0, kappa0, dkappa, L);
+    res.curve              = ClothoidCurve({ x0, y0, theta0, kappa0 }, dkappa, L);
     return res;
   }
 
@@ -226,14 +222,10 @@ namespace clothoids {
 
   }  // namespace
 
-  G1ResultD build_G1_D(real_type x0,
-                       real_type y0,
-                       real_type theta0,
-                       real_type x1,
-                       real_type y1,
-                       real_type theta1,
-                       const G1Options &options) noexcept {
-    const G1Core c = solve_core(x0, y0, theta0, x1, y1, theta1, options);
+  G1ResultD build_G1_D(const Pose &p0, const Pose &p1, const G1Options &options) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
+    const G1Core c              = solve_core(x0, y0, theta0, x1, y1, theta1, options);
     G1ResultD res;
     res.status     = c.status;
     res.iterations = c.iterations;
@@ -246,7 +238,7 @@ namespace clothoids {
       res.status = g.status;
       return res;
     }
-    res.curve = ClothoidCurve(x0, y0, theta0, g.kappa0, g.dkappa, g.L);
+    res.curve = ClothoidCurve({ x0, y0, theta0, g.kappa0 }, g.dkappa, g.L);
     if (g.status != Status::ok) {
       res.status = g.status;
       return res;
@@ -256,14 +248,10 @@ namespace clothoids {
     return res;
   }
 
-  G1ResultDD build_G1_DD(real_type x0,
-                         real_type y0,
-                         real_type theta0,
-                         real_type x1,
-                         real_type y1,
-                         real_type theta1,
-                         const G1Options &options) noexcept {
-    const G1Core c = solve_core(x0, y0, theta0, x1, y1, theta1, options);
+  G1ResultDD build_G1_DD(const Pose &p0, const Pose &p1, const G1Options &options) noexcept {
+    const auto [x0, y0, theta0] = p0;
+    const auto [x1, y1, theta1] = p1;
+    const G1Core c              = solve_core(x0, y0, theta0, x1, y1, theta1, options);
     G1ResultDD res;
     res.status     = c.status;
     res.iterations = c.iterations;
@@ -276,7 +264,7 @@ namespace clothoids {
       res.status = g.status;
       return res;
     }
-    res.curve = ClothoidCurve(x0, y0, theta0, g.kappa0, g.dkappa, g.L);
+    res.curve = ClothoidCurve({ x0, y0, theta0, g.kappa0 }, g.dkappa, g.L);
     if (g.status != Status::ok) {
       res.status = g.status;
       return res;

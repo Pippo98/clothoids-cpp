@@ -154,11 +154,17 @@ const std::vector<double> x{ 0, 1, 2, 3, 4, 5 };
 const std::vector<double> y{ 0, 1, 0, -1, 0, 1 };
 clothoids::ClothoidList path;
 clothoids::Status st = path.build_G2(x, y, /*theta_init*/ 0.0, /*theta_end*/ 0.8);
+st = path.build_G2(x, y, { .theta = 0.0, .kappa = 0.0 }, { .theta = 0.8, .kappa = 0.1 });  // angle and curvature
 st = path.build_G2_optimal(x, y, clothoids::SplineTarget::min_jerk2);
 
 // evaluation by arc length
 const clothoids::Vec2 p       = path.eval(1.5);
 const clothoids::CurveState q = path.state(1.5);   // x, y, theta, kappa
+
+// a clothoid, a Dubins or a Reeds-Shepp path between two poses
+const clothoids::Pose from{ .x = 0, .y = 0, .theta = 0.3 };
+const clothoids::Pose to{ .x = 4, .y = 1, .theta = -0.2 };
+const clothoids::G1Result c = clothoids::build_G1(from, to);
 ```
 
 More in [`examples/`](examples).
@@ -168,13 +174,13 @@ More in [`examples/`](examples).
 | Header | Content |
 |--------|---------|
 | `clothoids/config.hpp` | `real_type` (double), constants, `CLOTHOIDS_ASSERT` |
-| `clothoids/types.hpp` | `Vec2`, `CurveState`, `Interval`, `BoundingBox`, `ClosestPoint`, `Intersection`, `IntersectionResult`, `SampleResult`, `Status` |
+| `clothoids/types.hpp` | `Vec2`, `Pose`, `CurveState`, `EndCondition`, `Interval`, `BoundingBox`, `ClosestPoint`, `Intersection`, `IntersectionResult`, `SampleResult`, `Status` |
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
-| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves (ISO, SAE) with their length and box, closest point, intersections, bounding box, sampling, integrals, transformations |
+| `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves with their length and box, closest point, intersections, bounding box, sampling, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
 | `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9), `spline_adjoint_G2`, `spline_adjoint_G2_cyclic` |
-| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `ClothoidListBuffer<N>`, builders, closest point queries, intersections, `trim`, `joint_gap`, sampling |
+| `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `StaticClothoidList<N>`, `ClothoidListBuffer<N>`, builders, closest point queries, intersections, `trim`, `joint_gap`, sampling |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
 | `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
@@ -197,17 +203,24 @@ Conventions:
 - Every operation that can fail returns a named struct with a `Status`
   (`G1Result`, `G2Solution<N>`, `SplineResult`) or a `Status`; nothing throws
   and every function is `noexcept`, except the copy constructor and copy
-  assignment of `ClothoidList`. `ClothoidList` allocates with the
+  assignment of `ClothoidList` and its `intersect` and `sample` overloads that
+  return a `std::vector`. `ClothoidList` allocates with the
   non-throwing `operator new`: a failed allocation is `Status::out_of_memory`.
   Values come back in structs (`Vec2`, `CurveState`, `Interval`,
   `G1Derivatives`, ...) instead of output reference arguments.
-- Arguments always come in the order `x, y, theta, kappa`; sequences of points
-  are `std::span<const double>` (a `std::vector`, `std::array` or C array
-  converts implicitly), so their size travels with them.
-- Offsets come in two conventions: ISO, positive on the left along
-  `(-sin θ, cos θ)`, and SAE, positive on the right. The `_SAE` functions are
-  the `_ISO` ones with the offset negated (and, for the closest points, the
-  normal coordinate `t` negated).
+- A point is a `Vec2 {x, y}`, a point with a tangent angle (or the heading of
+  a vehicle) a `Pose {x, y, theta}`, with its curvature too a
+  `CurveState {x, y, theta, kappa}`: `build_G1(p0, p1)`,
+  `build_dubins(start, goal, k_max)`, `ClothoidCurve(start, dkappa, length)`.
+  Braces or designated initializers name the components at the call:
+  `build_reeds_shepp({ .x = 0, .y = 0, .theta = 0 }, goal, k_max)`. Sequences
+  of points are `std::span<const double>` (a `std::vector`, `std::array` or C
+  array converts implicitly), so their size travels with them.
+- Offsets are positive on the left, along `(-sin θ, cos θ)` (the ISO
+  convention): `closest_point(qx, qy, offset)`, `eval(s, offset)`,
+  `intersect(other, out, offset, other_offset)`. The `_SAE` functions take the
+  offsets positive on the right: they are the plain ones with the offsets
+  negated (and, for the closest points, the normal coordinate `t` negated).
 - Abscissae outside `[0, length]` extend the first or last segment; for a
   closed list (`build_G2_cyclic`, `make_closed`) they are wrapped.
 - `locate(s, hint)` finds the segment in O(1) when a list is sampled in order
@@ -217,7 +230,9 @@ Conventions:
   differ only in where the segments live. `ClothoidList` is copyable and
   movable; a copy cannot return a `Status`, so it throws `std::bad_alloc` when
   it fails to allocate (and aborts with `-fno-exceptions`), the only exception
-  of the library. `FixedClothoidList` is neither (it does not own its memory).
+  of the library with the vector overloads of `intersect` and `sample`.
+  `FixedClothoidList` is neither (it does not own its memory), nor is
+  `StaticClothoidList<N>`, a `FixedClothoidList` that holds its storage.
   `assign` copies a list into either of them and returns a `Status` instead.
 - `clothoids/fwd.hpp` declares every type without the standard headers the
   full headers need (`<span>`, `<array>`, `<string_view>`: about 50 thousand
@@ -227,10 +242,10 @@ Conventions:
 ### Closest point
 
 ```cpp
-const clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);  // or (qx, qy, offset)
+const clothoids::ClosestPoint p = path.closest_point(qx, qy);  // or (qx, qy, offset)
 // p.point, p.s: the closest point and its abscissa; p.t: signed distance of q, positive on the left;
 // p.distance; p.segment: index of the segment; p.orthogonal: false when p is an end or a cusp and q is off its normal
-const auto near = path.closest_point_in_s_range_ISO(qx, qy, s_prev - 1, s_prev + 5);  // tracking along the path
+const auto near = path.closest_point_in_s_range(qx, qy, s_prev - 1, s_prev + 5);  // tracking along the path
 ```
 
 On a single arc the projection is the algorithm of Bertolazzi and Frego
@@ -240,7 +255,7 @@ at most 15 degrees, found by halving the arc and skipping the halves that
 cannot hold a closer point (bounded by nested osculating circles), so that the
 cost does not grow with the number of turns either. `t` is the signed distance
 of the query point from the (offset) curve along the normal at `s`: when
-`orthogonal` is true the query point is `eval_ISO(s, offset + t)`. Inside a
+`orthogonal` is true the query point is `eval(s, offset + t)`. Inside a
 curve the closest point is orthogonal, except at a cusp of an offset curve
 (`offset κ = 1`, where it stops and turns back): there, and at an end of the
 curve or of the range of the search, `orthogonal` is true only if the query
@@ -253,8 +268,8 @@ keep it current (`push_back` in O(log n), the builders and the transformations
 in O(n)), so a query only reads it: it is thread safe, does not allocate, and
 one index serves every offset (the boxes are enlarged by the offset). The query
 visits the segments whose box can hold a closer point and solves them nearest
-box first. `closest_point_in_range_ISO` (segments `first..last`) and
-`closest_point_in_s_range_ISO` (abscissae) restrict the search to a part of the
+box first. `closest_point_in_range` (segments `first..last`) and
+`closest_point_in_s_range` (abscissae) restrict the search to a part of the
 list; on a closed list the ranges can wrap around the closing point. A
 `FixedClothoidList` has the index when it is given storage for it
 (`ClothoidListBuffer<N>::index`), otherwise its queries scan the segments.
@@ -262,16 +277,16 @@ list; on a closed list the ranges can wrap around the closing point. A
 ### Intersections
 
 ```cpp
-std::array<clothoids::Intersection, 64> out;
-const clothoids::IntersectionResult r = a.intersect_ISO(b, out);   // or (b, out, offset_a, offset_b)
-for (const clothoids::Intersection &x : std::span(out).first(r.count)) {
-  // x.s1, x.s2: abscissae on a and b; x.point; x.segment1, x.segment2 for lists;
-  // x.overlap: a stretch shared by a and b, from (s1, s2) to (s1_end, s2_end)
+for (const clothoids::Intersection &x : path.intersect(other_path)) {  // or (other_path, offset, other_offset)
+  // x.s1, x.s2: abscissae on the two lists; x.point; x.segment1, x.segment2;
+  // x.overlap: a stretch shared by them, from (s1, s2) to (s1_end, s2_end)
 }
-const bool hit = path.collision_ISO(other_path, 0.5, 0.5);         // the borders 0.5 to the left touch
+std::array<clothoids::Intersection, 64> out;                   // without heap: a buffer of the caller
+const clothoids::IntersectionResult r = a.intersect(b, out);   // or (b, out, offset_a, offset_b)
+const bool hit = path.collision(other_path, 0.5, 0.5);         // the borders 0.5 to the left touch
 ```
 
-`intersect_ISO` and `collision_ISO` (and the `_SAE` forms) take two arcs, two
+`intersect` and `collision` (and the `_SAE` forms) take two arcs, two
 lists, or a list and an arc, each with an offset. Each arc is cut where its
 offset curve has a cusp or an inflection point; the pieces are bounded by the
 box around their chord (they turn by at most a right angle) or by a disk, and
@@ -292,8 +307,9 @@ reported once; a stretch shared by two lists is one entry, also across their
 joints. Between lists, only the pairs of segments whose boxes, enlarged by the
 offsets, overlap are solved, found through the two spatial indices.
 
-The results go into a buffer of the caller, sorted by `s1`: nothing is
-allocated. When it is too small the status is `Status::capacity_exceeded` and
+The results are sorted by `s1`. `ClothoidList` returns them in a
+`std::vector`; every curve and list also writes them into a buffer of the
+caller, and then nothing is allocated. When the buffer is too small the status is `Status::capacity_exceeded` and
 `count` is the size of a buffer that holds them all (the pieces of a shared
 stretch are joined only at the end, so it can be larger than the final
 count). The results are checked against brute force on thousands of random
@@ -307,7 +323,7 @@ trying nearby poses) can keep a `CollisionHint`, one per pair of lists:
 ```cpp
 clothoids::CollisionHint hint;                       // kept by the caller between the checks
 for (const clothoids::ClothoidList &pose : candidates) {
-  const bool hit = path.collision_ISO(pose, hint, 0.5, 0.5);  // also with an arc, and _SAE
+  const bool hit = path.collision(pose, hint, 0.5, 0.5);  // also with an arc, and _SAE
 }
 ```
 
@@ -348,14 +364,14 @@ clothoids::ClothoidList part;
 st = path.trim(s_begin, s_end, part);           // or path.trim(s_begin, s_end) in place
 st = path.push_back(other);                     // the segments of another list
 const clothoids::JointGap g = path.joint_gap(i); // start of segment i + 1 minus end of segment i
-st = path.build_from_curvature(x0, y0, theta0, s, kappa);  // curvature linear between the breakpoints
+const clothoids::JointGap m = path.max_joint_gap();  // the largest jumps: all 0 for a G2 list
+st = path.build_from_curvature(start, s, kappa);   // from the pose start, curvature linear between the breakpoints
 st = path.build_from_nodes(x, y, s, theta, kappa);         // from the states at the breakpoints
 
-const double len               = path.length_ISO(0.5);    // length of the offset curve (also _SAE)
-const clothoids::BoundingBox b = path.bounding_box_ISO(0.5);
-const clothoids::CurveState o  = path.state_ISO(s, 0.5);  // point, angle, curvature kappa / (1 - offset kappa)
-std::array<double, 512> s_draw;
-const clothoids::SampleResult r = path.sample_ISO(0.05, 0.2, s_draw, 0.5);  // turn <= 0.05, step <= 0.2
+const double len               = path.length(0.5);    // length of the offset curve (also _SAE)
+const clothoids::BoundingBox b = path.bounding_box(0.5);
+const clothoids::CurveState o  = path.state(s, 0.5);  // point, angle, curvature kappa / (1 - offset kappa)
+const std::vector<double> s_draw = path.sample(0.05, 0.2, 0.5);  // turn <= 0.05, step <= 0.2
 ```
 
 `trim` keeps the part of a list between two abscissae as an open list from
@@ -364,37 +380,39 @@ as they are. On an open list the range is clipped to the list; on a closed
 list it goes forward from `s_begin` to `s_end` across the closing point, and
 a whole loop starting inside a segment cuts that segment in two (one segment
 more than the list, `Status::capacity_exceeded` for a full fixed list).
-`joint_gap(i)` of the last segment is the gap from the end of the list to its
-start, zero for a list that closes with continuous angle and curvature.
+`closing_gap()`, the `joint_gap(i)` of the last segment, is the gap from the end
+of the list to its start, zero for a list that closes with continuous angle
+and curvature.
 
 The offset length is the integral of `|1 - offset kappa(s)|`, the two sides
-of a cusp of the offset curve added; the box includes the cusps. `sample_ISO`
+of a cusp of the offset curve added; the box includes the cusps. `sample`
 gives increasing abscissae from 0 to the length with the breakpoints, the
 inflection points and the cusps among them, such that between two of them the
 tangent turns by at most `max_angle` and the (offset) curve is at most
 `max_length` long (either bound can be infinite): each step reaches a bound
-or the end of a piece, so the count is close to the least possible. It writes
-into a buffer of the caller and returns the number of abscissae also when
-they do not fit, for a second call.
+or the end of a piece, so the count is close to the least possible.
+`ClothoidList` returns them in a `std::vector`; every curve and list also
+writes them into a buffer of the caller (`sample(max_angle, max_length, out,
+offset)`) and returns the number of abscissae also when they do not fit, for a
+second call.
 
 ### Segments, circle arcs and biarcs
 
 ```cpp
-#include <clothoids/arcs.hpp>
-
-clothoids::ArcResult a   = clothoids::build_segment(x0, y0, x1, y1);
-a                        = clothoids::build_arc_G1(x0, y0, theta0, x1, y1);   // circle arc with the initial tangent
-a                        = clothoids::build_arc_3P(x0, y0, x1, y1, x2, y2);   // circle arc through three points
-clothoids::BiarcResult b = clothoids::build_biarc(x0, y0, theta0, x1, y1, theta1);
-b                        = clothoids::build_biarc_3P(x0, y0, x1, y1, x2, y2); // meeting at the middle point
+// p0, p1, p2: Vec2 points; pose0, pose1: Pose
+clothoids::ArcResult a   = clothoids::build_segment(p0, p1);
+a                        = clothoids::build_arc_G1(pose0, p1);     // circle arc with the initial tangent
+a                        = clothoids::build_arc_3P(p0, p1, p2);    // circle arc through three points
+clothoids::BiarcResult b = clothoids::build_biarc(pose0, pose1);
+b                        = clothoids::build_biarc_3P(p0, p1, p2);  // meeting at the middle point
 st = path.push_back(b);                                    // b.segments[0], b.segments[1]
-st = path.push_back_biarc(x1, y1, theta1);                 // from the end of the list
+st = path.push_back_biarc(pose1);                          // from the end of the list
 st = path.build_biarc_G1(x, y, theta);                     // 2 (n - 1) circle arcs, or with guessed angles:
 st = path.build_biarc_G1(x, y);
 
 // polylines: lists of segments
 st = poly.build_polyline(x, y);                            // n - 1 segments
-st = poly.push_back_segment(x1, y1);                       // one vertex more
+st = poly.push_back_segment(p1);                           // one vertex more
 st = poly.build_polyline(path, 0.01);                      // vertices on path, within 0.01 of it
 ```
 
@@ -415,15 +433,13 @@ its largest curvature needs to stay within `tol` of them, as the original.
 ### Dubins paths
 
 ```cpp
-#include <clothoids/dubins.hpp>
-
-clothoids::DubinsResult p = clothoids::build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+clothoids::DubinsResult p = clothoids::build_dubins(start, goal, k_max);  // two Pose
 // p.type: LSL, RSR, LSR, RSL, LRL or RLR; p.segments: three arcs of curvature +-k_max or segments
 // p.length(), p.length_gradient.d_theta0, p.length_gradient.d_theta1
 st = path.push_back(p);
 
-// through (xm, ym), the angle there searched: two Dubins paths
-clothoids::Dubins3pResult q = clothoids::build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max);
+// through the point middle, the angle there searched: two Dubins paths
+clothoids::Dubins3pResult q = clothoids::build_dubins_3p(start, middle, goal, k_max);
 // q.paths[0], q.paths[1], q.length(), q.theta_middle(), q.evaluations; options: Dubins3pOptions{method, tolerance, ...}
 st = path.push_back(q);
 ```
@@ -447,15 +463,13 @@ every degree. The ellipse method is fast but approximate.
 ### Reeds-Shepp paths
 
 ```cpp
-#include <clothoids/reeds_shepp.hpp>
-
-clothoids::ReedsSheppResult p = clothoids::build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max);
+clothoids::ReedsSheppResult p = clothoids::build_reeds_shepp(start, goal, k_max);  // two Pose
 // p.count segments (3 to 5) in the direction of travel, p.reverse[i] for those driven backward, p.word ("LRSLR")
-double d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max);  // the length only: for planners
-d = clothoids::reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max, clothoids::ReedsSheppMethod::exhaustive);
-// to the point (x1, y1), the final heading free: 2 or 3 segments
-clothoids::ReedsSheppResult q = clothoids::build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max);
-d = clothoids::reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max);  // e.g. a distance transform of a grid
+double d = clothoids::reeds_shepp_length(start, goal, k_max);  // the length only: for planners
+d = clothoids::reeds_shepp_length(start, goal, k_max, clothoids::ReedsSheppMethod::exhaustive);
+// to a point (a Vec2), the final heading free: 2 or 3 segments
+clothoids::ReedsSheppResult q = clothoids::build_reeds_shepp_to_point(start, point, k_max);
+d = clothoids::reeds_shepp_length_to_point(start, point, k_max);  // e.g. a distance transform of a grid
 ```
 
 The default method follows I. Ibrahim, W. Decré, J. Swevers, *Accelerated
@@ -519,7 +533,8 @@ exception enabled on the stream through.
 
 ## Embedded use: no heap, no exceptions
 
-The core never allocates, never throws and does no I/O (the file functions
+The core never allocates, never throws and does no I/O (`ClothoidList`
+apart, and the file functions
 of `clothoids/io.hpp` are separate, and `clothoids.hpp` does not include
 them). It builds with
 `-fno-exceptions -fno-rtti` (checked by the `no_exceptions_no_rtti` test) and
@@ -528,17 +543,20 @@ the static API is checked not to call `operator new`.
 ```cpp
 #include <clothoids/clothoids.hpp>
 
-constexpr std::size_t max_points = 32;
-// static memory: the segments, their spatial index and the scratch space of the solvers
-clothoids::ClothoidListBuffer<max_points + 3> buffer;
-std::array<double, clothoids::list_workspace_size_v<max_points>> workspace;
+// static memory: up to 32 segments, their spatial index and the scratch space of the solvers
+clothoids::StaticClothoidList<32> path;
 
-clothoids::FixedClothoidList path(buffer.segments, buffer.abscissae, buffer.index);
-clothoids::Status st = path.build_G2(x, y, theta0, theta1, workspace);
-clothoids::ClosestPoint p = path.closest_point_ISO(qx, qy);
+clothoids::Status st = path.build_G2(x, y, theta0, theta1);  // up to 33 points: n - 1 segments
+clothoids::ClosestPoint p = path.closest_point(qx, qy);
 ```
 
-The spline functions take their scratch memory as a span:
+`StaticClothoidList<MaxSegments, MaxPoints = MaxSegments + 1>` holds a
+`ClothoidListBuffer<MaxSegments>` and the workspace of the G2 builders for up
+to `MaxPoints` points; a builder makes n - 1 segments from n points, n + 3
+with the curvatures at the ends, 2 (n - 1) biarcs. The same storage can be
+given to a `FixedClothoidList` by hand: `FixedClothoidList path(buffer.segments,
+buffer.abscissae, buffer.index)` and a workspace span passed to the G2
+builders. The spline functions take their scratch memory as a span:
 `spline_workspace_size(n)` reals for `spline_angles_*` and `spline_adjoint_*`,
 `list_workspace_size(n)` for the list builders (about 28 doubles per point);
 the `_v<N>` forms are the same numbers as constant expressions. The spatial
@@ -863,14 +881,14 @@ solution, stationarity of the optimal splines.
 | `FresnelCS(x, C, S)` | `fresnel_cs(x)` → `FresnelCS{C, S}` |
 | `FresnelCS(nk, x, C[], S[])` | `fresnel_moments<N>(x)` |
 | `GeneralizedFresnelCS(nk, a, b, c, C[], S[])` | `generalized_fresnel_moments<N>(a, b, c)` |
-| `ClothoidCurve c{"name"}; c.build(x0, y0, th0, k, dk, L)` | `ClothoidCurve c(x0, y0, theta0, kappa0, dkappa, length)` |
+| `ClothoidCurve c{"name"}; c.build(x0, y0, th0, k, dk, L)` | `ClothoidCurve c({ x0, y0, theta0, kappa0 }, dkappa, length)` (a `CurveState`) |
 | `c.eval(s, x, y)`, `c.eval_D(s, x, y)`, ... | `c.eval(s)`, `c.eval_D(s)`, ... → `Vec2` |
 | `c.evaluate(s, theta, kappa, x, y)` | `c.state(s)` → `CurveState{x, y, theta, kappa}` |
 | `c.tg(s, tx, ty)`, `c.nor_ISO(s, nx, ny)` | `c.tangent(s)`, `c.normal(s)` |
 | `c.tg_D`, `c.tg_DD`, ... | `c.eval_DD`, `c.eval_DDD` (the originals had wrong signs) |
 | `c.theta_min_max(thMin, thMax)` | `c.theta_range()` → `Interval` (absolute angles) |
 | `c.curvature_min_max`, `c.curvature_total_variation` | `c.kappa_range`, `c.kappa_total_variation` |
-| `c.build_G1(x0, y0, th0, x1, y1, th1)` → iterations | `build_G1(...)` → `G1Result{status, iterations, curve}` |
+| `c.build_G1(x0, y0, th0, x1, y1, th1)` → iterations | `build_G1({ x0, y0, th0 }, { x1, y1, th1 })` (two `Pose`) → `G1Result{status, iterations, curve}` |
 | `c.build_G1_D(..., G2derivative &G)`, `G.L__L`, `G.k__R`, ... | `build_G1_D(...).derivatives.length.d_theta0`, `.kappa0.d_theta1`, ... |
 | `c.build_G1_DD(..., G2derivative &G)`, `G.L__LL`, `G.k__LR`, ... | `build_G1_DD(...).second_derivatives.length.d_theta0_theta0`, `.kappa0.d_theta0_theta1`, ... |
 | `G2solve3arc s; int it = s.build(x0, ..., k1, Dmax, dmax); s.S0()` | `solve_G2_3arc(p0, p1, G2ThreeArcOptions{...}).segments[0]` (`Dmax`, `dmax` are `max_angle_variation`, `max_angle_divergence`) |
@@ -886,25 +904,25 @@ solution, stationarity of the optimal splines.
 | `L.export_table(stream)` | `export_table(stream, L)`, read back by `import_table(stream, L)` |
 | `ClothoidList::get(i)`, `find_at_s(s)` | `segment(i)`, `find_segment(s)`, `locate(s [, hint])` |
 | `ClothoidList::eval(s, x, y)` | `eval(s)` → `Vec2` |
-| `c.closest_point_ISO(qx, qy, [offs,] x, y, s, t, dst)` → ±1 | `c.closest_point_ISO(qx, qy [, offset])` → `ClosestPoint{status, point, s, t, distance, segment, orthogonal}` (`t` from the offset curve) |
+| `c.closest_point_ISO(qx, qy, [offs,] x, y, s, t, dst)` → ±1 | `c.closest_point(qx, qy [, offset])` → `ClosestPoint{status, point, s, t, distance, segment, orthogonal}` (`t` from the offset curve) |
 | `c.closest_point_SAE(...)`, `c.distance(qx, qy)`, `c.distance_ISO(qx, qy, offs)` | `c.closest_point_SAE(...)`, `.distance` of the result |
-| `c.findST_ISO(x, y, s, t)`, `ClothoidList::findST1(...)` | `.s` and `.t` of `closest_point_ISO` |
+| `c.findST_ISO(x, y, s, t)`, `ClothoidList::findST1(...)` | `.s` and `.t` of `closest_point` |
 | `ClothoidList::closest_point_ISO(...)` → `icurve` or `-(icurve + 1)`, `closest_segment(qx, qy)` | `.segment` and `.orthogonal` of the result |
-| `closest_point_in_range_ISO(qx, qy, ib, ie, x, y, s, t, dst, icurve)`, `closest_point_in_s_range_ISO(...)` | `closest_point_in_range_ISO(qx, qy, first, last [, offset])`, `closest_point_in_s_range_ISO(qx, qy, s_begin, s_end [, offset])` |
-| `G2lib::lib_use_ISO()`, `lib_use_SAE()` (global) | the `_ISO` or `_SAE` function |
+| `closest_point_in_range_ISO(qx, qy, ib, ie, x, y, s, t, dst, icurve)`, `closest_point_in_s_range_ISO(...)` | `closest_point_in_range(qx, qy, first, last [, offset])`, `closest_point_in_s_range(qx, qy, s_begin, s_end [, offset])` |
+| `G2lib::lib_use_ISO()`, `lib_use_SAE()` (global) | the plain function (ISO, positive on the left) or the `_SAE` one; every `f_ISO` of the original is `f` |
 | `c.bbox(xmin, ymin, xmax, ymax)` | `c.bounding_box()` → `BoundingBox` |
-| `c.intersect_ISO(offs, C, offs_C, ilist)` → `vector<pair<s1, s2>>` | `c.intersect_ISO(C, out, offset, offset_C)` → `IntersectionResult{status, count}`, `out[i].s1`, `.s2`, ... |
-| `c.collision_ISO(offs, C, offs_C)`, `L.collision(CL)` | `c.collision_ISO(C, offset, offset_C)`, `L.collision_ISO(CL)` |
+| `c.intersect_ISO(offs, C, offs_C, ilist)` → `vector<pair<s1, s2>>` | `c.intersect(C, out, offset, offset_C)` → `IntersectionResult{status, count}`, `out[i].s1`, `.s2`, ...; for a `ClothoidList` also `L.intersect(C, offset, offset_C)` → `std::vector<Intersection>` |
+| `c.collision_ISO(offs, C, offs_C)`, `L.collision(CL)` | `c.collision(C, offset, offset_C)`, `L.collision(CL)` |
 | `G2lib::noAABBtree()`, `yesAABBtree()` (global) | nothing: the lists always use their spatial index |
-| `LineSegment::build_2P(x0, y0, x1, y1)` | `build_segment(x0, y0, x1, y1)` → `ArcResult{status, curve}` |
-| `CircleArc::build_G1(x0, y0, theta0, x1, y1)`, `build_3P(...)` | `build_arc_G1(...)`, `build_arc_3P(...)` → `ArcResult` |
-| `Biarc::build(x0, y0, theta0, x1, y1, theta1)`, `build_3P(...)`, `C0()`, `C1()` | `build_biarc(...)`, `build_biarc_3P(...)` → `BiarcResult{status, segments}` |
+| `LineSegment::build_2P(x0, y0, x1, y1)` | `build_segment({ x0, y0 }, { x1, y1 })` → `ArcResult{status, curve}` |
+| `CircleArc::build_G1(x0, y0, theta0, x1, y1)`, `build_3P(...)` | `build_arc_G1(pose0, p1)`, `build_arc_3P(p0, p1, p2)` → `ArcResult` |
+| `Biarc::build(x0, y0, theta0, x1, y1, theta1)`, `build_3P(...)`, `C0()`, `C1()` | `build_biarc(pose0, pose1)`, `build_biarc_3P(p0, p1, p2)` → `BiarcResult{status, segments}` |
 | `BiarcList::build_G1(n, x, y [, theta])`, `push_back_G1(...)` | `ClothoidList::build_biarc_G1(x, y [, theta])`, `push_back_biarc(...)` |
-| `PolyLine::build(n, x, y)`, `push_back(x, y)`, `polygon(x, y)` | `ClothoidList::build_polyline(x, y)`, `push_back_segment(x, y)`, the starts of `segments()` |
+| `PolyLine::build(n, x, y)`, `push_back(x, y)`, `polygon(x, y)` | `ClothoidList::build_polyline(x, y)`, `push_back_segment({ x, y })`, the starts of `segments()` |
 | `PolyLine::build(C, tol)`, `build(CL, tol)` (also arcs and biarcs) | `build_polyline(C, tol)`, `build_polyline(CL, tol)` |
-| OMPL `ReedsSheppStateSpace::reedsShepp(s1, s2)`, `distance(s1, s2)` | `build_reeds_shepp(...)`, `reeds_shepp_length(...)` (the original library has no Reeds-Shepp paths) |
-| `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins(...)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
-| `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(..., k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
+| OMPL `ReedsSheppStateSpace::reedsShepp(s1, s2)`, `distance(s1, s2)` | `build_reeds_shepp(start, goal, k_max)`, `reeds_shepp_length(start, goal, k_max)` (two `Pose`; the original library has no Reeds-Shepp paths) |
+| `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
+| `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(start, middle, goal, k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
 | iterations `< 0` on failure | `Status` |
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
@@ -949,7 +967,7 @@ the differences from the original that are not bugs, are in
 | 16 | `Fresnel.hxx` | `FresnelCS(nk, x, C, S)` is documented as "Fresnel integrals and their derivatives" but computes the moments `∫ t^k cos(π t²/2)`. | `fresnel_moments<N>`, documented as moments. |
 | 17 | `Fresnel.hxx` | `eval_DAE_DD`: typo for `eval_SAE_DD`. | `eval_SAE_DD`; the SAE functions are the ISO ones with the offset negated. |
 | 18 | `Fresnel.cc`, `build_forward` | The bounds `thmin`, `thmax` use the absolute `theta0` instead of the angle relative to the chord `th0`. | Dropped with target P3 (see [Dropped](#dropped)). |
-| 19 | `Clothoid.cc`, `ClothoidCurve::closest_point_ISO` with an offset (and `ClothoidList`) | Returns `t = (q - P)·N - offs`, where `P` is already the point of the offset curve: neither the distance from the offset curve nor the coordinate from the arc. For the curve `(0, 0, 0, 0.1, 0.02, 10)`, `q = (4, 3)` and offset 0.5 it gives `t = 0.409`, while the distance from the offset curve is 0.909 and the coordinate from the arc 1.409. | `t` is the signed distance from the offset curve: `q = eval_ISO(s, offset + t)`. |
+| 19 | `Clothoid.cc`, `ClothoidCurve::closest_point_ISO` with an offset (and `ClothoidList`) | Returns `t = (q - P)·N - offs`, where `P` is already the point of the offset curve: neither the distance from the offset curve nor the coordinate from the arc. For the curve `(0, 0, 0, 0.1, 0.02, 10)`, `q = (4, 3)` and offset 0.5 it gives `t = 0.409`, while the distance from the offset curve is 0.909 and the coordinate from the arc 1.409. | `t` is the signed distance from the offset curve: `q = eval(s, offset + t)`. |
 | 20 | `Clothoid.cc`, `closest_point_internal`; `BaseCurve::evaluate_ISO` | The curvature of the ISO offset curve is computed as `κ / (1 + offs κ)` instead of `κ / (1 - offs κ)` (a positive offset is on the left, towards the center of a left turn). The osculating circle iteration still has the right fixed point but converges linearly, and stops after 10 iterations: in the case above `s` is wrong by 6e-8 and the projection, orthogonal, is reported as not orthogonal (-1). | Scale `1 - offset κ`; the iteration stops when `s` does not move. |
 | 21 | `ClothoidList.cc`, `closest_point_in_s_range_ISO` | The segments between the first and the last are searched with `closest_point_in_range_ISO(..., i_begin + 1, i_end, ...)`, which includes the last segment untrimmed: on five straight segments of length 2, the range [1, 5] and `q = (5.8, 1)` give `s = 5.8`. When both ends of the range are on one segment the output `icurve` is not written. The range is wrapped by the length also on open lists. | The end segments are trimmed once, `segment` is always set, open lists clip the range to [0, L]. |
 | 22 | `mex_ClothoidListMexWrapper.cc`, `closest_point_in_s_range` | `s_begin` and `s_end` are stored in `int64_t` variables: the abscissae are truncated to integers. | Real abscissae. |
@@ -958,7 +976,7 @@ the differences from the original that are not bugs, are in
 | 25 | `Clothoid.cc`, `ClothoidList.cc`, `intersect_ISO` (without the AABB tree) | Each crossing is reported once per pair of covering triangles that contains it: the crossing of row 24 comes 3 times from the lists and 4 times from the two segments alone. | Each crossing once; a crossing at a joint of a list once. |
 | 26 | `Clothoid.cc`, `aabb_intersect_ISO` | One Newton iteration per pair of triangles, from their midpoints: two crossings in the same pair of triangles give one point, and curves that touch or share a stretch give whatever the iteration reaches. The arc of radius 100 around (0, -99.9) from polar angle pi/2 + 0.05 to pi/2 - 0.05 crosses the line y = 0 at s = 0.5275 and s = 9.4725; the original reports only the first one, with or without the AABB tree. | Pairs of pieces that can be parallel are halved until they cross at most once; tangent points and shared stretches are reported as such (`Intersection::overlap`). |
 | 27 | `ClothoidList.cc`, `build_raw` | The derivative of the curvature of each segment is the jump `kappa[i+1] - kappa[i]`, not divided by the length: rebuilt from the states at its breakpoints (`get_XY`, `get_STK`), the G2 spline through `(0,0) (1,1) (2,0.5) (3,2) (4,1)` with end angles 0.3 and -0.2 ends at (4.159, 1.774) instead of (4, 1). | `build_from_nodes` divides by the length and gives the list back. |
-| 28 | `Clothoid.cc`, `optimized_sample_internal_ISO` | The step is scaled by `1 / (1 + kappa offs)`, the sign of row 20: on the arc of curvature 0.5 offset by 1 towards its center (an offset curve half as long) the first step is 0.333 instead of 1, by -1 it is 1 instead of 0.333. The step is also capped by `max_angle / kappa` at its start only. | `sample_ISO` bounds the turn and the length of the offset curve exactly on each step, between the inflection point and the cusp. |
+| 28 | `Clothoid.cc`, `optimized_sample_internal_ISO` | The step is scaled by `1 / (1 + kappa offs)`, the sign of row 20: on the arc of curvature 0.5 offset by 1 towards its center (an offset curve half as long) the first step is 0.333 instead of 1, by -1 it is 1 instead of 0.333. The step is also capped by `max_angle / kappa` at its start only. | `sample` bounds the turn and the length of the offset curve exactly on each step, between the inflection point and the cusp. |
 | 29 | `Clothoid.cc`, `ClothoidCurve::length_ISO` | When `1 - offs kappa(s)` does not change sign it returns `L (1 - offs kappa(L/2))` without the absolute value: negative when the whole offset curve is past its cusp. The circle arc of radius 1 and length 3 offset by 2 has length -3 (7 of the 60 golden rows). | The absolute value; the golden test compares with it. |
 | 30 | `Circle.cc`, `CircleArc::build_G1` | The angle `atan2(dy, dx) - theta0` from the tangent to the chord is not reduced to [-π, π]: from the origin with tangent 3 to the point at angle -3 on the unit circle it builds an arc of length -21.47 (it ends at the point, run backwards around the circle) instead of 1.0135. | `build_arc_G1` reduces the angle. |
 | 31 | `Circle.cc`, `CircleArc::build_3P` | Three aligned points out of order, `(0,0) (3,3) (1,1)`, give an arc of length 7.8e15 that ends at (1.78, 1.78), with no error. | `build_arc_3P` returns `Status::invalid_input`. |

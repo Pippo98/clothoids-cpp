@@ -27,12 +27,9 @@ int main() {
   clothoids::ClothoidList path;
   path.push_back(sol);
   std::printf("\n%10s %10s %10s %10s %10s\n", "s", "x", "y", "theta", "kappa");
-  std::size_t hint = 0;
   for (int i = 0; i <= 10; ++i) {
-    const double s                     = path.length() * i / 10;
-    const clothoids::SegmentLocation l = path.locate(s, hint);  // O(1) in order
-    hint                               = l.index;
-    const clothoids::CurveState p      = path.segment(l.index).state(l.s);
+    const double s                = path.length() * i / 10;
+    const clothoids::CurveState p = path.state(s);
     std::printf("%10.5f %10.5f %10.5f %10.5f %10.5f\n", s, p.x, p.y, p.theta, p.kappa);
   }
   return 0;

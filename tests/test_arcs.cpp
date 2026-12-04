@@ -50,19 +50,19 @@ namespace {
 }  // namespace
 
 TEST_CASE("segments", "[arcs]") {
-  const ArcResult r = clothoids::build_segment(1, 2, 4, 6);
+  const ArcResult r = clothoids::build_segment({ 1, 2 }, { 4, 6 });
   REQUIRE(r.ok());
   CHECK(r.curve.length() == 5);
   CHECK(r.curve.kappa_begin() == 0);
   CHECK(r.curve.theta_begin() == std::atan2(4.0, 3.0));
   check_ends(r.curve, 1, 2, 4, 6, 1e-14);
-  CHECK(clothoids::build_segment(1, 2, 1, 2).status == Status::invalid_input);
-  CHECK(clothoids::build_segment(1, 2, NAN, 2).status == Status::invalid_input);
+  CHECK(clothoids::build_segment({ 1, 2 }, { 1, 2 }).status == Status::invalid_input);
+  CHECK(clothoids::build_segment({ 1, 2 }, { NAN, 2 }).status == Status::invalid_input);
 }
 
 TEST_CASE("circle arcs from a point with an angle to a point match the original library", "[arcs]") {
   for (const auto &row : reference::arcs_G1) {
-    const ArcResult r = clothoids::build_arc_G1(row.x0, row.y0, row.theta0, row.x1, row.y1);
+    const ArcResult r = clothoids::build_arc_G1({ row.x0, row.y0, row.theta0 }, { row.x1, row.y1 });
     REQUIRE(r.ok());
     CHECK(test::curve_distance(r.curve, row.arc) < 1e-13);
     check_ends(r.curve, row.x0, row.y0, row.x1, row.y1, 1e-12);
@@ -72,22 +72,22 @@ TEST_CASE("circle arcs from a point with an angle to a point match the original 
 
 TEST_CASE("circle arcs from a point with an angle to a point", "[arcs]") {
   // a quarter of the unit circle, counterclockwise and clockwise
-  ArcResult r = clothoids::build_arc_G1(1, 0, pi / 2, 0, 1);
+  ArcResult r = clothoids::build_arc_G1({ 1, 0, pi / 2 }, { 0, 1 });
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-15));
   CHECK_THAT(r.curve.length(), WithinAbs(pi / 2, 1e-15));
-  r = clothoids::build_arc_G1(0, 1, 0, 1, 0);
+  r = clothoids::build_arc_G1({ 0, 1, 0 }, { 1, 0 });
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(-1, 1e-15));
   // the tangent along the chord: a segment
-  r = clothoids::build_arc_G1(0, 0, pi / 4, 2, 2);
+  r = clothoids::build_arc_G1({ 0, 0, pi / 4 }, { 2, 2 });
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(0, 1e-15));
   CHECK_THAT(r.curve.length(), WithinAbs(std::sqrt(8.0), 1e-15));
   // the angle between the tangent and the chord is taken in [-pi, pi]: also with a tangent given as theta + 2 pi k,
   // and when the chord is behind the tangent, where the original builds an arc of negative length (README.md, Fixed)
   for (double theta0 : { 3.0, 3.0 + 4 * pi, 3.0 - 2 * pi }) {
-    r = clothoids::build_arc_G1(0, 0, theta0, std::cos(-3.0), std::sin(-3.0));
+    r = clothoids::build_arc_G1({ 0, 0, theta0 }, { std::cos(-3.0), std::sin(-3.0) });
     REQUIRE(r.ok());
     CHECK(r.curve.length() > 0);
     CHECK(r.curve.theta_begin() == theta0);
@@ -96,51 +96,51 @@ TEST_CASE("circle arcs from a point with an angle to a point", "[arcs]") {
     CHECK(test::angle_distance(r.curve.theta_end() - theta0, 2 * (2 * pi - 6)) < 1e-13);
   }
   // no circle reaches a point behind the tangent on its line
-  CHECK(clothoids::build_arc_G1(0, 0, 0, -1, 0).status == Status::invalid_input);
-  CHECK(clothoids::build_arc_G1(0, 0, 0, 0, 0).status == Status::invalid_input);
+  CHECK(clothoids::build_arc_G1({ 0, 0, 0 }, { -1, 0 }).status == Status::invalid_input);
+  CHECK(clothoids::build_arc_G1({ 0, 0, 0 }, { 0, 0 }).status == Status::invalid_input);
 }
 
 TEST_CASE("circle arcs through three points match the original library", "[arcs]") {
   for (const auto &row : reference::arcs_3P) {
-    const ArcResult r = clothoids::build_arc_3P(row.x0, row.y0, row.x1, row.y1, row.x2, row.y2);
+    const ArcResult r = clothoids::build_arc_3P({ row.x0, row.y0 }, { row.x1, row.y1 }, { row.x2, row.y2 });
     REQUIRE(r.ok());
     CHECK(test::curve_distance(r.curve, row.arc) < 1e-12);
     check_ends(r.curve, row.x0, row.y0, row.x2, row.y2, 1e-12);
     // the arc passes through the middle point
-    CHECK(r.curve.closest_point_ISO(row.x1, row.y1).distance < 1e-12);
+    CHECK(r.curve.closest_point(row.x1, row.y1).distance < 1e-12);
   }
 }
 
 TEST_CASE("circle arcs through three points", "[arcs]") {
   const double c = std::sqrt(0.5);
-  ArcResult r    = clothoids::build_arc_3P(1, 0, c, c, -1, 0);  // half of the unit circle
+  ArcResult r    = clothoids::build_arc_3P({ 1, 0 }, { c, c }, { -1, 0 });  // half of the unit circle
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-14));
   CHECK_THAT(r.curve.length(), WithinAbs(pi, 1e-14));
-  r = clothoids::build_arc_3P(-1, 0, c, c, 1, 0);  // the other half, clockwise through the top
+  r = clothoids::build_arc_3P({ -1, 0 }, { c, c }, { 1, 0 });  // the other half, clockwise through the top
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(-1, 1e-14));
   CHECK_THAT(r.curve.length(), WithinAbs(pi, 1e-14));
-  r = clothoids::build_arc_3P(-1, 0, -c, -c, 1, 0);  // counterclockwise through the bottom
+  r = clothoids::build_arc_3P({ -1, 0 }, { -c, -c }, { 1, 0 });  // counterclockwise through the bottom
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-14));
   CHECK_THAT(r.curve.length(), WithinAbs(pi, 1e-14));
-  r = clothoids::build_arc_3P(0, 0, 1, 1, -1, 1);  // three quarters of the circle of center (0, 1)
+  r = clothoids::build_arc_3P({ 0, 0 }, { 1, 1 }, { -1, 1 });  // three quarters of the circle of center (0, 1)
   REQUIRE(r.ok());
   CHECK_THAT(r.curve.kappa_begin(), WithinAbs(1, 1e-14));
   CHECK_THAT(r.curve.length(), WithinAbs(1.5 * pi, 1e-14));
   // aligned points: a segment in this order, nothing in the others
-  r = clothoids::build_arc_3P(0, 0, 1, 1, 3, 3);
+  r = clothoids::build_arc_3P({ 0, 0 }, { 1, 1 }, { 3, 3 });
   REQUIRE(r.ok());
   CHECK(r.curve.kappa_begin() == 0);
-  CHECK(clothoids::build_arc_3P(0, 0, 3, 3, 1, 1).status == Status::invalid_input);
-  CHECK(clothoids::build_arc_3P(1, 1, 0, 0, 3, 3).status == Status::invalid_input);
-  CHECK(clothoids::build_arc_3P(0, 0, 0, 0, 3, 3).status == Status::invalid_input);
+  CHECK(clothoids::build_arc_3P({ 0, 0 }, { 3, 3 }, { 1, 1 }).status == Status::invalid_input);
+  CHECK(clothoids::build_arc_3P({ 1, 1 }, { 0, 0 }, { 3, 3 }).status == Status::invalid_input);
+  CHECK(clothoids::build_arc_3P({ 0, 0 }, { 0, 0 }, { 3, 3 }).status == Status::invalid_input);
 }
 
 TEST_CASE("biarcs match the original library", "[arcs]") {
   for (const auto &row : reference::biarcs) {
-    const BiarcResult b = clothoids::build_biarc(row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
+    const BiarcResult b = clothoids::build_biarc({ row.x0, row.y0, row.theta0 }, { row.x1, row.y1, row.theta1 });
     REQUIRE(b.ok() == (row.ok != 0));
     check_biarc(b, row.x0, row.y0, row.theta0, row.x1, row.y1, row.theta1);
     CHECK(test::curve_distance(b.segments[0], row.arcs[0]) < 1e-12);
@@ -150,34 +150,34 @@ TEST_CASE("biarcs match the original library", "[arcs]") {
 
 TEST_CASE("biarcs", "[arcs]") {
   // symmetric ends: two arcs of the same length and opposite curvature, meeting on the axis of the chord
-  BiarcResult b = clothoids::build_biarc(0, 0, 0.5, 2, 0, 0.5);
+  BiarcResult b = clothoids::build_biarc({ 0, 0, 0.5 }, { 2, 0, 0.5 });
   check_biarc(b, 0, 0, 0.5, 2, 0, 0.5);
   CHECK_THAT(b.segments[0].length(), WithinAbs(b.segments[1].length(), 1e-14));
   CHECK_THAT(b.segments[0].kappa_begin(), WithinAbs(-b.segments[1].kappa_begin(), 1e-14));
   CHECK_THAT(b.state_middle().x, WithinAbs(1, 1e-14));
   // a straight line: two segments
-  b = clothoids::build_biarc(0, 0, pi / 4, 1, 1, pi / 4);
+  b = clothoids::build_biarc({ 0, 0, pi / 4 }, { 1, 1, pi / 4 });
   check_biarc(b, 0, 0, pi / 4, 1, 1, pi / 4);
   CHECK(b.segments[0].kappa_begin() == 0);
   CHECK_THAT(b.length(), WithinAbs(std::sqrt(2.0), 1e-15));
   // a half circle: both arcs on the same circle
-  b = clothoids::build_biarc(1, 0, pi / 2, -1, 0, -pi / 2);
+  b = clothoids::build_biarc({ 1, 0, pi / 2 }, { -1, 0, -pi / 2 });
   check_biarc(b, 1, 0, pi / 2, -1, 0, -pi / 2);
   CHECK_THAT(b.segments[0].kappa_begin(), WithinAbs(1, 1e-14));
   CHECK_THAT(b.segments[1].kappa_begin(), WithinAbs(1, 1e-14));
   // the angles are taken modulo 2 pi
-  const BiarcResult b2 = clothoids::build_biarc(1, 0, pi / 2 + 2 * pi, -1, 0, -pi / 2 - 4 * pi);
+  const BiarcResult b2 = clothoids::build_biarc({ 1, 0, pi / 2 + 2 * pi }, { -1, 0, -pi / 2 - 4 * pi });
   REQUIRE(b2.ok());
   CHECK_THAT(b2.length(), WithinAbs(b.length(), 1e-14));
   CHECK(b2.segments[0].theta_begin() == pi / 2 + 2 * pi);
   // coincident points, and both tangents pointing back along the chord: the arcs would be infinite
-  CHECK(clothoids::build_biarc(1, 1, 0, 1, 1, 0).status == Status::invalid_input);
-  CHECK(clothoids::build_biarc(0, 0, pi, 1, 0, pi).status == Status::invalid_input);
+  CHECK(clothoids::build_biarc({ 1, 1, 0 }, { 1, 1, 0 }).status == Status::invalid_input);
+  CHECK(clothoids::build_biarc({ 0, 0, pi }, { 1, 0, pi }).status == Status::invalid_input);
 }
 
 TEST_CASE("biarcs through three points match the original library", "[arcs]") {
   for (const auto &row : reference::biarcs_3P) {
-    const BiarcResult b = clothoids::build_biarc_3P(row.x0, row.y0, row.x1, row.y1, row.x2, row.y2);
+    const BiarcResult b = clothoids::build_biarc_3P({ row.x0, row.y0 }, { row.x1, row.y1 }, { row.x2, row.y2 });
     // the original fails where its Halley iterations wander off (see README.md, Fixed); this library falls back to a
     // safeguarded solver, and both arcs turn the same way
     REQUIRE(b.ok());
@@ -191,9 +191,9 @@ TEST_CASE("biarcs through three points match the original library", "[arcs]") {
     CHECK_THAT(b.state_middle().y, WithinAbs(row.y1, 1e-12));
     check_biarc(b, row.x0, row.y0, b.segments[0].theta_begin(), row.x2, row.y2, b.segments[1].theta_end());
   }
-  CHECK(clothoids::build_biarc_3P(0, 0, 0, 0, 1, 1).status == Status::invalid_input);
+  CHECK(clothoids::build_biarc_3P({ 0, 0 }, { 0, 0 }, { 1, 1 }).status == Status::invalid_input);
   // three aligned points: a straight line
-  const BiarcResult b = clothoids::build_biarc_3P(0, 0, 1, 1, 3, 3);
+  const BiarcResult b = clothoids::build_biarc_3P({ 0, 0 }, { 1, 1 }, { 3, 3 });
   REQUIRE(b.ok());
   CHECK_THAT(b.length(), WithinAbs(std::sqrt(18.0), 1e-14));
 }
@@ -240,15 +240,15 @@ TEST_CASE("lists of biarcs", "[arcs][list]") {
 
   // appending biarcs
   ClothoidList M;
-  REQUIRE(M.push_back_biarc(0, 0, 0, 1, 1, pi / 2) == Status::ok);
-  REQUIRE(M.push_back_biarc(0, 2, pi) == Status::ok);
+  REQUIRE(M.push_back_biarc({ 0, 0, 0 }, { 1, 1, pi / 2 }) == Status::ok);
+  REQUIRE(M.push_back_biarc({ 0, 2, pi }) == Status::ok);
   REQUIRE(M.num_segments() == 4);
   CHECK_THAT(M.x_end(), WithinAbs(0, 1e-14));
   CHECK_THAT(M.y_end(), WithinAbs(2, 1e-14));
   CHECK(test::angle_distance(M.theta_end(), pi) < 1e-14);
-  CHECK(M.push_back_biarc(M.x_end(), M.y_end(), 0) == Status::invalid_input);  // from the end point to itself
+  CHECK(M.push_back_biarc({ M.x_end(), M.y_end(), 0 }) == Status::invalid_input);  // from the end point to itself
   CHECK(M.num_segments() == 4);
-  REQUIRE(M.push_back(clothoids::build_biarc(0, 2, pi, -1, 1, -pi / 2)) == Status::ok);
+  REQUIRE(M.push_back(clothoids::build_biarc({ 0, 2, pi }, { -1, 1, -pi / 2 })) == Status::ok);
   CHECK(M.num_segments() == 6);
 
   // bad input leaves the list empty
@@ -275,7 +275,7 @@ TEST_CASE("polylines approximating lists match the original library", "[arcs][po
     ClothoidList L;
     for (int i = 0; i < row.nseg; ++i) {
       const auto &c = row.list[i];
-      REQUIRE(L.push_back(ClothoidCurve(c.x0, c.y0, c.theta0, c.kappa0, c.dkappa, c.length)) == Status::ok);
+      REQUIRE(L.push_back(ClothoidCurve({ c.x0, c.y0, c.theta0, c.kappa0 }, c.dkappa, c.length)) == Status::ok);
     }
     INFO("tolerance " << row.tolerance);
     ClothoidList P;
@@ -292,7 +292,7 @@ TEST_CASE("polylines approximating lists match the original library", "[arcs][po
     // the list is within the tolerance of the polyline, and the polyline is shorter
     for (int k = 0; k <= 2000; ++k) {
       const clothoids::Vec2 q = L.eval(L.length() * k / 2000);
-      CHECK(P.closest_point_ISO(q.x, q.y).distance <= row.tolerance * (1 + 1e-9));
+      CHECK(P.closest_point(q.x, q.y).distance <= row.tolerance * (1 + 1e-9));
     }
     CHECK(P.length() <= L.length());
   }
@@ -305,7 +305,7 @@ TEST_CASE("intersections of polylines match the original library", "[arcs][polyl
     REQUIRE(P1.build_polyline(std::span(row.x1, 6), std::span(row.y1, 6)) == Status::ok);
     REQUIRE(P2.build_polyline(std::span(row.x2, 6), std::span(row.y2, 6)) == Status::ok);
     std::array<clothoids::Intersection, 16> out;
-    const clothoids::IntersectionResult r = P1.intersect_ISO(P2, out);
+    const clothoids::IntersectionResult r = P1.intersect(P2, out);
     REQUIRE(r.ok());
     REQUIRE(r.count == static_cast<std::size_t>(row.count));
     for (std::size_t i = 0; i < r.count; ++i) {
@@ -324,17 +324,17 @@ TEST_CASE("polylines", "[arcs][polyline]") {
   CHECK_THAT(P.length(), WithinAbs(2 + std::sqrt(2.0), 1e-15));
   CHECK_THAT(P.theta(1.5), WithinAbs(pi / 4, 1e-15));
   // offsets: the offsets of the segments, with a gap at the corners
-  CHECK_THAT(P.length_ISO(0.3), WithinAbs(P.length(), 1e-14));
+  CHECK_THAT(P.length(0.3), WithinAbs(P.length(), 1e-14));
   // a part of a polyline (the in-place trim of the original gives segments of negative length, see README.md, Fixed)
   ClothoidList Q = P;
   REQUIRE(Q.trim(0.5, 1.5) == Status::ok);
   CHECK(Q.num_segments() == 2);
   CHECK_THAT(Q.length(), WithinAbs(1, 1e-15));
   // one vertex more
-  REQUIRE(P.push_back_segment(3, 4) == Status::ok);
+  REQUIRE(P.push_back_segment({ 3, 4 }) == Status::ok);
   CHECK(P.num_segments() == 4);
   CHECK_THAT(P.length(), WithinAbs(5 + std::sqrt(2.0), 1e-14));
-  CHECK(P.push_back_segment(3, 4) == Status::invalid_input);
+  CHECK(P.push_back_segment({ 3, 4 }) == Status::invalid_input);
   // bad input leaves the list empty
   const double xs[] = { 0, 1, 1, 2 };
   const double ys[] = { 0, 0, 0, 1 };
@@ -343,7 +343,7 @@ TEST_CASE("polylines", "[arcs][polyline]") {
 
   // a circle of radius 2 within 0.01: 2 pi / (2 acos(1 - 0.01 / 2)) = 31.4, so 32 chords, closed with the list
   ClothoidList C;
-  REQUIRE(C.push_back(ClothoidCurve(2, 0, pi / 2, 0.5, 0, 4 * pi)) == Status::ok);
+  REQUIRE(C.push_back(ClothoidCurve({ 2, 0, pi / 2, 0.5 }, 0, 4 * pi)) == Status::ok);
   C.make_closed();
   REQUIRE(P.build_polyline(C, 0.01) == Status::ok);
   CHECK(P.num_segments() == 32);
@@ -358,11 +358,11 @@ TEST_CASE("polylines", "[arcs][polyline]") {
   CHECK(P1.num_segments() == 32);
   CHECK(!P1.is_closed());
   // a tolerance beyond the diameter: one chord per segment
-  REQUIRE(P1.build_polyline(ClothoidCurve(2, 0, pi / 2, 0.5, 0, 3), 5) == Status::ok);
+  REQUIRE(P1.build_polyline(ClothoidCurve({ 2, 0, pi / 2, 0.5 }, 0, 3), 5) == Status::ok);
   CHECK(P1.num_segments() == 1);
   CHECK(P1.build_polyline(P1, 0.1) == Status::invalid_input);
   CHECK(P1.build_polyline(C, 0) == Status::invalid_input);
   // a segment is one chord
-  REQUIRE(P1.build_polyline(ClothoidCurve(0, 0, 1, 0, 0, 3), 1e-6) == Status::ok);
+  REQUIRE(P1.build_polyline(ClothoidCurve({ 0, 0, 1, 0 }, 0, 3), 1e-6) == Status::ok);
   CHECK(P1.num_segments() == 1);
 }

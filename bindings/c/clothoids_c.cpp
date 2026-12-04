@@ -37,7 +37,7 @@ namespace {
   }
 
   ClothoidCurve read(const double *in) noexcept {
-    return { in[0], in[1], in[2], in[3], in[4], in[5] };
+    return { { in[0], in[1], in[2], in[3] }, in[4], in[5] };
   }
 
   CurveState state(const double *in) noexcept {
@@ -331,7 +331,7 @@ int clothoids_build_G1(double x0,
                        double y1,
                        double theta1,
                        double clothoid[6]) noexcept {
-  const G1Result r = build_G1(x0, y0, theta0, x1, y1, theta1);
+  const G1Result r = build_G1({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
   }
@@ -347,7 +347,7 @@ int clothoids_build_G1_D(double x0,
                          double clothoid[6],
                          double derivatives[8],
                          double point_derivatives[16]) noexcept {
-  const G1ResultD r = build_G1_D(x0, y0, theta0, x1, y1, theta1);
+  const G1ResultD r = build_G1_D({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
     const G1Derivatives &d       = r.derivatives;
@@ -377,7 +377,7 @@ int clothoids_build_G1_DD(double x0,
                           double clothoid[6],
                           double derivatives[8],
                           double second_derivatives[12]) noexcept {
-  const G1ResultDD r = build_G1_DD(x0, y0, theta0, x1, y1, theta1);
+  const G1ResultDD r = build_G1_DD({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
     const G1Derivatives &d        = r.derivatives;
@@ -410,15 +410,15 @@ int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18
 }
 
 int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6]) noexcept {
-  return write(build_segment(x0, y0, x1, y1), clothoid);
+  return write(build_segment({ x0, y0 }, { x1, y1 }), clothoid);
 }
 
 int clothoids_arc_G1(double x0, double y0, double theta0, double x1, double y1, double clothoid[6]) noexcept {
-  return write(build_arc_G1(x0, y0, theta0, x1, y1), clothoid);
+  return write(build_arc_G1({ x0, y0, theta0 }, { x1, y1 }), clothoid);
 }
 
 int clothoids_arc_3P(double x0, double y0, double x1, double y1, double x2, double y2, double clothoid[6]) noexcept {
-  return write(build_arc_3P(x0, y0, x1, y1, x2, y2), clothoid);
+  return write(build_arc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 }), clothoid);
 }
 
 int clothoids_biarc(double x0,
@@ -428,7 +428,7 @@ int clothoids_biarc(double x0,
                     double y1,
                     double theta1,
                     double clothoids[12]) noexcept {
-  return write(build_biarc(x0, y0, theta0, x1, y1, theta1), clothoids);
+  return write(build_biarc({ x0, y0, theta0 }, { x1, y1, theta1 }), clothoids);
 }
 
 int clothoids_biarc_3P(double x0,
@@ -438,7 +438,7 @@ int clothoids_biarc_3P(double x0,
                        double x2,
                        double y2,
                        double clothoids[12]) noexcept {
-  return write(build_biarc_3P(x0, y0, x1, y1, x2, y2), clothoids);
+  return write(build_biarc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 }), clothoids);
 }
 
 int clothoids_list_biarc(int npts,
@@ -501,7 +501,7 @@ int clothoids_dubins(double x0,
                      double clothoids[18],
                      int type[1],
                      double gradient[2]) noexcept {
-  const DubinsResult r = build_dubins(x0, y0, theta0, x1, y1, theta1, k_max);
+  const DubinsResult r = build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max);
   if (r.ok()) {
     for (std::size_t i = 0; i < 3; ++i) {
       write(r.segments[i], clothoids + 6 * i);
@@ -535,7 +535,7 @@ int clothoids_dubins_3p(double xi,
   if (tolerance != 0) {
     options.tolerance = tolerance;
   }
-  const Dubins3pResult r = build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, options);
+  const Dubins3pResult r = build_dubins_3p({ xi, yi, thetai }, { xm, ym }, { xf, yf, thetaf }, k_max, options);
   if (r.ok() || r.status == Status::not_converged) {
     for (std::size_t p = 0; p < 2; ++p) {
       for (std::size_t i = 0; i < 3; ++i) {
@@ -563,8 +563,10 @@ int clothoids_reeds_shepp(double x0,
   if (method != 0 && method != 1) {
     return code(Status::invalid_input);
   }
-  const ReedsSheppResult
-      r = build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max, static_cast<ReedsSheppMethod>(method));
+  const ReedsSheppResult r = build_reeds_shepp({ x0, y0, theta0 },
+                                               { x1, y1, theta1 },
+                                               k_max,
+                                               static_cast<ReedsSheppMethod>(method));
   if (r.ok()) {
     for (std::size_t i = 0; i < r.count; ++i) {
       write(r.segments[i], clothoids + 6 * i);
@@ -590,12 +592,8 @@ int clothoids_reeds_shepp_length(double x0,
   }
   bool ok = true;
   for (std::size_t i = 0; i < size(n); ++i) {
-    lengths[i] = reeds_shepp_length(x0,
-                                    y0,
-                                    theta0,
-                                    x1[i],
-                                    y1[i],
-                                    theta1[i],
+    lengths[i] = reeds_shepp_length({ x0, y0, theta0 },
+                                    { x1[i], y1[i], theta1[i] },
                                     k_max,
                                     static_cast<ReedsSheppMethod>(method));
     ok         = ok && !std::isnan(lengths[i]);
@@ -613,7 +611,7 @@ int clothoids_reeds_shepp_to_point(double x0,
                                    int reverse[3],
                                    int count[1]) noexcept {
   count[0]                 = 0;
-  const ReedsSheppResult r = build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max);
+  const ReedsSheppResult r = build_reeds_shepp_to_point({ x0, y0, theta0 }, { x1, y1 }, k_max);
   if (r.ok()) {
     for (std::size_t i = 0; i < r.count; ++i) {
       write(r.segments[i], clothoids + 6 * i);
@@ -637,7 +635,7 @@ int clothoids_reeds_shepp_length_to_point(double x0,
   }
   bool ok = true;
   for (std::size_t i = 0; i < size(n); ++i) {
-    lengths[i] = reeds_shepp_length_to_point(x0, y0, theta0, x1[i], y1[i], k_max);
+    lengths[i] = reeds_shepp_length_to_point({ x0, y0, theta0 }, { x1[i], y1[i] }, k_max);
     ok         = ok && !std::isnan(lengths[i]);
   }
   return code(ok ? Status::ok : Status::invalid_input);
@@ -767,7 +765,10 @@ int clothoids_list_G2_kappa(int npts,
                             double clothoids[],
                             int nseg[1]) noexcept {
   ClothoidList L;
-  const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, kappa_init, theta_end, kappa_end);
+  const Status st = L.build_G2({ x, size(npts) },
+                               { y, size(npts) },
+                               { theta_init, kappa_init },
+                               { theta_end, kappa_end });
   return write(L, st, capacity, clothoids, nseg);
 }
 
@@ -820,7 +821,7 @@ int clothoids_list_eval(int nseg,
     const SegmentLocation l = L.locate(s[i], hint);
     hint                    = l.index;
     const ClothoidCurve &c  = L.segment(l.index);
-    const Vec2 p            = c.eval_ISO(l.s, offset);
+    const Vec2 p            = c.eval(l.s, offset);
     x[i]                    = p.x;
     y[i]                    = p.y;
     theta[i]                = c.theta(l.s);
@@ -840,7 +841,7 @@ int clothoids_list_from_curvature(double x0,
                                   int nseg[1]) noexcept {
   ClothoidList L;
   const std::size_t n = size(npts);
-  const Status st     = L.build_from_curvature(x0, y0, theta0, { s, n }, { kappa, n });
+  const Status st     = L.build_from_curvature({ x0, y0, theta0 }, { s, n }, { kappa, n });
   return write(L, st, capacity, clothoids, nseg);
 }
 
@@ -904,7 +905,7 @@ int clothoids_list_length(int nseg,
   if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
     return code(st);
   }
-  length[0] = L.length_ISO(convention == CLOTHOIDS_SAE ? -offset : offset);
+  length[0] = L.length(convention == CLOTHOIDS_SAE ? -offset : offset);
   return CLOTHOIDS_OK;
 }
 
@@ -920,7 +921,7 @@ int clothoids_list_bounding_box(int nseg,
   if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
     return code(st);
   }
-  const BoundingBox b = L.bounding_box_ISO(convention == CLOTHOIDS_SAE ? -offset : offset);
+  const BoundingBox b = L.bounding_box(convention == CLOTHOIDS_SAE ? -offset : offset);
   box[0]              = b.x_min;
   box[1]              = b.y_min;
   box[2]              = b.x_max;
@@ -945,10 +946,10 @@ int clothoids_list_sample(int nseg,
   if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
     return code(st);
   }
-  const SampleResult r = L.sample_ISO(max_angle,
-                                      max_length,
-                                      std::span<double>(s, size(capacity)),
-                                      convention == CLOTHOIDS_SAE ? -offset : offset);
+  const SampleResult r = L.sample(max_angle,
+                                  max_length,
+                                  std::span<double>(s, size(capacity)),
+                                  convention == CLOTHOIDS_SAE ? -offset : offset);
   count[0]             = static_cast<int>(std::min<std::size_t>(r.count, std::numeric_limits<int>::max()));
   return code(r.status);
 }
@@ -965,7 +966,7 @@ int clothoids_closest_point(const double clothoid[6],
   }
   const ClothoidCurve c = read(clothoid);
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
-    return c.closest_point_ISO(x, y, o);
+    return c.closest_point(x, y, o);
   });
 }
 
@@ -983,7 +984,7 @@ int clothoids_list_closest_point(int nseg,
     return code(st);
   }
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
-    return L.closest_point_ISO(x, y, o);
+    return L.closest_point(x, y, o);
   });
 }
 
@@ -1009,7 +1010,7 @@ int clothoids_list_closest_point_in_range(int nseg,
   const std::size_t first = size(first_segment);
   const std::size_t last  = size(last_segment);
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
-    return L.closest_point_in_range_ISO(x, y, first, last, o);
+    return L.closest_point_in_range(x, y, first, last, o);
   });
 }
 
@@ -1032,7 +1033,7 @@ int clothoids_list_closest_point_in_s_range(int nseg,
     return code(st);
   }
   return write_closest(nq, qx, qy, offset, convention, closest, [&](double x, double y, double o) noexcept {
-    return L.closest_point_in_s_range_ISO(x, y, s_begin, s_end, o);
+    return L.closest_point_in_s_range(x, y, s_begin, s_end, o);
   });
 }
 
@@ -1057,7 +1058,7 @@ int clothoids_intersect(const double clothoid1[6],
                              intersections,
                              count,
                              [&](std::span<Intersection> out, double o1, double o2) noexcept {
-                               return a.intersect_ISO(b, out, o1, o2);
+                               return a.intersect(b, out, o1, o2);
                              });
 }
 
@@ -1089,7 +1090,7 @@ int clothoids_list_intersect(int nseg1,
                              intersections,
                              count,
                              [&](std::span<Intersection> out, double o1, double o2) noexcept {
-                               return A.intersect_ISO(B, out, o1, o2);
+                               return A.intersect(B, out, o1, o2);
                              });
 }
 
@@ -1104,7 +1105,7 @@ int clothoids_collision(const double clothoid1[6],
     return CLOTHOIDS_INVALID_INPUT;
   }
   const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
-  collide[0]        = read(clothoid1).collision_ISO(read(clothoid2), sign * offset1, sign * offset2) ? 1 : 0;
+  collide[0]        = read(clothoid1).collision(read(clothoid2), sign * offset1, sign * offset2) ? 1 : 0;
   return CLOTHOIDS_OK;
 }
 
@@ -1131,7 +1132,7 @@ int clothoids_list_collision(int nseg1,
     return code(st);
   }
   const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
-  collide[0]        = A.collision_ISO(B, sign * offset1, sign * offset2) ? 1 : 0;
+  collide[0]        = A.collision(B, sign * offset1, sign * offset2) ? 1 : 0;
   return CLOTHOIDS_OK;
 }
 
@@ -1164,7 +1165,7 @@ int clothoids_list_collision_hint(int nseg1,
   };
   CollisionHint h{ segment(hint[0]), segment(hint[1]) };
   const double sign = convention == CLOTHOIDS_SAE ? -1 : 1;
-  collide[0]        = A.collision_ISO(B, h, sign * offset1, sign * offset2) ? 1 : 0;
+  collide[0]        = A.collision(B, h, sign * offset1, sign * offset2) ? 1 : 0;
   if (collide[0] != 0) {
     hint[0] = static_cast<int>(h.segment1);
     hint[1] = static_cast<int>(h.segment2);

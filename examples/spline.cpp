@@ -32,7 +32,9 @@ int main() {
   clothoids::ClothoidList L;
   print("G1 (angles guessed)", L, L.build_G1(x, y));
   print("G2, end angles", L, L.build_G2(x, y, 0.0, 0.8));
-  print("G2, end angles and kappa", L, L.build_G2(x, y, 0.0, 0.0, 0.8, 0.0));
+  print("G2, end angles and kappa",
+        L,
+        L.build_G2(x, y, { .theta = 0.0, .kappa = 0.0 }, { .theta = 0.8, .kappa = 0.0 }));
   using clothoids::SplineTarget;
   for (SplineTarget t : { SplineTarget::min_end_dkappa,
                           SplineTarget::min_end_lengths,
