@@ -255,3 +255,63 @@ TEST_CASE("Reeds-Shepp paths to a point on the boundaries of the regions", "[ree
   CHECK(clothoids::build_reeds_shepp_to_point({ 0, 0, 0 }, { 1, 1 }, 0).status == Status::invalid_input);
   CHECK(std::isnan(clothoids::reeds_shepp_length_to_point({ 0, 0, NAN }, { 1, 1 }, 1)));
 }
+
+TEST_CASE("the pose of the vehicle along a Reeds-Shepp path", "[reeds_shepp]") {
+  auto same_angle = [](double a, double b) {
+    return std::abs(std::remainder(a - b, 2 * pi)) < 1e-9;
+  };
+  std::mt19937 rng(7);
+  std::uniform_real_distribution<double> u(-5, 5);
+  std::uniform_real_distribution<double> a(-pi, pi);
+  for (int k = 0; k < 500; ++k) {
+    const clothoids::Pose start{ u(rng), u(rng), a(rng) };
+    const clothoids::Pose goal{ u(rng), u(rng), a(rng) };
+    const ReedsSheppResult r = clothoids::build_reeds_shepp(start, goal, 0.7);
+    REQUIRE(r.ok());
+    // the ends: the start and the goal, with their headings
+    const clothoids::Pose p0 = r.pose(0);
+    const clothoids::Pose p1 = r.pose(r.length());
+    CHECK_THAT(p0.x, WithinAbs(start.x, 1e-9));
+    CHECK_THAT(p0.y, WithinAbs(start.y, 1e-9));
+    CHECK(same_angle(p0.theta, start.theta));
+    CHECK_THAT(p1.x, WithinAbs(goal.x, 1e-9));
+    CHECK_THAT(p1.y, WithinAbs(goal.y, 1e-9));
+    CHECK(same_angle(p1.theta, goal.theta));
+    // clipped outside the path
+    CHECK(r.pose(-1) == p0);
+    const clothoids::Pose past = r.pose(r.length() + 1);
+    CHECK_THAT(past.x, WithinAbs(p1.x, 1e-12));
+    CHECK_THAT(past.y, WithinAbs(p1.y, 1e-12));
+    CHECK_THAT(past.theta, WithinAbs(p1.theta, 1e-12));
+    // the heading is the angle of the list, plus pi backward; it is continuous where the gear changes
+    clothoids::ClothoidList L;
+    REQUIRE(ok(L.push_back(r)));
+    std::size_t flips = 0;
+    bool previous     = r.backward(0);
+    for (int i = 0; i <= 200; ++i) {
+      const double s           = r.length() * i / 200;
+      const clothoids::Pose q  = r.pose(s);
+      const clothoids::Vec2 pl = L.eval(s);
+      CHECK_THAT(q.x, WithinAbs(pl.x, 1e-9));
+      CHECK_THAT(q.y, WithinAbs(pl.y, 1e-9));
+      CHECK(same_angle(q.theta, L.theta(s) + (r.backward(s) ? pi : 0)));
+      flips += r.backward(s) != previous ? 1 : 0;
+      previous = r.backward(s);
+    }
+    CHECK(flips <= r.gear_changes());  // a short stretch between two cusps can fall between the samples
+  }
+  // parallel parking: a short move forward, backward into the slot, a short move forward (LRLR)
+  const double k_max          = 1 / 4.5;
+  const ReedsSheppResult park = clothoids::build_reeds_shepp({ 0, 0, 0 }, { -6, -2.5, 0 }, k_max);
+  REQUIRE(park.ok());
+  CHECK(park.gear_changes() == 2);
+  CHECK(!park.backward(0));
+  CHECK(park.backward(park.length() / 2));
+  CHECK(!park.backward(park.length()));
+  // straight ahead: no change of direction
+  const ReedsSheppResult ahead = clothoids::build_reeds_shepp({ 0, 0, 0 }, { 10, 0, 0 }, k_max);
+  REQUIRE(ahead.ok());
+  CHECK(ahead.gear_changes() == 0);
+  CHECK(!ahead.backward(5));
+  CHECK_THAT(ahead.pose(5).x, WithinAbs(5, 1e-12));
+}

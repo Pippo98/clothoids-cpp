@@ -1,5 +1,6 @@
 #include "clothoids/reeds_shepp.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
@@ -703,6 +704,56 @@ namespace clothoids {
     }
 
   }  // namespace
+
+  // -- ReedsSheppResult -----------------------------------------------------------------------------------------------
+
+  namespace {
+
+    // The segment that holds the distance s, and s on it: the first segment of positive length that ends at or after
+    // s, so that at a cusp the vehicle is on the segment it arrives on.
+    std::pair<std::size_t, real_type> locate_driven(const ReedsSheppResult &r, real_type s) noexcept {
+      CLOTHOIDS_ASSERT(r.count > 0);
+      std::size_t last = 0;  // the last segment of positive length, where s past the end is clipped
+      real_type acc    = 0;
+      for (std::size_t i = 0; i < r.count; ++i) {
+        const real_type L = r.segments[i].length();
+        if (L > 0) {
+          if (s <= acc + L) {
+            return { i, std::max(s - acc, real_type{ 0 }) };
+          }
+          last = i;
+        }
+        acc += L;
+      }
+      return { last, r.segments[last].length() };
+    }
+
+  }  // namespace
+
+  Pose ReedsSheppResult::pose(real_type s) const noexcept {
+    const auto [i, si] = locate_driven(*this, s);
+    const CurveState q = segments[i].state(si);
+    return { q.x, q.y, reverse[i] ? q.theta + pi : q.theta };
+  }
+
+  bool ReedsSheppResult::backward(real_type s) const noexcept {
+    return reverse[locate_driven(*this, s).first];
+  }
+
+  std::size_t ReedsSheppResult::gear_changes() const noexcept {
+    std::size_t changes = 0;
+    int previous        = -1;  // direction of the last segment of positive length, -1 before the first one
+    for (std::size_t i = 0; i < count; ++i) {
+      if (segments[i].length() > 0) {
+        const int d = reverse[i] ? 1 : 0;
+        changes += previous >= 0 && d != previous ? 1 : 0;
+        previous = d;
+      }
+    }
+    return changes;
+  }
+
+  // -- Builders -------------------------------------------------------------------------------------------------------
 
   ReedsSheppResult build_reeds_shepp(const Pose &p0,
                                      const Pose &p1,

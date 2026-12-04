@@ -29,19 +29,25 @@ int main() {
   const clothoids::ReedsSheppResult park = clothoids::build_reeds_shepp(car, slot, k_max);
   print("parallel parking", park);
 
-  // the heading of the car is the angle of the path, plus pi where it drives backward
+  // the car along the path: its heading is the angle of the path, plus pi where it drives backward
+  std::printf("%zu changes of direction\n\n%8s %8s %8s %8s %9s\n", park.gear_changes(), "s", "x", "y", "heading", "");
+  for (int i = 0; i <= 8; ++i) {
+    const double s          = park.length() * i / 8;
+    const clothoids::Pose q = park.pose(s);
+    std::printf("%8.3f %8.3f %8.3f %8.3f %9s\n",
+                s,
+                q.x,
+                q.y,
+                std::remainder(q.theta, 2 * clothoids::pi),
+                park.backward(s) ? "backward" : "forward");
+  }
+
+  // as a list, e.g. to check it for collisions: the segments in the direction of travel
   clothoids::ClothoidList path;
   if (!ok(path.push_back(park))) {
     return 1;
   }
-  std::printf("\n%8s %8s %8s %8s\n", "s", "x", "y", "heading");
-  for (int i = 0; i <= 8; ++i) {
-    const double s                     = path.length() * i / 8;
-    const clothoids::SegmentLocation l = path.locate(s);
-    const clothoids::CurveState q      = path.state(s);
-    const double heading               = park.reverse[l.index] ? q.theta + clothoids::pi : q.theta;
-    std::printf("%8.3f %8.3f %8.3f %8.3f\n", s, q.x, q.y, std::remainder(heading, 2 * clothoids::pi));
-  }
+  std::printf("as a list: %zu segments, length %.4f\n", path.num_segments(), path.length());
 
   // turning around in a narrow street
   print("\nU-turn", clothoids::build_reeds_shepp(car, { 0, 3, clothoids::pi }, k_max));

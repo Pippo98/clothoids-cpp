@@ -59,6 +59,23 @@ namespace clothoids {
 
     /// @brief Sum of the lengths of the segments.
     [[nodiscard]] real_type length() const noexcept;
+
+    /// @brief Position and heading of the vehicle after it has driven a distance s along the path: the heading is the
+    /// angle of the path, plus pi where the vehicle drives backward.
+    ///
+    /// At a change of direction the vehicle is at the end of the segment it arrives on. s is clipped to
+    /// [0, length()].
+    /// @param s Distance driven, forward and backward.
+    /// @pre ok().
+    [[nodiscard]] Pose pose(real_type s) const noexcept;
+
+    /// @brief True when the vehicle drives backward at the distance s along the path, as pose() locates s.
+    /// @param s Distance driven, forward and backward.
+    /// @pre ok().
+    [[nodiscard]] bool backward(real_type s) const noexcept;
+
+    /// @brief Number of changes of direction (cusps) along the path; segments of length 0 do not count.
+    [[nodiscard]] std::size_t gear_changes() const noexcept;
   };
 
   /// @brief The shortest path from p0 to p1 for a vehicle that turns with curvature at most k_max and drives forward or

@@ -468,6 +468,8 @@ every degree. The ellipse method is fast but approximate.
 ```cpp
 clothoids::ReedsSheppResult p = clothoids::build_reeds_shepp(start, goal, k_max);  // two Pose
 // p.count segments (3 to 5) in the direction of travel, p.reverse[i] for those driven backward, p.word ("LRSLR")
+const clothoids::Pose car = p.pose(s);  // the vehicle after driving s: its heading, plus pi when backward
+const bool back = p.backward(s);        // and p.gear_changes(), the number of cusps
 double d = clothoids::reeds_shepp_length(start, goal, k_max);  // the length only: for planners
 d = clothoids::reeds_shepp_length(start, goal, k_max, clothoids::ReedsSheppMethod::exhaustive);
 // to a point (a Vec2), the final heading free: 2 or 3 segments
