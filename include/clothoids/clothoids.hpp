@@ -15,3 +15,4 @@
 #include "clothoids/reeds_shepp.hpp"
 #include "clothoids/spline_g2.hpp"
 #include "clothoids/types.hpp"
+#include "clothoids/version.hpp"

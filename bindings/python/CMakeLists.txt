@@ -16,7 +16,6 @@ endif()
 pybind11_add_module(clothoids_python clothoids_python.cpp)
 set_target_properties(clothoids_python PROPERTIES OUTPUT_NAME clothoids)
 target_link_libraries(clothoids_python PRIVATE ${CLOTHOIDS_MODULE_LIBRARY})
-target_compile_definitions(clothoids_python PRIVATE CLOTHOIDS_VERSION="${PROJECT_VERSION}")
 
 if(CLOTHOIDS_BUILD_TESTS)
   add_test(NAME python_bindings

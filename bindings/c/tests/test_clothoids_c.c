@@ -21,6 +21,7 @@ static int near(double a, double b, double tol) {
 }
 
 typedef const char *(*status_name_fn)(int);
+typedef const char *(*version_fn)(void);
 typedef int (*fresnel_fn)(double, double *);
 typedef int (*g1_fn)(const double *, const double *, double *);
 typedef int (*g1_d_fn)(const double *, const double *, double *, double *, double *);
@@ -126,6 +127,7 @@ int main(int argc, char **argv) {
     return 1;
   }
   status_name_fn status_name;
+  version_fn version;
   fresnel_fn fresnel;
   g1_fn g1;
   g1_d_fn g1_d;
@@ -176,6 +178,7 @@ int main(int argc, char **argv) {
   list_length_fn list_length, list_box;
   list_sample_fn list_sample;
   LOAD(status_name, "clothoids_status_name");
+  LOAD(version, "clothoids_version");
   LOAD(fresnel, "clothoids_fresnel_cs");
   LOAD(g1, "clothoids_build_G1");
   LOAD(g1_d, "clothoids_build_G1_D");
@@ -235,6 +238,7 @@ int main(int argc, char **argv) {
   }
 
   /* status names and Fresnel integrals */
+  check(strcmp(version(), CLOTHOIDS_EXPECTED_VERSION) == 0, "version");
   check(strcmp(status_name(CLOTHOIDS_NOT_CONVERGED), "not_converged") == 0, "status name");
   check(strcmp(status_name(CLOTHOIDS_OUT_OF_MEMORY), "out_of_memory") == 0, "status name out of memory");
   check(strcmp(status_name(CLOTHOIDS_IO_ERROR), "io_error") == 0, "status name io error");

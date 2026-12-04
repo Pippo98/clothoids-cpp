@@ -84,6 +84,12 @@ enum {
  */
 CLOTHOIDS_C_API const char *clothoids_status_name(int status) CLOTHOIDS_C_NOEXCEPT;
 
+/**
+ * @brief Version of the library, "MAJOR.MINOR.PATCH", see clothoids::version().
+ * @return A string with static storage.
+ */
+CLOTHOIDS_C_API const char *clothoids_version(void) CLOTHOIDS_C_NOEXCEPT;
+
 /** @name Fresnel integrals
  * @{
  */

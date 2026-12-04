@@ -182,6 +182,7 @@ More in [`examples/`](examples).
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9), `spline_adjoint_G2`, `spline_adjoint_G2_cyclic` |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `StaticClothoidList<N>`, `ClothoidListBuffer<N>`, builders, closest point queries, intersections, `trim`, `joint_gap`, sampling |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
+| `clothoids/version.hpp` | `CLOTHOIDS_VERSION_STRING`, `CLOTHOIDS_VERSION_MAJOR/MINOR/PATCH`, `version()` (generated from `project(VERSION)`) |
 | `clothoids/clothoids.hpp` | all of the above but `io.hpp` |
 | `clothoids/fwd.hpp` | forward declarations of all the types, for headers that only name them |
 

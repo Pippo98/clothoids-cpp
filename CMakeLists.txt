@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(clothoids
-  VERSION 0.2.0
+  VERSION 0.3.0
   DESCRIPTION "G2 clothoid curves, G2 Hermite interpolation and clothoid splines"
   LANGUAGES CXX)
 

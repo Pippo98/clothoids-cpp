@@ -17,7 +17,7 @@ add_library(clothoids_test_objects OBJECT
   test_static_allocation.cpp)
 target_include_directories(clothoids_test_objects PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
-  ${clothoids_SOURCE_DIR}/include)
+  ${clothoids_SOURCE_DIR}/include ${PROJECT_BINARY_DIR}/include)
 target_compile_features(clothoids_test_objects PRIVATE cxx_std_20)
 target_link_libraries(clothoids_test_objects PRIVATE Catch2::Catch2 clothoids_warnings)
 set_target_properties(clothoids_test_objects PROPERTIES CXX_EXTENSIONS OFF)
@@ -36,7 +36,7 @@ endforeach()
 add_executable(clothoids_internal_tests test_polynomial.cpp ${clothoids_SOURCE_DIR}/src/polynomial.cpp)
 target_include_directories(clothoids_internal_tests PRIVATE
   ${clothoids_SOURCE_DIR}/src
-  ${clothoids_SOURCE_DIR}/include)
+  ${clothoids_SOURCE_DIR}/include ${PROJECT_BINARY_DIR}/include)
 target_compile_features(clothoids_internal_tests PRIVATE cxx_std_20)
 target_link_libraries(clothoids_internal_tests PRIVATE Catch2::Catch2WithMain clothoids_warnings)
 catch_discover_tests(clothoids_internal_tests TEST_SUFFIX " (internal)")
@@ -47,7 +47,7 @@ if(NOT MSVC)
   add_executable(clothoids_no_exceptions
     ${clothoids_SOURCE_DIR}/examples/static_storage.cpp
     ${CLOTHOIDS_SOURCES})
-  target_include_directories(clothoids_no_exceptions PRIVATE ${clothoids_SOURCE_DIR}/include)
+  target_include_directories(clothoids_no_exceptions PRIVATE ${clothoids_SOURCE_DIR}/include ${PROJECT_BINARY_DIR}/include)
   target_compile_features(clothoids_no_exceptions PRIVATE cxx_std_20)
   target_compile_options(clothoids_no_exceptions PRIVATE -fno-exceptions -fno-rtti)
   target_compile_definitions(clothoids_no_exceptions PRIVATE ${CLOTHOIDS_IO_DEFINITIONS})

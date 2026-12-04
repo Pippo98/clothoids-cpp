@@ -286,6 +286,10 @@ namespace {
 
 extern "C" {
 
+const char *clothoids_version(void) noexcept {
+  return clothoids::version().data();  // a string literal: null terminated
+}
+
 const char *clothoids_status_name(int status) noexcept {
   if (status < CLOTHOIDS_OK || status > CLOTHOIDS_IO_ERROR) {
     return "unknown";

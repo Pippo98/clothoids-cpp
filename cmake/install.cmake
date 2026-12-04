@@ -18,6 +18,9 @@ install(TARGETS ${_clothoids_targets}
 install(DIRECTORY ${clothoids_SOURCE_DIR}/include/clothoids
   DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
   COMPONENT development)
+install(FILES ${PROJECT_BINARY_DIR}/include/clothoids/version.hpp
+  DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/clothoids
+  COMPONENT development)
 
 install(EXPORT clothoidsTargets
   NAMESPACE clothoids::

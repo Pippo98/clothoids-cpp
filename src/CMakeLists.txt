@@ -15,7 +15,11 @@ set(CLOTHOIDS_SOURCES
   ${CMAKE_CURRENT_SOURCE_DIR}/projection.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/reeds_shepp.cpp
   ${CMAKE_CURRENT_SOURCE_DIR}/spline_g2.cpp
-  ${CMAKE_CURRENT_SOURCE_DIR}/types.cpp)
+  ${CMAKE_CURRENT_SOURCE_DIR}/types.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/version.cpp)
+# include/clothoids/version.hpp, generated from project(VERSION)
+configure_file(${clothoids_SOURCE_DIR}/cmake/version.hpp.in ${PROJECT_BINARY_DIR}/include/clothoids/version.hpp @ONLY)
+set(CLOTHOIDS_GENERATED_INCLUDE_DIR ${PROJECT_BINARY_DIR}/include PARENT_SCOPE)
 # also used by the test that builds the library without exceptions
 set(CLOTHOIDS_SOURCES ${CLOTHOIDS_SOURCES} PARENT_SCOPE)
 
@@ -45,7 +49,7 @@ set(CLOTHOIDS_IO_DEFINITIONS ${CLOTHOIDS_IO_DEFINITIONS} PARENT_SCOPE)
 # The sources are compiled once, as position independent code, and the same
 # object files make the static and the shared library.
 add_library(clothoids_objects OBJECT ${CLOTHOIDS_SOURCES})
-target_include_directories(clothoids_objects PUBLIC ${clothoids_SOURCE_DIR}/include)
+target_include_directories(clothoids_objects PUBLIC ${clothoids_SOURCE_DIR}/include ${PROJECT_BINARY_DIR}/include)
 target_compile_features(clothoids_objects PUBLIC cxx_std_20)
 target_link_libraries(clothoids_objects PRIVATE clothoids_warnings)
 target_compile_definitions(clothoids_objects PRIVATE ${CLOTHOIDS_IO_DEFINITIONS})
@@ -73,6 +77,7 @@ function(clothoids_library target type)
   add_library(clothoids::${target} ALIAS ${target})
   target_include_directories(${target} PUBLIC
     $<BUILD_INTERFACE:${clothoids_SOURCE_DIR}/include>
+    $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
   target_compile_features(${target} PUBLIC cxx_std_20)
   set_target_properties(${target} PROPERTIES EXPORT_NAME ${target})

@@ -4,10 +4,12 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cmath>
 #include <limits>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include "clothoids/clothoid_curve.hpp"
+#include "clothoids/version.hpp"
 #include "data/reference_data.hpp"
 #include "test_helpers.hpp"
 
@@ -405,4 +407,11 @@ TEST_CASE("sampling of a curve and of its offset curves", "[curve][sample]") {
     REQUIRE(c.sample(0.01, 0.01, all).ok());
     CHECK(std::equal(few.begin(), few.end(), all.begin()));
   }
+}
+
+TEST_CASE("the version of the headers is the one of the library", "[version]") {
+  CHECK(std::string(clothoids::version()) == CLOTHOIDS_VERSION_STRING);
+  CHECK(std::string(CLOTHOIDS_VERSION_STRING) == std::to_string(CLOTHOIDS_VERSION_MAJOR) + "." +
+                                                     std::to_string(CLOTHOIDS_VERSION_MINOR) + "." +
+                                                     std::to_string(CLOTHOIDS_VERSION_PATCH));
 }
