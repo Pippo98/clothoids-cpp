@@ -3,6 +3,13 @@
 The version is the one of `project()` in `CMakeLists.txt`, and each release is tagged `vMAJOR.MINOR.PATCH`. The
 library follows [semantic versioning](https://semver.org): before 1.0 a new minor version can break the API.
 
+## 0.3.1 — 2026-12-04
+
+### Fixed
+
+- MATLAB: installed MEX files failed to load `libMatlabEngine`, the install dropping the paths of the MATLAB
+  libraries; they keep them now.
+
 ## 0.3.0 — 2026-12-04
 
 ### Changed (breaking)
