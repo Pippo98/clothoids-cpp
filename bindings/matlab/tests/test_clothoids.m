@@ -66,7 +66,7 @@ end
 % -- ClothoidCurve -----------------------------------------------------------------------------------------------------
 
 function testCurve(tc)
-C = ClothoidCurve(1, 2, 0.3, 0.1, 0.05, 4);
+C = ClothoidCurve([1, 2, 0.3, 0.1], 0.05, 4);
 tc.verifyEqual(C.get_pars(), [1 2 0.3 0.1 0.05 4]);
 [x0, y0, theta0, kappa0, dkappa, L] = C.get_pars();
 tc.verifyEqual([x0 y0 theta0 kappa0 dkappa L], [1 2 0.3 0.1 0.05 4]);
@@ -85,43 +85,43 @@ tc.verifyEqual(C.theta_range(), [0.3 theta(4)], 'AbsTol', 1e-14);
 % a default curve is a point
 D = ClothoidCurve();
 tc.verifyEqual(D.get_pars(), zeros(1, 6));
-D.build(0, 0, 0, 1, 0, pi);  % half circle
+D.build([0, 0, 0, 1], 0, pi);  % half circle
 tc.verifyEqual([D.x_end() D.y_end()], [0 2], 'AbsTol', 1e-14);
 end
 
 function testCurveG1(tc)
 C = ClothoidCurve();
-iter = C.build_G1(0, 0, 0, 1, 1, pi / 2);
+iter = C.build_G1([0, 0, 0], [1, 1, pi / 2]);
 tc.verifyGreaterThan(iter, 0);
 tc.verifyEqual(end_state(C), [1 1 pi / 2 C.kappa_end()], 'AbsTol', 1e-10);
 % coincident points: an error, and the curve is unchanged
 pars = C.get_pars();
-tc.verifyError(@() C.build_G1(1, 1, 0, 1, 1, 0), 'clothoids:invalid_input');
+tc.verifyError(@() C.build_G1([1, 1, 0], [1, 1, 0]), 'clothoids:invalid_input');
 tc.verifyEqual(C.get_pars(), pars);
 % with derivatives: the same arc, and the mixed derivative of the length against a finite difference
-[~, D, DD] = C.build_G1_DD(0, 0, 0, 1, 1, pi / 2);
+[~, D, DD] = C.build_G1_DD([0, 0, 0], [1, 1, pi / 2]);
 tc.verifyEqual(size(D), [4 2]);
 tc.verifyEqual(size(DD), [4 3]);
 h = 1e-5;
 E = ClothoidCurve();
-[~, Dp] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 + h);
-[~, Dm] = E.build_G1_DD(0, 0, 0, 1, 1, pi / 2 - h);
+[~, Dp] = E.build_G1_DD([0, 0, 0], [1, 1, pi / 2 + h]);
+[~, Dm] = E.build_G1_DD([0, 0, 0], [1, 1, pi / 2 - h]);
 tc.verifyEqual(DD(1, 2), (Dp(1, 1) - Dm(1, 1)) / (2 * h), 'AbsTol', 1e-6);
 % point derivatives: the angle derivatives of build_G1_DD, and d kappa1 / d y1 against a finite difference
-[~, D1, DP] = C.build_G1_D(0, 0, 0, 1, 1, pi / 2);
+[~, D1, DP] = C.build_G1_D([0, 0, 0], [1, 1, pi / 2]);
 tc.verifyEqual(D1, D);
 tc.verifyEqual(size(DP), [4 4]);
 tc.verifyEqual(DP(:, 1:2), -DP(:, 3:4));
 h = 1e-6;
-E.build_G1(0, 0, 0, 1, 1 + h, pi / 2);
+E.build_G1([0, 0, 0], [1, 1 + h, pi / 2]);
 kp = E.kappa_end();
-E.build_G1(0, 0, 0, 1, 1 - h, pi / 2);
+E.build_G1([0, 0, 0], [1, 1 - h, pi / 2]);
 km = E.kappa_end();
 tc.verifyEqual(DP(4, 4), (kp - km) / (2 * h), 'AbsTol', 1e-6);
 end
 
 function testCurveTransformations(tc)
-C = ClothoidCurve(0, 0, 0.2, 0.3, -0.1, 2);
+C = ClothoidCurve([0, 0, 0.2, 0.3], -0.1, 2);
 C.trim(0.5, 1.5);
 tc.verifyEqual(C.length(), 1, 'AbsTol', 1e-15);
 tc.verifyEqual(C.kappa_begin(), 0.3 - 0.1 * 0.5, 'AbsTol', 1e-15);
@@ -143,7 +143,7 @@ end
 % -- Handles -----------------------------------------------------------------------------------------------------------
 
 function testHandleSemantics(tc)
-A = ClothoidCurve(0, 0, 0, 0, 0, 1);
+A = ClothoidCurve([0, 0, 0, 0], 0, 1);
 B = A;  % the same curve
 B.translate(1, 0);
 tc.verifyEqual(A.x_begin(), 1);
@@ -236,35 +236,35 @@ s = L.abscissae();
 M = ClothoidList();
 M.push_back(L.get(1));
 for i = 3:5
-    M.push_back_G1(x(i), y(i), L.theta(s(i)));
+    M.push_back_G1([x(i), y(i), L.theta(s(i))]);
 end
 tc.verifyEqual(M.segments(), P, 'AbsTol', 1e-10);
 end
 
 function testArcsAndBiarcs(tc)
 C = ClothoidCurve();
-C.build_segment(1, 2, 4, 6);
+C.build_segment([1, 2], [4, 6]);
 tc.verifyEqual(C.get_pars(), [1 2 atan2(4, 3) 0 0 5], 'AbsTol', 1e-15);
-C.build_arc_G1(1, 0, pi / 2, 0, 1);
+C.build_arc_G1([1, 0, pi / 2], [0, 1]);
 P = C.get_pars();
 tc.verifyEqual(P([4 6]), [1 pi / 2], 'AbsTol', 1e-14);
-C.build_arc_3P(1, 0, 0, 1, -1, 0);
+C.build_arc_3P([1, 0], [0, 1], [-1, 0]);
 tc.verifyEqual(C.length(), pi, 'AbsTol', 1e-14);
 [x, y] = C.eval(C.length());
 tc.verifyEqual([x y], [-1 0], 'AbsTol', 1e-14);
-tc.verifyError(@() C.build_arc_3P(0, 0, 3, 3, 1, 1), 'clothoids:invalid_input');
-tc.verifyError(@() C.build_segment(0, 0, 0, 0), 'clothoids:invalid_input');
+tc.verifyError(@() C.build_arc_3P([0, 0], [3, 3], [1, 1]), 'clothoids:invalid_input');
+tc.verifyError(@() C.build_segment([0, 0], [0, 0]), 'clothoids:invalid_input');
 % biarcs: two circle arcs with a common tangent
 L = ClothoidList();
-L.build_biarc(1, 0, pi / 2, -1, 0, -pi / 2);
+L.build_biarc([1, 0, pi / 2], [-1, 0, -pi / 2]);
 tc.verifyEqual(L.num_segments(), 2);
 tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
-L.build_biarc_3P(0, 0, 1, 1, 2, 0);
+L.build_biarc_3P([0, 0], [1, 1], [2, 0]);
 P = L.segments();
 tc.verifyEqual(P(2, 1:2), [1 1], 'AbsTol', 1e-14);
 tc.verifyEqual(P(:, 5), [0; 0]);
-L.push_back_biarc(3, 1, pi / 2);
-L.push_back_biarc(5, 0, 0, 6, 1, 0);
+L.push_back_biarc([3, 1, pi / 2]);
+L.push_back_biarc([5, 0, 0], [6, 1, 0]);
 tc.verifyEqual(L.num_segments(), 6);
 x = [0 1 2 3];
 y = [0 1 0 1];
@@ -284,10 +284,10 @@ P = ClothoidList();
 P.build_polyline([0 1 2 3], [0 0 1 1]);
 tc.verifyEqual(P.num_segments(), 3);
 tc.verifyEqual(P.length(), 2 + sqrt(2), 'AbsTol', 1e-14);
-P.push_back_segment(3, 4);
+P.push_back_segment([3, 4]);
 tc.verifyEqual(P.num_segments(), 4);
 tc.verifyError(@() P.build_polyline([0 1 1], [0 0 0]), 'clothoids:invalid_input');
-C = ClothoidCurve(2, 0, pi / 2, 0.5, 0, 4 * pi);
+C = ClothoidCurve([2, 0, pi / 2, 0.5], 0, 4 * pi);
 P.build_polyline(C, 0.01);
 tc.verifyEqual(P.num_segments(), 32);
 L = ClothoidList();
@@ -299,67 +299,67 @@ end
 
 function testReedsShepp(tc)
 L = ClothoidList();
-[word, reverse] = L.build_reeds_shepp(0, 0, 0, -5, 0, 0, 1);
+[word, reverse] = L.build_reeds_shepp([0, 0, 0], [-5, 0, 0], 1);
 tc.verifyClass(word, 'char');
 tc.verifyClass(reverse, 'logical');
 tc.verifyEqual(numel(word), L.num_segments());
 tc.verifyEqual(L.length(), 5, 'AbsTol', 1e-14);
 P = L.segments();
 tc.verifyTrue(any(reverse(:) & P(:, 6) > 0));
-L.build_reeds_shepp(1, 1, 0, 3, 3, pi / 2, 0.5);
+L.build_reeds_shepp([1, 1, 0], [3, 3, pi / 2], 0.5);
 tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
 x1 = [-1 3; 0.5 2];
 y1 = [2 1; -0.2 0];
 t1 = [1 -2; 3 0];
-La = ClothoidList.reeds_shepp_length(0, 0, 0, x1, y1, t1, 1.5);
-Le = ClothoidList.reeds_shepp_length(0, 0, 0, x1, y1, t1, 1.5, 'exhaustive');
+La = ClothoidList.reeds_shepp_length([0, 0, 0], x1, y1, t1, 1.5);
+Le = ClothoidList.reeds_shepp_length([0, 0, 0], x1, y1, t1, 1.5, 'exhaustive');
 tc.verifySize(La, [2 2]);
 tc.verifyEqual(La, Le, 'AbsTol', 1e-12);
-L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5, 'exhaustive');
+L.build_reeds_shepp([0, 0, 0], [-1, 2, 1], 1.5, 'exhaustive');
 tc.verifyEqual(L.length(), La(1, 1), 'AbsTol', 1e-12);
-tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
-tc.verifyError(@() L.build_reeds_shepp(0, 0, 0, 1, 1, 0, 1, 'fast'), 'clothoids:argument');
+tc.verifyError(@() L.build_reeds_shepp([0, 0, 0], [1, 1, 0], 0), 'clothoids:invalid_input');
+tc.verifyError(@() L.build_reeds_shepp([0, 0, 0], [1, 1, 0], 1, 'fast'), 'clothoids:argument');
 % to a point, the final heading free
-[word, reverse] = L.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1);
+[word, reverse] = L.build_reeds_shepp_to_point([0, 0, 0], [3, 1], 1);
 tc.verifyEqual(numel(word), numel(reverse));
-Lp = ClothoidList.reeds_shepp_length_to_point(0, 0, 0, [3 0.5], [1 -0.2], 1);
+Lp = ClothoidList.reeds_shepp_length_to_point([0, 0, 0], [3 0.5], [1 -0.2], 1);
 tc.verifySize(Lp, [1 2]);
 tc.verifyEqual(L.length(), Lp(1), 'AbsTol', 1e-13);
-tc.verifyLessThanOrEqual(Lp(2), min(ClothoidList.reeds_shepp_length(0, 0, 0, 0.5 + 0 * (1:64), -0.2 + 0 * (1:64), ...
+tc.verifyLessThanOrEqual(Lp(2), min(ClothoidList.reeds_shepp_length([0, 0, 0], 0.5 + 0 * (1:64), -0.2 + 0 * (1:64), ...
                                                                      linspace(-pi, pi, 64), 1)) + 1e-12);
 end
 
 function testDubins(tc)
 L = ClothoidList();
-[type, g] = L.build_dubins(0, 0, 0, 0, 2, pi, 1);
+[type, g] = L.build_dubins([0, 0, 0], [0, 2, pi], 1);
 tc.verifyEqual(type, 'LSL');
 tc.verifyEqual(L.num_segments(), 3);
 tc.verifyEqual(L.length(), pi, 'AbsTol', 1e-14);
 tc.verifySize(g, [1 2]);
-[~, g] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);
+[~, g] = L.build_dubins([0, 0, 0.3], [4, 1, -0.5], 1.5);
 M = ClothoidList();
 h = 1e-6;
-M.build_dubins(0, 0, 0.3 + h, 4, 1, -0.5, 1.5);
+M.build_dubins([0, 0, 0.3 + h], [4, 1, -0.5], 1.5);
 Lp = M.length();
-M.build_dubins(0, 0, 0.3 - h, 4, 1, -0.5, 1.5);
+M.build_dubins([0, 0, 0.3 - h], [4, 1, -0.5], 1.5);
 tc.verifyEqual(g(1), (Lp - M.length()) / (2 * h), 'AbsTol', 1e-6);
-tc.verifyError(@() L.build_dubins(0, 0, 0, 1, 1, 0, 0), 'clothoids:invalid_input');
+tc.verifyError(@() L.build_dubins([0, 0, 0], [1, 1, 0], 0), 'clothoids:invalid_input');
 % through three points
-[types, n] = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);
+[types, n] = L.build_dubins_3p([0, 0, 0], [2, 1], [4, 0, -1], 1);
 tc.verifyEqual(L.num_segments(), 6);
 tc.verifySize(types, [1 2]);
 tc.verifyGreaterThan(n, 0);
 P = L.segments();
 tc.verifyEqual(P(4, 1:2), [2 1], 'AbsTol', 1e-14);
 best = L.length();
-L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 'sample');
+L.build_dubins_3p([0, 0, 0], [2, 1], [4, 0, -1], 1, 'sample');
 tc.verifyLessThanOrEqual(best, L.length() + 1e-12);
-tc.verifyError(@() L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 'fast'), 'clothoids:argument');
+tc.verifyError(@() L.build_dubins_3p([0, 0, 0], [2, 1], [4, 0, -1], 1, 'fast'), 'clothoids:argument');
 end
 
 function testIntersect(tc)
-line = ClothoidCurve(-2, 0, 0, 0, 0, 4);
-circle = ClothoidCurve(1, 0, pi / 2, 1, 0, 2 * pi);
+line = ClothoidCurve([-2, 0, 0, 0], 0, 4);
+circle = ClothoidCurve([1, 0, pi / 2, 1], 0, 2 * pi);
 [s1, s2] = line.intersect(circle);
 tc.verifyEqual(size(s1), [3 1]);  % the circle passes (1, 0) at both ends
 tc.verifyEqual(s1(1), 1, 'AbsTol', 1e-12);
@@ -369,7 +369,7 @@ tc.verifyEqual(numel(s1), 2);
 [s1, ~] = line.intersect(circle, 0.5, 0, 'SAE');
 tc.verifyEqual(numel(s1), 2);
 tc.verifyTrue(line.collision(circle));
-tc.verifyFalse(line.collision(ClothoidCurve(-2, 3, 0, 0, 0, 4)));
+tc.verifyFalse(line.collision(ClothoidCurve([-2, 3, 0, 0], 0, 4)));
 L = ClothoidList();
 L.build_G2([0 1 2 3 4], [0 1 0.5 2 1], 0.3, -0.2);
 [s1, s2, overlap, s1_end] = L.intersect(L);
@@ -377,7 +377,7 @@ tc.verifyEqual([s1 s2], [0 0], 'AbsTol', 1e-12);
 tc.verifyTrue(overlap);
 tc.verifyEqual(s1_end, L.length(), 'AbsTol', 1e-9);
 % a list and an arc, from both sides
-cross = ClothoidCurve(2.5, -1, pi / 2, 0, 0, 4);
+cross = ClothoidCurve([2.5, -1, pi / 2, 0], 0, 4);
 [a1, a2] = L.intersect(cross);
 [b1, b2] = cross.intersect(L);
 tc.verifyEqual([a1 a2], [b2 b1], 'AbsTol', 1e-12);
@@ -413,7 +413,7 @@ S = end_state(L);
 tc.verifyEqual(S(1:3), [4 1 -0.2], 'AbsTol', 1e-9);
 tc.verifyLessThan(curvature_jump(L.segments()), 1e-8);
 % with the end curvatures: n + 3 clothoids
-L.build_G2(x, y, 0.3, 0.1, -0.2, -0.1);
+L.build_G2(x, y, [0.3, 0.1], [-0.2, -0.1]);
 tc.verifyEqual(L.num_segments(), 8);
 check_G2_solution(tc, L, [0 0 0.3 0.1], [4 1 -0.2 -0.1]);
 for target = {'min_end_dkappa', 'min_end_lengths', 'min_length', 'min_kappa2', 'min_dkappa2', 'min_jerk2'}
@@ -447,20 +447,20 @@ function testG2Hermite(tc)
 p0 = [0 0 0.1 0.5];
 p1 = [4 0.5 0.2 0.4];
 L = ClothoidList();
-iter = L.build_G2_3arc(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+iter = L.build_G2_3clothoids(p0, p1);
 tc.verifyGreaterThan(iter, 0);
 tc.verifyEqual(L.num_segments(), 3);
 check_G2_solution(tc, L, p0, p1);
-L.build_G2_2arc(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+L.build_G2_2clothoids(p0, p1);
 tc.verifyEqual(L.num_segments(), 2);
 check_G2_solution(tc, L, p0, p1);
-L.build_G2_CLC(p0(1), p0(2), p0(3), p0(4), p1(1), p1(2), p1(3), p1(4));
+L.build_G2_CLC(p0, p1);
 tc.verifyEqual(L.num_segments(), 3);
 check_G2_solution(tc, L, p0, p1);
 P = L.segments();
 tc.verifyEqual(P(2, 4:5), [0 0], 'AbsTol', 1e-12);  % the middle arc is a segment
 % zero end curvature: no clothoid-line-clothoid solution, and the list is unchanged
-tc.verifyError(@() L.build_G2_CLC(0, 0, 0, 0, 1, 0, 0, 1), 'clothoids:invalid_input');
+tc.verifyError(@() L.build_G2_CLC([0, 0, 0, 0], [1, 0, 0, 1]), 'clothoids:invalid_input');
 tc.verifyEqual(L.segments(), P);
 end
 
@@ -498,13 +498,13 @@ R = ClothoidList();
 R.build_from_nodes(xb, yb, s, theta, kappa);
 tc.verifyEqual(R.segments(), L.segments(), 'AbsTol', 1e-12);
 F = ClothoidList();
-F.build_from_curvature(0, 0, 0, [0 1 3], [0 1 -1]);
+F.build_from_curvature([0, 0, 0], [0 1 3], [0 1 -1]);
 tc.verifyEqual(F.theta_end(), 0.5, 'AbsTol', 1e-14);
 tc.verifyEqual(F.kappa_end(), -1, 'AbsTol', 1e-14);
-tc.verifyError(@() F.build_from_curvature(0, 0, 0, [0 1 1], [0 1 -1]), 'clothoids:invalid_input');
+tc.verifyError(@() F.build_from_curvature([0, 0, 0], [0 1 1], [0 1 -1]), 'clothoids:invalid_input');
 % appending and moving
 A = ClothoidList();
-A.push_back_G1(0, 0, 0, 1, 1, pi / 2);
+A.push_back_G1([0, 0, 0], [1, 1, pi / 2]);
 A.push_back(L);
 tc.verifyEqual(A.num_segments(), 1 + L.num_segments());
 A.change_origin(5, 6);
@@ -512,7 +512,7 @@ tc.verifyEqual([A.x_begin() A.y_begin()], [5 6]);
 end
 
 function testOffsetCurves(tc)
-half = ClothoidCurve(2, 0, pi / 2, 0.5, 0, 2 * pi);  % half circle of radius 2
+half = ClothoidCurve([2, 0, pi / 2, 0.5], 0, 2 * pi);  % half circle of radius 2
 tc.verifyEqual(half.length(1), pi, 'AbsTol', 1e-14);
 tc.verifyEqual(half.length(1, 'SAE'), 3 * pi, 'AbsTol', 1e-13);
 tc.verifyEqual(half.bounding_box(1), [-1 0 1 1], 'AbsTol', 1e-14);
@@ -572,7 +572,7 @@ end
 % -- Closest point -----------------------------------------------------------------------------------------------------
 
 function testClosestPoint(tc)
-C = ClothoidCurve(0, 0, 0, 0.1, 0.02, 10);
+C = ClothoidCurve([0, 0, 0, 0.1], 0.02, 10);
 % the closest point against fminbnd on the squared distance
 qx = [4 -2 6];
 qy = [3 1 -1];
@@ -637,7 +637,7 @@ tc.verifyError(@() L.build_G2([0 1 2], [0 1], 0, 0), 'clothoids:argument');
 tc.verifyError(@() L.build_G2([0 1 2], [0 1 0], 0), 'clothoids:argument');
 tc.verifyError(@() L.eval(1i), 'clothoids:argument');
 tc.verifyError(@() L.eval([0 1], [0 1 2]), 'clothoids:argument');
-tc.verifyError(@() ClothoidCurve(0, 0, 0, 0, 0, -1), 'clothoids:invalid_input');
+tc.verifyError(@() ClothoidCurve([0, 0, 0, 0], 0, -1), 'clothoids:invalid_input');
 tc.verifyError(@() ClothoidListMexWrapper(), 'clothoids:argument');
 tc.verifyError(@() ClothoidListMexWrapper('no_such_command'), 'clothoids:argument');
 tc.verifyError(@() FresnelCS(6, 0, 0, 0), 'clothoids:argument');
@@ -654,6 +654,33 @@ example = fullfile(fileparts(mfilename('fullpath')), '..', 'clothoids_example.m'
 f = figure('Visible', 'off');
 tc.addTeardown(@() close(f));
 evalc('run(example)');
+end
+
+function testPosesAndNewMethods(tc)
+% poses as vectors: a wrong size is an argument error
+C = ClothoidCurve();
+tc.verifyError(@() C.build_G1([0 0], [1 1 0]), 'clothoids:argument');
+tc.verifyError(@() ClothoidCurve([0 0 0], 0, 1), 'clothoids:argument');
+% the jumps at the joints of a G2 spline, and the one that closes it
+L = ClothoidList();
+L.build_G2([0 1 2 3], [0 1 0 1], 0, 0);
+tc.verifyLessThan(max(abs(L.max_joint_gap())), 1e-9);
+g = L.closing_gap();
+tc.verifyEqual(g(1), -3, 'AbsTol', 1e-12);
+% a Dubins route through the points
+R = ClothoidList();
+R.build_dubins_route([0 3 6 6 2], [0 2 0 4 5], 0, pi, 0.5);
+tc.verifyEqual(R.num_segments(), 12);
+tc.verifyEqual([R.x_end() R.y_end()], [2 5], 'AbsTol', 1e-9);
+gR = R.max_joint_gap();
+tc.verifyLessThan(max(abs(gR(1:3))), 1e-9);
+% the car along a parking path: backward in the middle, at the goal at the end
+P = ClothoidList();
+[~, reverse] = P.build_reeds_shepp([0 0 0], [-6 -2.5 0], 1 / 4.5);
+[x, y, heading, backward] = P.reeds_shepp_pose(reverse, [0 P.length() / 2 P.length()]);
+tc.verifyEqual([x(3) y(3)], [-6 -2.5], 'AbsTol', 1e-9);
+tc.verifyEqual(mod(heading(3) + pi, 2 * pi) - pi, 0, 'AbsTol', 1e-9);
+tc.verifyEqual(backward, [false true false]);
 end
 
 function L = spline_length(x, y)

@@ -1,13 +1,11 @@
 Clothoids[ReedsShepp] - The shortest path between two states driving forward and backward, with bounded curvature
 
 Calling Sequence
-    ReedsShepp(x0, y0, theta0, x1, y1, theta1, k_max, opts)
+    ReedsShepp(start, goal, k_max, opts)
 
 Parameters
-    x0, y0 - real constants; initial point
-    theta0 - real constant; initial heading
-    x1, y1 - real constants; final point
-    theta1 - real constant; final heading
+    start  - list [x0, y0, theta0] of real constants; initial point and heading
+    goal   - list [x1, y1, theta1] of real constants; final point and heading
     k_max  - positive real constant; largest curvature
     opts   - (optional) equation method = "accelerated" (the default) or "exhaustive"
 
@@ -18,8 +16,8 @@ Description
 
 Examples
     > with(Clothoids):
-    > P, word, rev := op(ReedsShepp(0, 0, 0, -1, 2, 1, 1.5));
-    > ListLength(P), ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5);
+    > P, word, rev := op(ReedsShepp([0, 0, 0], [-1, 2, 1], 1.5));
+    > ListLength(P), ReedsSheppLength([0, 0, 0], [-1, 2, 1], 1.5);
 
 See Also
     Clothoids, ReedsSheppLength, ReedsSheppToPoint, Dubins

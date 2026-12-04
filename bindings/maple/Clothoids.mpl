@@ -23,9 +23,9 @@ Clothoids := module()
   description "G2 clothoids: Hermite interpolation, splines, evaluation and closest points";
   option package;
   export SetLibrary, StatusName, Fresnel, GeneralizedFresnel, G1, G1_D, G1_DD,
-         G2_3arc, G2_2arc, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
-         ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P,
-         ReedsShepp, ReedsSheppLength, ReedsSheppToPoint, ReedsSheppLengthToPoint, SplineAngles, SplineAnglesCyclic,
+         G2_3Clothoids, G2_2Clothoids, G2_CLC, Segment, ArcG1, Arc3P, Biarc, Biarc3P,
+         ListBiarc, ListPolyline, ListPolylineApprox, Dubins, Dubins3P, DubinsRoute,
+         ReedsShepp, ReedsSheppLength, ReedsSheppToPoint, ReedsSheppLengthToPoint, ReedsSheppPose, SplineAngles, SplineAnglesCyclic,
          SplineAnglesOptimal, SplineAdjoint, SplineAdjointCyclic,
          ListG1, ListG2, ListG2Kappa, ListG2Cyclic,
          ListG2Optimal, ListFromCurvature, ListFromNodes, ListEval, ListLength,
@@ -35,7 +35,7 @@ Clothoids := module()
          ListExportTable, ListImportTable;
   local lib, ext, statusNames, targetNames, ModuleLoad, Init, Check, Floats,
         Unflatten, Flatten, TargetCode, ListOutput, ClosestOutput, ReadFile,
-        ConventionCode, IntersectOutput;
+        ConventionCode, IntersectOutput, PoseArray, PointArray;
 
   lib := "libclothoids_c";
   ext := table();
@@ -97,128 +97,163 @@ Clothoids := module()
       'arg_C'::ARRAY(datatype = float[8]), 'arg_S'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["G1"] := define_external('clothoids_build_G1',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["G1_D"] := define_external('clothoids_build_G1_D',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'arg_derivatives'::ARRAY(datatype = float[8]),
       'arg_point_derivatives'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["G1_DD"] := define_external('clothoids_build_G1_DD',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'arg_derivatives'::ARRAY(datatype = float[8]),
       'arg_second_derivatives'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["G2_3arc"] := define_external('clothoids_G2_3arc',
-      'arg_p0'::ARRAY(datatype = float[8]), 'arg_p1'::ARRAY(datatype = float[8]),
+    ext["G2_3arc"] := define_external('clothoids_build_G2_3clothoids',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["G2_2arc"] := define_external('clothoids_G2_2arc',
-      'arg_p0'::ARRAY(datatype = float[8]), 'arg_p1'::ARRAY(datatype = float[8]),
+    ext["G2_2arc"] := define_external('clothoids_build_G2_2clothoids',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["G2_CLC"] := define_external('clothoids_G2_CLC',
-      'arg_p0'::ARRAY(datatype = float[8]), 'arg_p1'::ARRAY(datatype = float[8]),
+    ext["G2_CLC"] := define_external('clothoids_build_G2_CLC',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["segment"] := define_external('clothoids_segment',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8], 'arg_y1'::float[8],
+    ext["segment"] := define_external('clothoids_build_segment',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["arc_G1"] := define_external('clothoids_arc_G1',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8],
+    ext["arc_G1"] := define_external('clothoids_build_arc_G1',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["arc_3P"] := define_external('clothoids_arc_3P',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8],
-      'arg_y1'::float[8], 'arg_x2'::float[8], 'arg_y2'::float[8],
+    ext["arc_3P"] := define_external('clothoids_build_arc_3P',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
+      'arg_p2'::ARRAY(datatype = float[8]),
       'arg_clothoid'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["biarc"] := define_external('clothoids_biarc',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
+    ext["biarc"] := define_external('clothoids_build_biarc',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["biarc_3P"] := define_external('clothoids_biarc_3P',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_x1'::float[8],
-      'arg_y1'::float[8], 'arg_x2'::float[8], 'arg_y2'::float[8],
+    ext["biarc_3P"] := define_external('clothoids_build_biarc_3P',
+      'arg_p0'::ARRAY(datatype = float[8]),
+      'arg_p1'::ARRAY(datatype = float[8]),
+      'arg_p2'::ARRAY(datatype = float[8]),
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_biarc"] := define_external('clothoids_list_biarc',
+    ext["list_biarc"] := define_external('clothoids_list_build_biarc_G1',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_theta'::ARRAY(datatype = float[8]),
       'arg_capacity'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_biarc_guess"] := define_external('clothoids_list_biarc_guess',
+    ext["list_biarc_guess"] := define_external('clothoids_list_build_biarc_G1_guess',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_polyline"] := define_external('clothoids_list_polyline',
+    ext["list_polyline"] := define_external('clothoids_list_build_polyline',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_polyline_approx"] := define_external('clothoids_list_polyline_approx',
+    ext["list_polyline_approx"] := define_external('clothoids_list_build_polyline_approx',
       'arg_nseg'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_tolerance'::float[8], 'arg_capacity'::integer[4],
       'arg_polyline'::ARRAY(datatype = float[8]),
       'arg_nseg_polyline'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["reeds_shepp"] := define_external('clothoids_reeds_shepp',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
-      'arg_k_max'::float[8], 'arg_method'::integer[4],
+    ext["reeds_shepp"] := define_external('clothoids_build_reeds_shepp',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_goal'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
+      'arg_method'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_reverse'::ARRAY(datatype = integer[4]),
       'arg_count'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["reeds_shepp_length"] := define_external('clothoids_reeds_shepp_length',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_n'::integer[4], 'arg_x1'::ARRAY(datatype = float[8]),
-      'arg_y1'::ARRAY(datatype = float[8]), 'arg_theta1'::ARRAY(datatype = float[8]),
-      'arg_k_max'::float[8], 'arg_method'::integer[4],
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_n'::integer[4],
+      'arg_x1'::ARRAY(datatype = float[8]),
+      'arg_y1'::ARRAY(datatype = float[8]),
+      'arg_theta1'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
+      'arg_method'::integer[4],
       'arg_lengths'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["reeds_shepp_to_point"] := define_external('clothoids_reeds_shepp_to_point',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_k_max'::float[8],
+    ext["reeds_shepp_to_point"] := define_external('clothoids_build_reeds_shepp_to_point',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_point'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_reverse'::ARRAY(datatype = integer[4]),
       'arg_count'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["reeds_shepp_length_to_point"] := define_external(
-      'clothoids_reeds_shepp_length_to_point',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_n'::integer[4], 'arg_x1'::ARRAY(datatype = float[8]),
-      'arg_y1'::ARRAY(datatype = float[8]), 'arg_k_max'::float[8],
+    ext["reeds_shepp_length_to_point"] := define_external('clothoids_reeds_shepp_length_to_point',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_n'::integer[4],
+      'arg_x1'::ARRAY(datatype = float[8]),
+      'arg_y1'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
       'arg_lengths'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["dubins"] := define_external('clothoids_dubins',
-      'arg_x0'::float[8], 'arg_y0'::float[8], 'arg_theta0'::float[8],
-      'arg_x1'::float[8], 'arg_y1'::float[8], 'arg_theta1'::float[8],
-      'arg_k_max'::float[8], 'arg_clothoids'::ARRAY(datatype = float[8]),
+    ext["dubins"] := define_external('clothoids_build_dubins',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_goal'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_type'::ARRAY(datatype = integer[4]),
       'arg_gradient'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["dubins_3p"] := define_external('clothoids_dubins_3p',
-      'arg_xi'::float[8], 'arg_yi'::float[8], 'arg_thetai'::float[8],
-      'arg_xm'::float[8], 'arg_ym'::float[8], 'arg_xf'::float[8],
-      'arg_yf'::float[8], 'arg_thetaf'::float[8], 'arg_k_max'::float[8],
-      'arg_method'::integer[4], 'arg_tolerance'::float[8],
+    ext["dubins_3p"] := define_external('clothoids_build_dubins_3p',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_middle'::ARRAY(datatype = float[8]),
+      'arg_goal'::ARRAY(datatype = float[8]),
+      'arg_k_max'::float[8],
+      'arg_method'::integer[4],
+      'arg_tolerance'::float[8],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_types'::ARRAY(datatype = integer[4]),
       'arg_evaluations'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["list_dubins_route"] := define_external('clothoids_list_build_dubins_route',
+      'arg_npts'::integer[4],
+      'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]),
+      'arg_theta_init'::float[8],
+      'arg_theta_end'::float[8],
+      'arg_k_max'::float[8],
+      'arg_method'::integer[4],
+      'arg_capacity'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_nseg'::ARRAY(datatype = integer[4]),
+      'RETURN'::integer[4], 'LIB' = lib);
+    ext["reeds_shepp_pose"] := define_external('clothoids_reeds_shepp_pose',
+      'arg_count'::integer[4],
+      'arg_clothoids'::ARRAY(datatype = float[8]),
+      'arg_reverse'::ARRAY(datatype = integer[4]),
+      'arg_s'::float[8],
+      'arg_pose'::ARRAY(datatype = float[8]),
+      'arg_backward'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
     ext["spline_angles"] := define_external('clothoids_spline_angles',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
@@ -258,40 +293,42 @@ Clothoids := module()
       'arg_x'::ARRAY(datatype = float[8]), 'arg_y'::ARRAY(datatype = float[8]),
       'arg_target'::integer[4], 'arg_theta'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G1"] := define_external('clothoids_list_G1',
+    ext["list_G1"] := define_external('clothoids_list_build_G1',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_theta'::ARRAY(datatype = float[8]),
       'arg_capacity'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G1_guess"] := define_external('clothoids_list_G1_guess',
+    ext["list_G1_guess"] := define_external('clothoids_list_build_G1_guess',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G2"] := define_external('clothoids_list_G2',
+    ext["list_G2"] := define_external('clothoids_list_build_G2',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_theta_init'::float[8],
       'arg_theta_end'::float[8], 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G2_kappa"] := define_external('clothoids_list_G2_kappa',
-      'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
-      'arg_y'::ARRAY(datatype = float[8]), 'arg_theta_init'::float[8],
-      'arg_kappa_init'::float[8], 'arg_theta_end'::float[8],
-      'arg_kappa_end'::float[8], 'arg_capacity'::integer[4],
+    ext["list_G2_kappa"] := define_external('clothoids_list_build_G2_kappa',
+      'arg_npts'::integer[4],
+      'arg_x'::ARRAY(datatype = float[8]),
+      'arg_y'::ARRAY(datatype = float[8]),
+      'arg_begin'::ARRAY(datatype = float[8]),
+      'arg_end'::ARRAY(datatype = float[8]),
+      'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G2_cyclic"] := define_external('clothoids_list_G2_cyclic',
+    ext["list_G2_cyclic"] := define_external('clothoids_list_build_G2_cyclic',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_G2_optimal"] := define_external('clothoids_list_G2_optimal',
+    ext["list_G2_optimal"] := define_external('clothoids_list_build_G2_optimal',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_target'::integer[4],
       'arg_capacity'::integer[4], 'arg_clothoids'::ARRAY(datatype = float[8]),
@@ -305,15 +342,16 @@ Clothoids := module()
       'arg_thetas'::ARRAY(datatype = float[8]),
       'arg_kappas'::ARRAY(datatype = float[8]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_from_curvature"] := define_external(
-      'clothoids_list_from_curvature', 'arg_x0'::float[8], 'arg_y0'::float[8],
-      'arg_theta0'::float[8], 'arg_npts'::integer[4],
+    ext["list_from_curvature"] := define_external('clothoids_list_build_from_curvature',
+      'arg_start'::ARRAY(datatype = float[8]),
+      'arg_npts'::integer[4],
       'arg_s'::ARRAY(datatype = float[8]),
-      'arg_kappa'::ARRAY(datatype = float[8]), 'arg_capacity'::integer[4],
+      'arg_kappa'::ARRAY(datatype = float[8]),
+      'arg_capacity'::integer[4],
       'arg_clothoids'::ARRAY(datatype = float[8]),
       'arg_nseg'::ARRAY(datatype = integer[4]),
       'RETURN'::integer[4], 'LIB' = lib);
-    ext["list_from_nodes"] := define_external('clothoids_list_from_nodes',
+    ext["list_from_nodes"] := define_external('clothoids_list_build_from_nodes',
       'arg_npts'::integer[4], 'arg_x'::ARRAY(datatype = float[8]),
       'arg_y'::ARRAY(datatype = float[8]), 'arg_s'::ARRAY(datatype = float[8]),
       'arg_theta'::ARRAY(datatype = float[8]),
@@ -444,6 +482,21 @@ Clothoids := module()
     Array(1 .. max(1, nops(v)), map(evalf, v), datatype = float[8])
   end proc;
 
+  # A pose [x, y, theta] and a point [x, y] as arrays of the C interface.
+  PoseArray := proc(p::list(realcons), name::string)
+    if nops(p) <> 3 then
+      error "%1 must be a pose [x, y, theta]", name
+    end if;
+    Floats(p)
+  end proc;
+
+  PointArray := proc(p::list(realcons), name::string)
+    if nops(p) <> 2 then
+      error "%1 must be a point [x, y]", name
+    end if;
+    Floats(p)
+  end proc;
+
   # [x0, y0, theta0, kappa0, dkappa, L, ...] -> list of n clothoids
   Unflatten := proc(a, n::nonnegint)
     local i, j;
@@ -568,65 +621,59 @@ Clothoids := module()
   end proc;
 
   # G1 Hermite interpolation: one clothoid.
-  G1 := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-             y1::realcons, theta1::realcons)
-    description "G1 Hermite interpolation: one clothoid between two points with their angles";
+  G1 := proc(p0::list(realcons), p1::list(realcons))
+    description "G1 Hermite interpolation: one clothoid between two poses [x, y, theta]";
     local c;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
-    Check(ext["G1"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                    evalf(y1), evalf(theta1), c), "G1");
+    Check(ext["G1"](PoseArray(p0, "p0"), PoseArray(p1, "p1"), c), "G1");
     convert(c, list)
   end proc;
 
   # G1 Hermite interpolation with the derivatives of the clothoid with respect
   # to the end angles and the end points.
-  G1_D := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-               y1::realcons, theta1::realcons)
+  G1_D := proc(p0::list(realcons), p1::list(realcons))
     description "G1 Hermite interpolation with the derivatives with respect to the end angles and the end points";
     local c, d, dp, i;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
     d := Array(1 .. 8, datatype = float[8]);
     dp := Array(1 .. 16, datatype = float[8]);
-    Check(ext["G1_D"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                      evalf(y1), evalf(theta1), c, d, dp), "G1_D");
+    Check(ext["G1_D"](PoseArray(p0, "p0"), PoseArray(p1, "p1"), c, d, dp), "G1_D");
     [convert(c, list), [seq([d[2 * i - 1], d[2 * i]], i = 1 .. 4)],
      [seq([dp[4 * i - 3], dp[4 * i - 2], dp[4 * i - 1], dp[4 * i]], i = 1 .. 4)]]
   end proc;
 
   # G1 Hermite interpolation with the first and second derivatives of the
   # clothoid with respect to the end angles.
-  G1_DD := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-                y1::realcons, theta1::realcons)
+  G1_DD := proc(p0::list(realcons), p1::list(realcons))
     description "G1 Hermite interpolation with the first and second derivatives with respect to the end angles";
     local c, d, dd, i;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
     d := Array(1 .. 8, datatype = float[8]);
     dd := Array(1 .. 12, datatype = float[8]);
-    Check(ext["G1_DD"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                       evalf(y1), evalf(theta1), c, d, dd), "G1_DD");
+    Check(ext["G1_DD"](PoseArray(p0, "p0"), PoseArray(p1, "p1"), c, d, dd), "G1_DD");
     [convert(c, list), [seq([d[2 * i - 1], d[2 * i]], i = 1 .. 4)],
      [seq([dd[3 * i - 2], dd[3 * i - 1], dd[3 * i]], i = 1 .. 4)]]
   end proc;
 
   # G2 Hermite interpolation between the curve states p0 and p1.
-  G2_3arc := proc(p0::list(realcons), p1::list(realcons))
+  G2_3Clothoids := proc(p0::list(realcons), p1::list(realcons))
     description "G2 Hermite interpolation with three clothoids";
     local out;
     Init();
     out := Array(1 .. 18, datatype = float[8]);
-    Check(ext["G2_3arc"](Floats(p0), Floats(p1), out), "G2_3arc");
+    Check(ext["G2_3arc"](Floats(p0), Floats(p1), out), "G2_3Clothoids");
     Unflatten(out, 3)
   end proc;
 
-  G2_2arc := proc(p0::list(realcons), p1::list(realcons))
+  G2_2Clothoids := proc(p0::list(realcons), p1::list(realcons))
     description "G2 Hermite interpolation with two clothoids";
     local out;
     Init();
     out := Array(1 .. 12, datatype = float[8]);
-    Check(ext["G2_2arc"](Floats(p0), Floats(p1), out), "G2_2arc");
+    Check(ext["G2_2arc"](Floats(p0), Floats(p1), out), "G2_2Clothoids");
     Unflatten(out, 2)
   end proc;
 
@@ -640,56 +687,48 @@ Clothoids := module()
   end proc;
 
   # Segments, circle arcs and biarcs: clothoids with dkappa = 0.
-  Segment := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons)
-    description "The segment between two points";
+  Segment := proc(p0::list(realcons), p1::list(realcons))
+    description "The segment between two points [x, y]";
     local c;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
-    Check(ext["segment"](evalf(x0), evalf(y0), evalf(x1), evalf(y1), c), "Segment");
+    Check(ext["segment"](PointArray(p0, "p0"), PointArray(p1, "p1"), c), "Segment");
     convert(c, list)
   end proc;
 
-  ArcG1 := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-                y1::realcons)
-    description "The circle arc from a point with an angle to a point";
+  ArcG1 := proc(p0::list(realcons), p1::list(realcons))
+    description "The circle arc from a pose [x, y, theta] to a point [x, y]";
     local c;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
-    Check(ext["arc_G1"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                        evalf(y1), c), "ArcG1");
+    Check(ext["arc_G1"](PoseArray(p0, "p0"), PointArray(p1, "p1"), c), "ArcG1");
     convert(c, list)
   end proc;
 
-  Arc3P := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons,
-                x2::realcons, y2::realcons)
-    description "The circle arc through three points";
+  Arc3P := proc(p0::list(realcons), p1::list(realcons), p2::list(realcons))
+    description "The circle arc through three points [x, y]";
     local c;
     Init();
     c := Array(1 .. 6, datatype = float[8]);
-    Check(ext["arc_3P"](evalf(x0), evalf(y0), evalf(x1), evalf(y1), evalf(x2),
-                        evalf(y2), c), "Arc3P");
+    Check(ext["arc_3P"](PointArray(p0, "p0"), PointArray(p1, "p1"), PointArray(p2, "p2"), c), "Arc3P");
     convert(c, list)
   end proc;
 
-  Biarc := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-                y1::realcons, theta1::realcons)
-    description "Two circle arcs between two points with their angles";
+  Biarc := proc(p0::list(realcons), p1::list(realcons))
+    description "Two circle arcs between two poses [x, y, theta]";
     local out;
     Init();
     out := Array(1 .. 12, datatype = float[8]);
-    Check(ext["biarc"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                       evalf(y1), evalf(theta1), out), "Biarc");
+    Check(ext["biarc"](PoseArray(p0, "p0"), PoseArray(p1, "p1"), out), "Biarc");
     Unflatten(out, 2)
   end proc;
 
-  Biarc3P := proc(x0::realcons, y0::realcons, x1::realcons, y1::realcons,
-                  x2::realcons, y2::realcons)
-    description "Two circle arcs through three points, meeting at the middle one";
+  Biarc3P := proc(p0::list(realcons), p1::list(realcons), p2::list(realcons))
+    description "Two circle arcs through three points [x, y], meeting at the middle one";
     local out;
     Init();
     out := Array(1 .. 12, datatype = float[8]);
-    Check(ext["biarc_3P"](evalf(x0), evalf(y0), evalf(x1), evalf(y1),
-                          evalf(x2), evalf(y2), out), "Biarc3P");
+    Check(ext["biarc_3P"](PointArray(p0, "p0"), PointArray(p1, "p1"), PointArray(p2, "p2"), out), "Biarc3P");
     Unflatten(out, 2)
   end proc;
 
@@ -744,28 +783,25 @@ Clothoids := module()
   end proc;
 
   # Dubins path: the shortest path between two states with bounded curvature.
-  Dubins := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-                 y1::realcons, theta1::realcons, k_max::realcons)
-    description "The shortest path between two points with their angles, with bounded curvature";
+  Dubins := proc(start::list(realcons), goal::list(realcons), k_max::realcons)
+    description "The shortest path between two poses [x, y, theta], with bounded curvature";
     local out, kind, grad;
     Init();
     out  := Array(1 .. 18, datatype = float[8]);
     kind := Array(1 .. 1, datatype = integer[4]);
     grad := Array(1 .. 2, datatype = float[8]);
-    Check(ext["dubins"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                        evalf(y1), evalf(theta1), evalf(k_max), out, kind,
+    Check(ext["dubins"](PoseArray(start, "start"), PoseArray(goal, "goal"), evalf(k_max), out, kind,
                         grad), "Dubins");
     [Unflatten(out, 3), ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"][kind[1] + 1],
      convert(grad, list)]
   end proc;
 
   # Dubins path through three points, the angle at the middle one free.
-  Dubins3P := proc(xi::realcons, yi::realcons, thetai::realcons,
-                   xm::realcons, ym::realcons, xf::realcons, yf::realcons,
-                   thetaf::realcons, k_max::realcons,
+  Dubins3P := proc(start::list(realcons), middle::list(realcons),
+                   goal::list(realcons), k_max::realcons,
                    {method::string := "pattern_trichotomy_bracket",
                     tolerance::realcons := 0})
-    description "The shortest path through three points with the end angles, with bounded curvature";
+    description "The shortest path from a pose through a point to a pose, with bounded curvature";
     local methods, m, out, kinds, ev, names;
     Init();
     methods := ["sample", "pattern_search", "pattern_trichotomy",
@@ -777,19 +813,43 @@ Clothoids := module()
     out   := Array(1 .. 36, datatype = float[8]);
     kinds := Array(1 .. 2, datatype = integer[4]);
     ev    := Array(1 .. 1, datatype = integer[4]);
-    Check(ext["dubins_3p"](evalf(xi), evalf(yi), evalf(thetai), evalf(xm),
-                           evalf(ym), evalf(xf), evalf(yf), evalf(thetaf),
-                           evalf(k_max), m - 1, evalf(tolerance), out, kinds,
+    Check(ext["dubins_3p"](PoseArray(start, "start"), PointArray(middle, "middle"),
+                           PoseArray(goal, "goal"), evalf(k_max), m - 1, evalf(tolerance), out, kinds,
                            ev), "Dubins3P");
     names := ["LSL", "RSR", "LSR", "RSL", "LRL", "RLR"];
     [Unflatten(out, 6), [names[kinds[1] + 1], names[kinds[2] + 1]], ev[1]]
   end proc;
 
+  DubinsRoute := proc(x::list(realcons), y::list(realcons), theta_init::realcons,
+                      theta_end::realcons, k_max::realcons,
+                      {method::string := "pattern_trichotomy_bracket"})
+    description "Dubins paths through points, the angles at the inner points found by a greedy search";
+    local methods, m, n, X, Y, a, b, k;
+    Init();
+    methods := ["sample", "pattern_search", "pattern_trichotomy",
+                "pattern_search_bracket", "pattern_trichotomy_bracket",
+                "ellipse"];
+    if not member(method, methods, 'm') then
+      error "unknown method %1, one of %2", method, methods
+    end if;
+    n := nops(x);
+    if nops(y) <> n then
+      error "x and y must have the same length"
+    end if;
+    X := Floats(x);
+    Y := Floats(y);
+    a := evalf(theta_init);
+    b := evalf(theta_end);
+    k := evalf(k_max);
+    ListOutput("DubinsRoute", max(1, 3 * (n - 1)),
+               (cap, out, nseg) -> ext["list_dubins_route"](n, X, Y, a, b, k, m - 1,
+                                                           cap, out, nseg))
+  end proc;
+
   # Reeds-Shepp paths: forward and backward, with bounded curvature.
-  ReedsShepp := proc(x0::realcons, y0::realcons, theta0::realcons, x1::realcons,
-                     y1::realcons, theta1::realcons, k_max::realcons,
+  ReedsShepp := proc(start::list(realcons), goal::list(realcons), k_max::realcons,
                      {method::string := "accelerated"})
-    description "The shortest path between two states driving forward and backward, with bounded curvature";
+    description "The shortest path between two poses [x, y, theta] driving forward and backward, with bounded curvature";
     local m, out, rev, count, n, i, P, word;
     Init();
     if not member(method, ["accelerated", "exhaustive"], 'm') then
@@ -798,8 +858,7 @@ Clothoids := module()
     out   := Array(1 .. 30, datatype = float[8]);
     rev   := Array(1 .. 5, datatype = integer[4]);
     count := Array(1 .. 1, datatype = integer[4]);
-    Check(ext["reeds_shepp"](evalf(x0), evalf(y0), evalf(theta0), evalf(x1),
-                             evalf(y1), evalf(theta1), evalf(k_max), m - 1,
+    Check(ext["reeds_shepp"](PoseArray(start, "start"), PoseArray(goal, "goal"), evalf(k_max), m - 1,
                              out, rev, count), "ReedsShepp");
     n := count[1];
     P := Unflatten(out, n);
@@ -809,32 +868,31 @@ Clothoids := module()
     [P, word, [seq(evalb(rev[i] = 1), i = 1 .. n)]]
   end proc;
 
-  ReedsSheppLength := proc(x0::realcons, y0::realcons, theta0::realcons,
-                           x1::realcons, y1::realcons, theta1::realcons,
+  ReedsSheppLength := proc(start::list(realcons), goal::list(realcons),
                            k_max::realcons, {method::string := "accelerated"})
-    description "The length of the shortest path between two states driving forward and backward";
+    description "The length of the shortest path between two poses driving forward and backward";
     local m, L;
     Init();
     if not member(method, ["accelerated", "exhaustive"], 'm') then
       error "unknown method %1, one of accelerated, exhaustive", method
     end if;
     L := Array(1 .. 1, datatype = float[8]);
-    Check(ext["reeds_shepp_length"](evalf(x0), evalf(y0), evalf(theta0), 1,
-                                    Floats([x1]), Floats([y1]), Floats([theta1]),
+    PoseArray(goal, "goal");
+    Check(ext["reeds_shepp_length"](PoseArray(start, "start"), 1,
+                                    Floats([goal[1]]), Floats([goal[2]]), Floats([goal[3]]),
                                     evalf(k_max), m - 1, L), "ReedsSheppLength");
     L[1]
   end proc;
 
-  ReedsSheppToPoint := proc(x0::realcons, y0::realcons, theta0::realcons,
-                            x1::realcons, y1::realcons, k_max::realcons)
-    description "The shortest path from a state to a point driving forward and backward, the final heading free";
+  ReedsSheppToPoint := proc(start::list(realcons), point::list(realcons), k_max::realcons)
+    description "The shortest path from a pose [x, y, theta] to a point [x, y] driving forward and backward, the final heading free";
     local out, rev, count, n, i, P, word;
     Init();
     out   := Array(1 .. 18, datatype = float[8]);
     rev   := Array(1 .. 3, datatype = integer[4]);
     count := Array(1 .. 1, datatype = integer[4]);
-    Check(ext["reeds_shepp_to_point"](evalf(x0), evalf(y0), evalf(theta0),
-                                      evalf(x1), evalf(y1), evalf(k_max), out,
+    Check(ext["reeds_shepp_to_point"](PoseArray(start, "start"), PointArray(point, "point"),
+                                      evalf(k_max), out,
                                       rev, count), "ReedsSheppToPoint");
     n := count[1];
     P := Unflatten(out, n);
@@ -843,17 +901,32 @@ Clothoids := module()
     [P, word, [seq(evalb(rev[i] = 1), i = 1 .. n)]]
   end proc;
 
-  ReedsSheppLengthToPoint := proc(x0::realcons, y0::realcons, theta0::realcons,
-                                  x1::realcons, y1::realcons, k_max::realcons)
-    description "The length of the shortest path from a state to a point driving forward and backward";
+  ReedsSheppLengthToPoint := proc(start::list(realcons), point::list(realcons), k_max::realcons)
+    description "The length of the shortest path from a pose to a point driving forward and backward";
     local L;
     Init();
     L := Array(1 .. 1, datatype = float[8]);
-    Check(ext["reeds_shepp_length_to_point"](evalf(x0), evalf(y0), evalf(theta0),
-                                             1, Floats([x1]), Floats([y1]),
+    PointArray(point, "point");
+    Check(ext["reeds_shepp_length_to_point"](PoseArray(start, "start"),
+                                             1, Floats([point[1]]), Floats([point[2]]),
                                              evalf(k_max), L),
           "ReedsSheppLengthToPoint");
     L[1]
+  end proc;
+
+  ReedsSheppPose := proc(path::list, s::realcons)
+    description "The vehicle after driving s along a path of ReedsShepp: [x, y, heading, backward]";
+    local P, rev, n, out, back, i;
+    Init();
+    P   := path[1];
+    rev := path[3];
+    n   := nops(P);
+    out  := Array(1 .. 3, datatype = float[8]);
+    back := Array(1 .. 1, datatype = integer[4]);
+    Check(ext["reeds_shepp_pose"](n, Floats(map(op, P)),
+                                  Array(1 .. max(1, n), [seq(`if`(rev[i], 1, 0), i = 1 .. n)], datatype = integer[4]),
+                                  evalf(s), out, back), "ReedsSheppPose");
+    [out[1], out[2], out[3], evalb(back[1] = 1)]
   end proc;
 
   # Angles of the G2 spline through the points (x[i], y[i]).
@@ -984,21 +1057,20 @@ Clothoids := module()
   end proc;
 
   ListG2Kappa := proc(x::list(realcons), y::list(realcons),
-                      theta_init::realcons, kappa_init::realcons,
-                      theta_end::realcons, kappa_end::realcons)
-    description "G2 clothoid spline through points, with assigned end angles and curvatures";
-    local n, X, Y, a, ka, b, kb;
+                      at_begin::list(realcons), at_end::list(realcons))
+    description "G2 clothoid spline through points, with assigned [angle, curvature] at both ends";
+    local n, X, Y, B, E;
     Init();
-    n  := nops(x);
-    X  := Floats(x);
-    Y  := Floats(y);
-    a  := evalf(theta_init);
-    ka := evalf(kappa_init);
-    b  := evalf(theta_end);
-    kb := evalf(kappa_end);
+    n := nops(x);
+    X := Floats(x);
+    Y := Floats(y);
+    if nops(at_begin) <> 2 or nops(at_end) <> 2 then
+      error "the end conditions are [theta, kappa]"
+    end if;
+    B := Floats(at_begin);
+    E := Floats(at_end);
     ListOutput("ListG2Kappa", n + 3,
-               (cap, out, nseg) -> ext["list_G2_kappa"](n, X, Y, a, ka, b, kb,
-                                                       cap, out, nseg))
+               (cap, out, nseg) -> ext["list_G2_kappa"](n, X, Y, B, E, cap, out, nseg))
   end proc;
 
   ListG2Cyclic := proc(x::list(realcons), y::list(realcons))
@@ -1027,23 +1099,19 @@ Clothoids := module()
 
   # List with the curvature linear between the breakpoints: kappa[k] at the
   # abscissa s[k].
-  ListFromCurvature := proc(x0::realcons, y0::realcons, theta0::realcons,
-                            s::list(realcons), kappa::list(realcons))
-    description "list of clothoids with a piecewise linear curvature";
-    local n, S, K, a, b, t;
+  ListFromCurvature := proc(start::list(realcons), s::list(realcons), kappa::list(realcons))
+    description "list of clothoids from a pose [x, y, theta] with a piecewise linear curvature";
+    local n, S, K, P0;
     Init();
     n := nops(s);
     if nops(kappa) <> n then
       error "s and kappa must have the same length"
     end if;
-    S := Floats(s);
-    K := Floats(kappa);
-    a := evalf(x0);
-    b := evalf(y0);
-    t := evalf(theta0);
+    S  := Floats(s);
+    K  := Floats(kappa);
+    P0 := PoseArray(start, "start");
     ListOutput("ListFromCurvature", max(1, n - 1),
-               (cap, out, nseg) -> ext["list_from_curvature"](a, b, t, n, S, K,
-                                                             cap, out, nseg))
+               (cap, out, nseg) -> ext["list_from_curvature"](P0, n, S, K, cap, out, nseg))
   end proc;
 
   # List from the states [x[k], y[k], theta[k], kappa[k]] at its breakpoints,

@@ -9,7 +9,7 @@ with(Clothoids):
 Fresnel(1.0);
 
 # G2 Hermite interpolation with three clothoids
-P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):
+P := G2_3Clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):
 L := ListLength(P);
 ListEval(P, [L]);  # ends at x = 6, y = 2, theta = -1, kappa = -0.3
 

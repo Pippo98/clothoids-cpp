@@ -118,23 +118,13 @@ CLOTHOIDS_C_API int clothoids_generalized_fresnel(int nk, double a, double b, do
  */
 
 /**
- * @brief Clothoid from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see clothoids::build_G1().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final tangent angle, in radians.
+ * @brief Clothoid from the pose p0 to the pose p1, see clothoids::build_G1().
+ * @param p0 Initial point and tangent angle: x, y, theta.
+ * @param p1 Final point and tangent angle: x, y, theta.
  * @param[out] clothoid The clothoid.
  * @return The status of clothoids::build_G1().
  */
-CLOTHOIDS_C_API int clothoids_build_G1(double x0,
-                                       double y0,
-                                       double theta0,
-                                       double x1,
-                                       double y1,
-                                       double theta1,
-                                       double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_G1(const double p0[3], const double p1[3], double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief As clothoids_build_G1(), plus the derivatives of the clothoid with respect to the end angles and the end
@@ -142,23 +132,15 @@ CLOTHOIDS_C_API int clothoids_build_G1(double x0,
  *
  * The derivatives are given for the length, the initial curvature, the curvature derivative and the final curvature,
  * in this order.
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final tangent angle, in radians.
+ * @param p0 Initial point and tangent angle: x, y, theta.
+ * @param p1 Final point and tangent angle: x, y, theta.
  * @param[out] clothoid The clothoid.
  * @param[out] derivatives For each of the four quantities, the derivatives with respect to theta0 and theta1.
  * @param[out] point_derivatives For each of the four quantities, the derivatives with respect to x0, y0, x1 and y1.
  * @return The status of clothoids::build_G1_D().
  */
-CLOTHOIDS_C_API int clothoids_build_G1_D(double x0,
-                                         double y0,
-                                         double theta0,
-                                         double x1,
-                                         double y1,
-                                         double theta1,
+CLOTHOIDS_C_API int clothoids_build_G1_D(const double p0[3],
+                                         const double p1[3],
                                          double clothoid[6],
                                          double derivatives[8],
                                          double point_derivatives[16]) CLOTHOIDS_C_NOEXCEPT;
@@ -169,24 +151,16 @@ CLOTHOIDS_C_API int clothoids_build_G1_D(double x0,
  *
  * The derivatives are given for the length, the initial curvature, the curvature derivative and the final curvature,
  * in this order.
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final tangent angle, in radians.
+ * @param p0 Initial point and tangent angle: x, y, theta.
+ * @param p1 Final point and tangent angle: x, y, theta.
  * @param[out] clothoid The clothoid.
  * @param[out] derivatives For each of the four quantities, the derivatives with respect to theta0 and theta1.
  * @param[out] second_derivatives For each of the four quantities, the second derivatives with respect to theta0 twice,
  *             theta0 and theta1, and theta1 twice.
  * @return The status of clothoids::build_G1_DD().
  */
-CLOTHOIDS_C_API int clothoids_build_G1_DD(double x0,
-                                          double y0,
-                                          double theta0,
-                                          double x1,
-                                          double y1,
-                                          double theta1,
+CLOTHOIDS_C_API int clothoids_build_G1_DD(const double p0[3],
+                                          const double p1[3],
                                           double clothoid[6],
                                           double derivatives[8],
                                           double second_derivatives[12]) CLOTHOIDS_C_NOEXCEPT;
@@ -198,9 +172,9 @@ CLOTHOIDS_C_API int clothoids_build_G1_DD(double x0,
  * @param[out] clothoids The three clothoids.
  * @return The status of clothoids::build_G2_3clothoids().
  */
-CLOTHOIDS_C_API int clothoids_G2_3arc(const double p0[4],
-                                      const double p1[4],
-                                      double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_G2_3clothoids(const double p0[4],
+                                                  const double p1[4],
+                                                  double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief Two clothoids joining two curve states, see clothoids::build_G2_2clothoids().
@@ -209,9 +183,9 @@ CLOTHOIDS_C_API int clothoids_G2_3arc(const double p0[4],
  * @param[out] clothoids The two clothoids.
  * @return The status of clothoids::build_G2_2clothoids().
  */
-CLOTHOIDS_C_API int clothoids_G2_2arc(const double p0[4],
-                                      const double p1[4],
-                                      double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_G2_2clothoids(const double p0[4],
+                                                  const double p1[4],
+                                                  double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief Clothoid, segment and clothoid joining two curve states, see clothoids::build_G2_CLC().
@@ -220,7 +194,9 @@ CLOTHOIDS_C_API int clothoids_G2_2arc(const double p0[4],
  * @param[out] clothoids The three clothoids.
  * @return The status of clothoids::build_G2_CLC().
  */
-CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_G2_CLC(const double p0[4],
+                                           const double p1[4],
+                                           double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 
@@ -230,87 +206,64 @@ CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4], const double p1[4], dou
  */
 
 /**
- * @brief The segment from (x0, y0) to (x1, y1), see clothoids::build_segment().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
+ * @brief The segment from p0 to p1, see clothoids::build_segment().
+ * @param p0 Initial point: x, y.
+ * @param p1 Final point: x, y.
  * @param[out] clothoid The segment.
  * @return The status of clothoids::build_segment().
  */
-CLOTHOIDS_C_API int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6])
-    CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_segment(const double p0[2],
+                                            const double p1[2],
+                                            double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The circle arc from (x0, y0) with angle theta0 to (x1, y1), see clothoids::build_arc_G1().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
+ * @brief The circle arc from the pose p0 to p1, see clothoids::build_arc_G1().
+ * @param p0 Initial point and tangent angle: x, y, theta.
+ * @param p1 Final point: x, y.
  * @param[out] clothoid The arc.
  * @return The status of clothoids::build_arc_G1().
  */
-CLOTHOIDS_C_API int clothoids_arc_G1(double x0, double y0, double theta0, double x1, double y1, double clothoid[6])
-    CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_arc_G1(const double p0[3],
+                                           const double p1[2],
+                                           double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The circle arc from (x0, y0) through (x1, y1) to (x2, y2), see clothoids::build_arc_3P().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param x1 x coordinate of the intermediate point.
- * @param y1 y coordinate of the intermediate point.
- * @param x2 x coordinate of the final point.
- * @param y2 y coordinate of the final point.
+ * @brief The circle arc from p0 through p1 to p2, see clothoids::build_arc_3P().
+ * @param p0 Initial point: x, y.
+ * @param p1 Middle point: x, y.
+ * @param p2 Final point: x, y.
  * @param[out] clothoid The arc.
  * @return The status of clothoids::build_arc_3P().
  */
-CLOTHOIDS_C_API int clothoids_arc_3P(double x0,
-                                     double y0,
-                                     double x1,
-                                     double y1,
-                                     double x2,
-                                     double y2,
-                                     double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_arc_3P(const double p0[2],
+                                           const double p1[2],
+                                           const double p2[2],
+                                           double clothoid[6]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The two circle arcs from (x0, y0) with angle theta0 to (x1, y1) with angle theta1, see
+ * @brief The two circle arcs from the pose p0 to the pose p1, see
  *        clothoids::build_biarc().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final tangent angle, in radians.
+ * @param p0 Initial point and tangent angle: x, y, theta.
+ * @param p1 Final point and tangent angle: x, y, theta.
  * @param[out] clothoids The two arcs.
  * @return The status of clothoids::build_biarc().
  */
-CLOTHOIDS_C_API int clothoids_biarc(double x0,
-                                    double y0,
-                                    double theta0,
-                                    double x1,
-                                    double y1,
-                                    double theta1,
-                                    double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_biarc(const double p0[3],
+                                          const double p1[3],
+                                          double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The two circle arcs from (x0, y0) to (x2, y2) meeting at (x1, y1), see clothoids::build_biarc_3P().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param x1 x coordinate of the middle point.
- * @param y1 y coordinate of the middle point.
- * @param x2 x coordinate of the final point.
- * @param y2 y coordinate of the final point.
+ * @brief The two circle arcs from p0 to p2 meeting at p1, see clothoids::build_biarc_3P().
+ * @param p0 Initial point: x, y.
+ * @param p1 Middle point: x, y.
+ * @param p2 Final point: x, y.
  * @param[out] clothoids The two arcs.
  * @return The status of clothoids::build_biarc_3P().
  */
-CLOTHOIDS_C_API int clothoids_biarc_3P(double x0,
-                                       double y0,
-                                       double x1,
-                                       double y1,
-                                       double x2,
-                                       double y2,
-                                       double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_biarc_3P(const double p0[2],
+                                             const double p1[2],
+                                             const double p2[2],
+                                             double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief List of biarcs through the points with the given angles: 2 (npts - 1) circle arcs.
@@ -323,16 +276,16 @@ CLOTHOIDS_C_API int clothoids_biarc_3P(double x0,
  * @param[out] nseg Number of arcs written.
  * @return The status of clothoids::ClothoidListBase::build_biarc_G1().
  */
-CLOTHOIDS_C_API int clothoids_list_biarc(int npts,
-                                         const double x[],
-                                         const double y[],
-                                         const double theta[],
-                                         int capacity,
-                                         double clothoids[],
-                                         int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_biarc_G1(int npts,
+                                                  const double x[],
+                                                  const double y[],
+                                                  const double theta[],
+                                                  int capacity,
+                                                  double clothoids[],
+                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief As clothoids_list_biarc(), with the angles of clothoids::guess_spline_angles().
+ * @brief As clothoids_list_build_biarc_G1(), with the angles of clothoids::guess_spline_angles().
  * @param npts Number of points, at least 2.
  * @param x x coordinates of the points.
  * @param y y coordinates of the points.
@@ -341,12 +294,12 @@ CLOTHOIDS_C_API int clothoids_list_biarc(int npts,
  * @param[out] nseg Number of arcs written.
  * @return The status of clothoids::ClothoidListBase::build_biarc_G1().
  */
-CLOTHOIDS_C_API int clothoids_list_biarc_guess(int npts,
-                                               const double x[],
-                                               const double y[],
-                                               int capacity,
-                                               double clothoids[],
-                                               int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_biarc_G1_guess(int npts,
+                                                        const double x[],
+                                                        const double y[],
+                                                        int capacity,
+                                                        double clothoids[],
+                                                        int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief The polyline through the points: npts - 1 segments, see clothoids::ClothoidListBase::build_polyline().
@@ -358,12 +311,12 @@ CLOTHOIDS_C_API int clothoids_list_biarc_guess(int npts,
  * @param[out] nseg Number of segments written.
  * @return The status of clothoids::ClothoidListBase::build_polyline().
  */
-CLOTHOIDS_C_API int clothoids_list_polyline(int npts,
-                                            const double x[],
-                                            const double y[],
-                                            int capacity,
-                                            double clothoids[],
-                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_polyline(int npts,
+                                                  const double x[],
+                                                  const double y[],
+                                                  int capacity,
+                                                  double clothoids[],
+                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief A polyline with its vertices on a list, within a tolerance of it, see
@@ -376,12 +329,12 @@ CLOTHOIDS_C_API int clothoids_list_polyline(int npts,
  * @param[out] nseg_polyline Number of segments written.
  * @return The status of clothoids::ClothoidListBase::build_polyline().
  */
-CLOTHOIDS_C_API int clothoids_list_polyline_approx(int nseg,
-                                                   const double clothoids[],
-                                                   double tolerance,
-                                                   int capacity,
-                                                   double polyline[],
-                                                   int nseg_polyline[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_polyline_approx(int nseg,
+                                                         const double clothoids[],
+                                                         double tolerance,
+                                                         int capacity,
+                                                         double polyline[],
+                                                         int nseg_polyline[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 
@@ -390,42 +343,29 @@ CLOTHOIDS_C_API int clothoids_list_polyline_approx(int nseg,
  */
 
 /**
- * @brief The shortest path from (x0, y0) with angle theta0 to (x1, y1) with angle theta1 whose curvature is at most
+ * @brief The shortest path from the pose start to the pose goal whose curvature is at most
  *        k_max in absolute value, see clothoids::build_dubins().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final tangent angle, in radians.
+ * @param start Initial point and tangent angle: x, y, theta.
+ * @param goal Final point and tangent angle: x, y, theta.
  * @param k_max Largest curvature, > 0.
  * @param[out] clothoids The three arcs or segments, some of length 0.
  * @param[out] type The kind of the path: 0 LSL, 1 RSR, 2 LSR, 3 RSL, 4 LRL, 5 RLR.
  * @param[out] gradient The derivatives of the length with respect to theta0 and theta1.
  * @return The status of clothoids::build_dubins().
  */
-CLOTHOIDS_C_API int clothoids_dubins(double x0,
-                                     double y0,
-                                     double theta0,
-                                     double x1,
-                                     double y1,
-                                     double theta1,
-                                     double k_max,
-                                     double clothoids[18],
-                                     int type[1],
-                                     double gradient[2]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_dubins(const double start[3],
+                                           const double goal[3],
+                                           double k_max,
+                                           double clothoids[18],
+                                           int type[1],
+                                           double gradient[2]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The shortest path from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose
+ * @brief The shortest path from start through middle to goal whose
  *        curvature is at most k_max in absolute value, see clothoids::build_dubins_3p().
- * @param xi x coordinate of the initial point.
- * @param yi y coordinate of the initial point.
- * @param thetai Initial tangent angle, in radians.
- * @param xm x coordinate of the middle point.
- * @param ym y coordinate of the middle point.
- * @param xf x coordinate of the final point.
- * @param yf y coordinate of the final point.
- * @param thetaf Final tangent angle, in radians.
+ * @param start Initial point and tangent angle: x, y, theta.
+ * @param middle Middle point: x, y.
+ * @param goal Final point and tangent angle: x, y, theta.
  * @param k_max Largest curvature, > 0.
  * @param method Search method: 0 sample, 1 pattern_search, 2 pattern_trichotomy, 3 pattern_search_bracket,
  *        4 pattern_trichotomy_bracket, 5 ellipse (see clothoids::Dubins3pMethod).
@@ -433,24 +373,46 @@ CLOTHOIDS_C_API int clothoids_dubins(double x0,
  *        default.
  * @param[out] clothoids The six arcs or segments, those of the path to the middle point first; written also with
  *             CLOTHOIDS_NOT_CONVERGED (the best paths found), as types and evaluations.
- * @param[out] types The kinds of the two paths, as in clothoids_dubins().
+ * @param[out] types The kinds of the two paths, as in clothoids_build_dubins().
  * @param[out] evaluations The number of pairs of paths computed.
  * @return The status of clothoids::build_dubins_3p(); CLOTHOIDS_INVALID_INPUT for an unknown method.
  */
-CLOTHOIDS_C_API int clothoids_dubins_3p(double xi,
-                                        double yi,
-                                        double thetai,
-                                        double xm,
-                                        double ym,
-                                        double xf,
-                                        double yf,
-                                        double thetaf,
-                                        double k_max,
-                                        int method,
-                                        double tolerance,
-                                        double clothoids[36],
-                                        int types[2],
-                                        int evaluations[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_dubins_3p(const double start[3],
+                                              const double middle[2],
+                                              const double goal[3],
+                                              double k_max,
+                                              int method,
+                                              double tolerance,
+                                              double clothoids[36],
+                                              int types[2],
+                                              int evaluations[1]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Dubins paths through npts points, see clothoids::ClothoidListBase::build_dubins_route(): 3 (npts - 1)
+ *        clothoids, the angles at the inner points found by a greedy search.
+ * @param npts Number of points, at least 2.
+ * @param x x coordinates of the points.
+ * @param y y coordinates of the points.
+ * @param theta_init Angle at the first point.
+ * @param theta_end Angle at the last point.
+ * @param k_max Largest curvature, > 0.
+ * @param method Search method of each three-point path, as in clothoids_build_dubins_3p().
+ * @param capacity Largest number of clothoids that `clothoids` can hold.
+ * @param[out] clothoids The clothoids.
+ * @param[out] nseg Number of clothoids written.
+ * @return The status of clothoids::ClothoidListBase::build_dubins_route(); #CLOTHOIDS_INVALID_INPUT for an unknown
+ *         method.
+ */
+CLOTHOIDS_C_API int clothoids_list_build_dubins_route(int npts,
+                                                      const double x[],
+                                                      const double y[],
+                                                      double theta_init,
+                                                      double theta_end,
+                                                      double k_max,
+                                                      int method,
+                                                      int capacity,
+                                                      double clothoids[],
+                                                      int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 
@@ -459,14 +421,10 @@ CLOTHOIDS_C_API int clothoids_dubins_3p(double xi,
  */
 
 /**
- * @brief The shortest path from (x0, y0) with heading theta0 to (x1, y1) with heading theta1 for a vehicle that drives
+ * @brief The shortest path from the pose start to the pose goal for a vehicle that drives
  *        forward and backward with curvature at most k_max, see clothoids::build_reeds_shepp().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial heading, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
- * @param theta1 Final heading, in radians.
+ * @param start Initial point and heading: x, y, theta.
+ * @param goal Final point and heading: x, y, theta.
  * @param k_max Largest curvature, > 0.
  * @param method 0 accelerated, 1 exhaustive (see clothoids::ReedsSheppMethod).
  * @param[out] clothoids The segments, in the direction of travel: count of them.
@@ -474,23 +432,17 @@ CLOTHOIDS_C_API int clothoids_dubins_3p(double xi,
  * @param[out] count The number of segments, 3 to 5.
  * @return The status of clothoids::build_reeds_shepp(); CLOTHOIDS_INVALID_INPUT for an unknown method.
  */
-CLOTHOIDS_C_API int clothoids_reeds_shepp(double x0,
-                                          double y0,
-                                          double theta0,
-                                          double x1,
-                                          double y1,
-                                          double theta1,
-                                          double k_max,
-                                          int method,
-                                          double clothoids[30],
-                                          int reverse[5],
-                                          int count[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_reeds_shepp(const double start[3],
+                                                const double goal[3],
+                                                double k_max,
+                                                int method,
+                                                double clothoids[30],
+                                                int reverse[5],
+                                                int count[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The lengths of the Reeds-Shepp paths from (x0, y0, theta0) to n goals, see clothoids::reeds_shepp_length().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial heading, in radians.
+ * @brief The lengths of the Reeds-Shepp paths from the pose start to n goals, see clothoids::reeds_shepp_length().
+ * @param start Initial point and heading: x, y, theta.
  * @param n Number of goals.
  * @param x1 x coordinates of the final points.
  * @param y1 y coordinates of the final points.
@@ -501,9 +453,7 @@ CLOTHOIDS_C_API int clothoids_reeds_shepp(double x0,
  * @return CLOTHOIDS_INVALID_INPUT when n < 0, k_max is not positive, an argument is not finite or the method is unknown
  *         (the lengths of the invalid goals are NaN), else CLOTHOIDS_OK.
  */
-CLOTHOIDS_C_API int clothoids_reeds_shepp_length(double x0,
-                                                 double y0,
-                                                 double theta0,
+CLOTHOIDS_C_API int clothoids_reeds_shepp_length(const double start[3],
                                                  int n,
                                                  const double x1[],
                                                  const double y1[],
@@ -513,35 +463,27 @@ CLOTHOIDS_C_API int clothoids_reeds_shepp_length(double x0,
                                                  double lengths[]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The shortest path from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free, see
+ * @brief The shortest path from the pose start to the point, the final heading free, see
  *        clothoids::build_reeds_shepp_to_point().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial heading, in radians.
- * @param x1 x coordinate of the final point.
- * @param y1 y coordinate of the final point.
+ * @param start Initial point and heading: x, y, theta.
+ * @param point Final point: x, y.
  * @param k_max Largest curvature, > 0.
  * @param[out] clothoids The segments, in the direction of travel: count of them.
  * @param[out] reverse For each segment, 1 when it is driven backward, else 0.
  * @param[out] count The number of segments, 2 or 3.
  * @return The status of clothoids::build_reeds_shepp_to_point().
  */
-CLOTHOIDS_C_API int clothoids_reeds_shepp_to_point(double x0,
-                                                   double y0,
-                                                   double theta0,
-                                                   double x1,
-                                                   double y1,
-                                                   double k_max,
-                                                   double clothoids[18],
-                                                   int reverse[3],
-                                                   int count[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_build_reeds_shepp_to_point(const double start[3],
+                                                         const double point[2],
+                                                         double k_max,
+                                                         double clothoids[18],
+                                                         int reverse[3],
+                                                         int count[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief The lengths of the Reeds-Shepp paths from (x0, y0, theta0) to n points, the final headings free, see
+ * @brief The lengths of the Reeds-Shepp paths from the pose start to n points, the final headings free, see
  *        clothoids::reeds_shepp_length_to_point().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial heading, in radians.
+ * @param start Initial point and heading: x, y, theta.
  * @param n Number of points.
  * @param x1 x coordinates of the points.
  * @param y1 y coordinates of the points.
@@ -550,14 +492,30 @@ CLOTHOIDS_C_API int clothoids_reeds_shepp_to_point(double x0,
  * @return CLOTHOIDS_INVALID_INPUT when n < 0, k_max is not positive or an argument is not finite (the lengths of the
  *         invalid points are NaN), else CLOTHOIDS_OK.
  */
-CLOTHOIDS_C_API int clothoids_reeds_shepp_length_to_point(double x0,
-                                                          double y0,
-                                                          double theta0,
+CLOTHOIDS_C_API int clothoids_reeds_shepp_length_to_point(const double start[3],
                                                           int n,
                                                           const double x1[],
                                                           const double y1[],
                                                           double k_max,
                                                           double lengths[]) CLOTHOIDS_C_NOEXCEPT;
+
+/**
+ * @brief Position and heading of the vehicle after driving a distance s along a Reeds-Shepp path, see
+ *        clothoids::ReedsSheppResult::pose(): the heading is the angle of the path, plus pi where it drives backward.
+ * @param count Number of segments of the path, 1 to 5.
+ * @param clothoids The segments, as written by clothoids_build_reeds_shepp().
+ * @param reverse For each segment, 1 when it is driven backward, as written by clothoids_build_reeds_shepp().
+ * @param s Distance driven, clipped to the length of the path.
+ * @param[out] pose x, y and heading.
+ * @param[out] backward 1 when the vehicle drives backward at s, else 0.
+ * @return #CLOTHOIDS_INVALID_INPUT when count is out of range.
+ */
+CLOTHOIDS_C_API int clothoids_reeds_shepp_pose(int count,
+                                               const double clothoids[],
+                                               const int reverse[],
+                                               double s,
+                                               double pose[3],
+                                               int backward[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /** @} */
 
@@ -705,16 +663,16 @@ CLOTHOIDS_C_API int clothoids_spline_adjoint_cyclic(int npts,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_G1().
  */
-CLOTHOIDS_C_API int clothoids_list_G1(int npts,
-                                      const double x[],
-                                      const double y[],
-                                      const double theta[],
-                                      int capacity,
-                                      double clothoids[],
-                                      int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G1(int npts,
+                                            const double x[],
+                                            const double y[],
+                                            const double theta[],
+                                            int capacity,
+                                            double clothoids[],
+                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief As clothoids_list_G1(), with the angles of the biarcs through each triple of consecutive points.
+ * @brief As clothoids_list_build_G1(), with the angles of the biarcs through each triple of consecutive points.
  * @param npts Number of points, at least 2.
  * @param x x coordinates of the points.
  * @param y y coordinates of the points.
@@ -723,12 +681,12 @@ CLOTHOIDS_C_API int clothoids_list_G1(int npts,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_G1().
  */
-CLOTHOIDS_C_API int clothoids_list_G1_guess(int npts,
-                                            const double x[],
-                                            const double y[],
-                                            int capacity,
-                                            double clothoids[],
-                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G1_guess(int npts,
+                                                  const double x[],
+                                                  const double y[],
+                                                  int capacity,
+                                                  double clothoids[],
+                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief G2 spline with assigned initial and final angle (target P1): npts - 1 clothoids.
@@ -742,39 +700,35 @@ CLOTHOIDS_C_API int clothoids_list_G1_guess(int npts,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_G2().
  */
-CLOTHOIDS_C_API int clothoids_list_G2(int npts,
-                                      const double x[],
-                                      const double y[],
-                                      double theta_init,
-                                      double theta_end,
-                                      int capacity,
-                                      double clothoids[],
-                                      int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G2(int npts,
+                                            const double x[],
+                                            const double y[],
+                                            double theta_init,
+                                            double theta_end,
+                                            int capacity,
+                                            double clothoids[],
+                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief G2 spline with assigned angle and curvature at both ends: npts + 3 clothoids, 3 for two points.
  * @param npts Number of points, at least 2.
  * @param x x coordinates of the points.
  * @param y y coordinates of the points.
- * @param theta_init Angle at the first point.
- * @param kappa_init Curvature at the first point.
- * @param theta_end Angle at the last point.
- * @param kappa_end Curvature at the last point.
+ * @param begin Angle and curvature at the first point.
+ * @param end Angle and curvature at the last point.
  * @param capacity Largest number of clothoids that `clothoids` can hold.
  * @param[out] clothoids The clothoids.
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_G2().
  */
-CLOTHOIDS_C_API int clothoids_list_G2_kappa(int npts,
-                                            const double x[],
-                                            const double y[],
-                                            double theta_init,
-                                            double kappa_init,
-                                            double theta_end,
-                                            double kappa_end,
-                                            int capacity,
-                                            double clothoids[],
-                                            int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G2_kappa(int npts,
+                                                  const double x[],
+                                                  const double y[],
+                                                  const double begin[2],
+                                                  const double end[2],
+                                                  int capacity,
+                                                  double clothoids[],
+                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief Closed G2 spline (target P2): npts - 1 clothoids.
@@ -786,12 +740,12 @@ CLOTHOIDS_C_API int clothoids_list_G2_kappa(int npts,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_G2_cyclic().
  */
-CLOTHOIDS_C_API int clothoids_list_G2_cyclic(int npts,
-                                             const double x[],
-                                             const double y[],
-                                             int capacity,
-                                             double clothoids[],
-                                             int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G2_cyclic(int npts,
+                                                   const double x[],
+                                                   const double y[],
+                                                   int capacity,
+                                                   double clothoids[],
+                                                   int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief G2 spline whose free end angles minimize a functional (targets P4 .. P9): npts - 1 clothoids.
@@ -805,13 +759,13 @@ CLOTHOIDS_C_API int clothoids_list_G2_cyclic(int npts,
  * @return #CLOTHOIDS_INVALID_INPUT for an invalid target, else the status of
  *         clothoids::ClothoidListBase::build_G2_optimal().
  */
-CLOTHOIDS_C_API int clothoids_list_G2_optimal(int npts,
-                                              const double x[],
-                                              const double y[],
-                                              int target,
-                                              int capacity,
-                                              double clothoids[],
-                                              int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_G2_optimal(int npts,
+                                                    const double x[],
+                                                    const double y[],
+                                                    int target,
+                                                    int capacity,
+                                                    double clothoids[],
+                                                    int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief Evaluates a list of clothoids, or its ISO offset curve, at several abscissae.
@@ -841,9 +795,7 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
 /**
  * @brief List with a piecewise linear curvature: npts - 1 clothoids, see
  * clothoids::ClothoidListBase::build_from_curvature().
- * @param x0 x coordinate of the initial point.
- * @param y0 y coordinate of the initial point.
- * @param theta0 Initial tangent angle.
+ * @param start Initial point and tangent angle: x, y, theta.
  * @param npts Number of breakpoints, at least 2.
  * @param s Abscissae of the breakpoints, increasing.
  * @param kappa Curvatures at the breakpoints.
@@ -852,15 +804,13 @@ CLOTHOIDS_C_API int clothoids_list_eval(int nseg,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_from_curvature().
  */
-CLOTHOIDS_C_API int clothoids_list_from_curvature(double x0,
-                                                  double y0,
-                                                  double theta0,
-                                                  int npts,
-                                                  const double s[],
-                                                  const double kappa[],
-                                                  int capacity,
-                                                  double clothoids[],
-                                                  int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_from_curvature(const double start[3],
+                                                        int npts,
+                                                        const double s[],
+                                                        const double kappa[],
+                                                        int capacity,
+                                                        double clothoids[],
+                                                        int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief List from the states at its breakpoints: npts - 1 clothoids, see
@@ -876,15 +826,15 @@ CLOTHOIDS_C_API int clothoids_list_from_curvature(double x0,
  * @param[out] nseg Number of clothoids written.
  * @return The status of clothoids::ClothoidListBase::build_from_nodes().
  */
-CLOTHOIDS_C_API int clothoids_list_from_nodes(int npts,
-                                              const double x[],
-                                              const double y[],
-                                              const double s[],
-                                              const double theta[],
-                                              const double kappa[],
-                                              int capacity,
-                                              double clothoids[],
-                                              int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
+CLOTHOIDS_C_API int clothoids_list_build_from_nodes(int npts,
+                                                    const double x[],
+                                                    const double y[],
+                                                    const double s[],
+                                                    const double theta[],
+                                                    const double kappa[],
+                                                    int capacity,
+                                                    double clothoids[],
+                                                    int nseg[1]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
  * @brief The part of a list between two abscissae, see clothoids::ClothoidListBase::trim().

@@ -1,13 +1,11 @@
 Clothoids[Dubins] - The shortest path between two points with their angles, with bounded curvature
 
 Calling Sequence
-    Dubins(x0, y0, theta0, x1, y1, theta1, k_max)
+    Dubins(start, goal, k_max)
 
 Parameters
-    x0, y0 - real constants; initial point
-    theta0 - real constant; angle of the tangent at the initial point
-    x1, y1 - real constants; final point
-    theta1 - real constant; angle of the tangent at the final point
+    start  - list [x0, y0, theta0] of real constants; initial point and angle of the tangent there
+    goal   - list [x1, y1, theta1] of real constants; final point and angle of the tangent there
     k_max  - positive real constant; largest curvature
 
 Description
@@ -18,7 +16,7 @@ Description
 
 Examples
     > with(Clothoids):
-    > P, kind, g := op(Dubins(0, 0, 0, 4, 1, -0.5, 1.5));
+    > P, kind, g := op(Dubins([0, 0, 0], [4, 1, -0.5], 1.5));
     > ListLength(P);
 
 See Also

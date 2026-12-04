@@ -18,4 +18,4 @@ Examples
     > P[2][4 .. 5];
 
 See Also
-    Clothoids, G2_3arc, G2_2arc
+    Clothoids, G2_3Clothoids, G2_2Clothoids

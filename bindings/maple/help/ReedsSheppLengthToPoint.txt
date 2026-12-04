@@ -1,12 +1,11 @@
 Clothoids[ReedsSheppLengthToPoint] - The length of the shortest path from a state to a point driving forward and backward
 
 Calling Sequence
-    ReedsSheppLengthToPoint(x0, y0, theta0, x1, y1, k_max)
+    ReedsSheppLengthToPoint(start, point, k_max)
 
 Parameters
-    x0, y0 - real constants; initial point
-    theta0 - real constant; initial heading
-    x1, y1 - real constants; final point
+    start  - list [x0, y0, theta0] of real constants; initial point and heading
+    point  - list [x1, y1] of real constants; final point
     k_max  - positive real constant; largest curvature
 
 Description
@@ -15,7 +14,7 @@ Description
 
 Examples
     > with(Clothoids):
-    > ReedsSheppLengthToPoint(0, 0, 0, 0, 2, 1);
+    > ReedsSheppLengthToPoint([0, 0, 0], [0, 2], 1);
 
 See Also
     Clothoids, ReedsSheppToPoint, ReedsSheppLength

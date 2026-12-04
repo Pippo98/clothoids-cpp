@@ -1,0 +1,25 @@
+Clothoids[DubinsRoute] - Dubins paths through points, with bounded curvature
+
+Calling Sequence
+    DubinsRoute(x, y, theta_init, theta_end, k_max, opts)
+
+Parameters
+    x, y       - lists of real constants; coordinates of the n >= 2 points
+    theta_init - real constant; angle of the tangent at the first point
+    theta_end  - real constant; angle of the tangent at the last point
+    k_max      - positive real constant; largest curvature
+    opts       - (optional) equation method = string, the search method of Dubins3P
+
+Description
+  - DubinsRoute returns a list of 3 (n - 1) clothoids with dkappa = 0, some of them of length 0: a Dubins path from each point to the next one, continuous in position and angle, whose curvature is at most k_max in absolute value.
+  - The angles at the inner points come from a greedy search, not from the shortest route: from the first point, Dubins3P through the next point to the one after it finds the angle at the next point; the path to it is kept and the search starts again there. The angle at the far point of each search is the weighted mean of the directions of the chords there, theta_end at the last point.
+  - With two points the route is Dubins.
+  - A k_max that is not positive raises the error "DubinsRoute failed: invalid_input".
+
+Examples
+    > with(Clothoids):
+    > R := DubinsRoute([0, 3, 6, 6, 2], [0, 2, 0, 4, 5], 0, Pi, 0.5):
+    > nops(R), ListLength(R);
+
+See Also
+    Clothoids, Dubins, Dubins3P, ListBiarc

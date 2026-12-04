@@ -1,24 +1,22 @@
 Clothoids[ListG2Kappa] - G2 clothoid spline through points, with assigned end angles and curvatures
 
 Calling Sequence
-    ListG2Kappa(x, y, theta_init, kappa_init, theta_end, kappa_end)
+    ListG2Kappa(x, y, at_begin, at_end)
 
 Parameters
-    x, y       - lists of real constants; coordinates of the points, at least 2
-    theta_init - real constant; angle of the tangent at the first point
-    kappa_init - real constant; curvature at the first point
-    theta_end  - real constant; angle of the tangent at the last point
-    kappa_end  - real constant; curvature at the last point
+    x, y     - lists of real constants; coordinates of the points, at least 2
+    at_begin - list [theta_init, kappa_init] of real constants; angle of the tangent and curvature at the first point
+    at_end   - list [theta_end, kappa_end] of real constants; angle of the tangent and curvature at the last point
 
 Description
   - ListG2Kappa returns a G2 clothoid spline through the points with the given angles and curvatures at both ends: nops(x) + 3 clothoids (3 for two points), with continuous angle and curvature.
 
 Examples
     > with(Clothoids):
-    > K := ListG2Kappa([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, 0.1, -0.2, -0.1):
+    > K := ListG2Kappa([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], [0.3, 0.1], [-0.2, -0.1]):
     > nops(K);
     The final state, [4, 1, -0.2, -0.1]:
     > ListEval(K, [ListLength(K)]);
 
 See Also
-    Clothoids, ListG2, G2_3arc
+    Clothoids, ListG2, G2_3Clothoids

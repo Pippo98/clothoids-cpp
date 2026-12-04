@@ -138,34 +138,34 @@ Expect(ErrorOf(() -> ListEval([], [0])) = "ListEval failed: invalid_input",
 
 # -- G1 and G2 Hermite interpolation ------------------------------------------
 
-c := G1(0, 0, 0.3, 2, 1, -0.4):
+c := G1([0, 0, 0.3], [2, 1, -0.4]):
 Expect(NearList(c[1 .. 3], [0, 0, 0.3], 1e-15) and
        NearList(Quadrature(c, c[6])[1 .. 3], [2, 1, -0.4], 1e-9),
        "G1 joins the two points with their angles"):
-Expect(ErrorOf(() -> G1(1, 1, 0, 1, 1, 0)) = "G1 failed: invalid_input",
+Expect(ErrorOf(() -> G1([1, 1, 0], [1, 1, 0])) = "G1 failed: invalid_input",
        "G1 between coincident points"):
 
-c2, dG, ddG := op(G1_DD(0, 0, 0.3, 2, 1, -0.4)):
+c2, dG, ddG := op(G1_DD([0, 0, 0.3], [2, 1, -0.4])):
 Expect(NearList(c2, c, 1e-15), "G1_DD gives the clothoid of G1"):
 h := 1e-5:
-dGp := G1_DD(0, 0, 0.3, 2, 1, -0.4 + h)[2]:
-dGm := G1_DD(0, 0, 0.3, 2, 1, -0.4 - h)[2]:
+dGp := G1_DD([0, 0, 0.3], [2, 1, -0.4 + h])[2]:
+dGm := G1_DD([0, 0, 0.3], [2, 1, -0.4 - h])[2]:
 Expect(abs(ddG[1][2] - (dGp[1][1] - dGm[1][1]) / (2 * h)) < 1e-6,
        "G1_DD: mixed second derivative of the length"):
-Expect(ErrorOf(() -> G1_DD(1, 1, 0, 1, 1, 0)) = "G1_DD failed: invalid_input",
+Expect(ErrorOf(() -> G1_DD([1, 1, 0], [1, 1, 0])) = "G1_DD failed: invalid_input",
        "G1_DD between coincident points"):
 
-c3, dG1, dP := op(G1_D(0, 0, 0.3, 2, 1, -0.4)):
+c3, dG1, dP := op(G1_D([0, 0, 0.3], [2, 1, -0.4])):
 Expect(NearList(c3, c, 1e-15) and dG1 = dG, "G1_D gives the clothoid and the angle derivatives of G1_DD"):
 h := 1e-6:
-k1 := proc(y1) local q; q := G1(0, 0, 0.3, 2, y1, -0.4); q[4] + q[5] * q[6] end proc:
+k1 := proc(y1) local q; q := G1([0, 0, 0.3], [2, y1, -0.4]); q[4] + q[5] * q[6] end proc:
 Expect(abs(dP[4][4] - (k1(1 + h) - k1(1 - h)) / (2 * h)) < 1e-6 and dP[4][2] = -dP[4][4],
        "G1_D: derivative of the final curvature with respect to y1"):
-Expect(ErrorOf(() -> G1_D(1, 1, 0, 1, 1, 0)) = "G1_D failed: invalid_input",
+Expect(ErrorOf(() -> G1_D([1, 1, 0], [1, 1, 0])) = "G1_D failed: invalid_input",
        "G1_D between coincident points"):
 
-for problem in [[G2_3arc, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
-                [G2_2arc, [0, 0, 0, 0.1], [4, 1, 0.3, -0.1], 2],
+for problem in [[G2_3Clothoids, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
+                [G2_2Clothoids, [0, 0, 0, 0.1], [4, 1, 0.3, -0.1], 2],
                 [G2_CLC, [-1, 0, -1, 2], [1, 0, 0.3, 0.4], 3]] do
   P := problem[1](problem[2], problem[3]);
   Expect(nops(P) = problem[4] and NearList(P[1][1 .. 4], problem[2], 1e-12) and
@@ -173,8 +173,8 @@ for problem in [[G2_3arc, [0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3], 3],
          Joints(P) < 1e-9,
          sprintf("%a is G2 from %a to %a", problem[1], problem[2], problem[3]))
 end do:
-Expect(ErrorOf(() -> G2_2arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3])) =
-       "G2_2arc failed: not_converged", "G2_2arc without a solution"):
+Expect(ErrorOf(() -> G2_2Clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3])) =
+       "G2_2Clothoids failed: not_converged", "G2_2Clothoids without a solution"):
 
 # -- Splines ------------------------------------------------------------------
 
@@ -218,7 +218,7 @@ Expect(ErrorOf(() -> SplineAdjoint(x, y, theta, [[1, 0, 0, 0]])) =
        "SplineAdjoint: G must have n - 1 rows of 4 derivatives",
        "SplineAdjoint with too few rows"):
 
-K := ListG2Kappa(x, y, 0.3, 0.1, -0.2, -0.1):
+K := ListG2Kappa(x, y, [0.3, 0.1], [-0.2, -0.1]):
 e := Quadrature(K[-1], K[-1][6]):
 Expect(nops(K) = 8 and NearList(K[1][1 .. 4], [0, 0, 0.3, 0.1], 1e-12) and
        NearList(e, [4, 1, -0.2, -0.1], 1e-9) and Joints(K) < 1e-9,
@@ -406,13 +406,13 @@ Expect(nops(ListTrim(C, 0.2, 0.1, closed = true)) = nops(C) + 1 and
             ListLength(C) - 0.1, 1e-12),
        "ListTrim across the closing point"):
 
-P := ListFromCurvature(0, 0, 0, [0, 1, 3], [0, 1, -1]):
+P := ListFromCurvature([0, 0, 0], [0, 1, 3], [0, 1, -1]):
 Expect(nops(P) = 2 and Joints(P) < 1e-12 and
        NearList(State(P, 3)[3 .. 4], [0.5, -1], 1e-14),
        "ListFromCurvature: continuous, the angle is the integral of the curvature"):
 Expect(NearList(Quadrature(P[1], 1)[1 .. 2], State(P, 1)[1 .. 2], 1e-12),
        "ListFromCurvature against the quadrature"):
-Expect(ErrorOf(() -> ListFromCurvature(0, 0, 0, [0, 1], [0])) =
+Expect(ErrorOf(() -> ListFromCurvature([0, 0, 0], [0, 1], [0])) =
        "s and kappa must have the same length", "ListFromCurvature lengths"):
 
 s := [0, seq(add(S[j][6], j = 1 .. k), k = 1 .. nops(S))]:
@@ -431,20 +431,20 @@ Expect(max(map(abs, ListJointGaps(C)[-1])) < 1e-9,
        "ListJointGaps of a closed spline"):
 
 # segments, circle arcs and biarcs
-Expect(NearList(Segment(1, 2, 4, 6), [1, 2, evalf(arctan(4, 3)), 0, 0, 5], 1e-15),
+Expect(NearList(Segment([1, 2], [4, 6]), [1, 2, evalf(arctan(4, 3)), 0, 0, 5], 1e-15),
        "Segment"):
-Expect(ErrorOf(() -> Segment(1, 2, 1, 2)) = "Segment failed: invalid_input",
+Expect(ErrorOf(() -> Segment([1, 2], [1, 2])) = "Segment failed: invalid_input",
        "Segment between coincident points"):
-a := ArcG1(1, 0, Pi / 2, 0, 1):
+a := ArcG1([1, 0, Pi / 2], [0, 1]):
 Expect(Near(a[4], 1, 1e-14) and Near(a[6], evalf(Pi / 2), 1e-14), "ArcG1"):
-a := Arc3P(1, 0, 0, 1, -1, 0):
+a := Arc3P([1, 0], [0, 1], [-1, 0]):
 Expect(Near(a[4], 1, 1e-14) and Near(a[6], evalf(Pi), 1e-14), "Arc3P"):
-Expect(ErrorOf(() -> Arc3P(0, 0, 3, 3, 1, 1)) = "Arc3P failed: invalid_input",
+Expect(ErrorOf(() -> Arc3P([0, 0], [3, 3], [1, 1])) = "Arc3P failed: invalid_input",
        "Arc3P on aligned points out of order"):
-B := Biarc(1, 0, Pi / 2, -1, 0, -Pi / 2):
+B := Biarc([1, 0, Pi / 2], [-1, 0, -Pi / 2]):
 Expect(nops(B) = 2 and Near(ListLength(B), evalf(Pi), 1e-14) and
        Near(B[2][2], 1, 1e-14), "Biarc"):
-B := Biarc3P(0, 0, 1, 1, 2, 0):
+B := Biarc3P([0, 0], [1, 1], [2, 0]):
 Expect(NearList(B[2][1 .. 2], [1, 1], 1e-14) and
        NearList(map(v -> v[1], ListEval(B, [ListLength(B)])[1 .. 2]), [2, 0], 1e-13),
        "Biarc3P"):
@@ -456,20 +456,20 @@ Expect(nops(ListBiarc([0, 1, 2], [0, 1, 0], [0, 0, 0])) = 4,
        "ListBiarc with angles"):
 
 # Reeds-Shepp paths: straight back, and the two methods
-RS := ReedsShepp(0, 0, 0, -5, 0, 0, 1):
+RS := ReedsShepp([0, 0, 0], [-5, 0, 0], 1):
 Expect(Near(ListLength(RS[1]), 5, 1e-14) and nops(RS[3]) = nops(RS[1]) and
        length(RS[2]) = nops(RS[1]) and member(true, RS[3]), "ReedsShepp straight back"):
-RS := ReedsShepp(1, 1, 0, 3, 3, Pi / 2, 0.5):
+RS := ReedsShepp([1, 1, 0], [3, 3, Pi / 2], 0.5):
 Expect(Near(ListLength(RS[1]), evalf(Pi), 1e-14), "ReedsShepp quarter circle"):
-Expect(Near(ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5),
-            ReedsSheppLength(0, 0, 0, -1, 2, 1, 1.5, method = "exhaustive"), 1e-12),
+Expect(Near(ReedsSheppLength([0, 0, 0], [-1, 2, 1], 1.5),
+            ReedsSheppLength([0, 0, 0], [-1, 2, 1], 1.5, method = "exhaustive"), 1e-12),
        "ReedsSheppLength with both methods"):
-Expect(ErrorOf(() -> ReedsShepp(0, 0, 0, 1, 1, 0, 0)) = "ReedsShepp failed: invalid_input",
+Expect(ErrorOf(() -> ReedsShepp([0, 0, 0], [1, 1, 0], 0)) = "ReedsShepp failed: invalid_input",
        "ReedsShepp with k_max = 0"):
-RS := ReedsSheppToPoint(0, 0, 0, 3, 1, 1):
-Expect(Near(ListLength(RS[1]), ReedsSheppLengthToPoint(0, 0, 0, 3, 1, 1), 1e-13) and
+RS := ReedsSheppToPoint([0, 0, 0], [3, 1], 1):
+Expect(Near(ListLength(RS[1]), ReedsSheppLengthToPoint([0, 0, 0], [3, 1], 1), 1e-13) and
        nops(RS[1]) >= 2 and
-       ReedsSheppLengthToPoint(0, 0, 0, 3, 1, 1) <= ReedsSheppLength(0, 0, 0, 3, 1, 0.7, 1) + 1e-12,
+       ReedsSheppLengthToPoint([0, 0, 0], [3, 1], 1) <= ReedsSheppLength([0, 0, 0], [3, 1, 0.7], 1) + 1e-12,
        "ReedsSheppToPoint"):
 
 # polylines
@@ -483,24 +483,38 @@ Expect(nops(ListPolylineApprox([[2, 0, Pi / 2, 0.5, 0, 4 * Pi]], 0.01)) = 32 and
        "ListPolylineApprox"):
 
 # Dubins paths: a half circle to the left, and the gradient of the length
-DP := Dubins(0, 0, 0, 0, 2, Pi, 1):
+DP := Dubins([0, 0, 0], [0, 2, Pi], 1):
 Expect(nops(DP[1]) = 3 and DP[2] = "LSL" and Near(ListLength(DP[1]), evalf(Pi), 1e-14),
        "Dubins"):
-DP := Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5):
-Expect(Near(DP[3][1], (ListLength(Dubins(0, 0, 0.3 + 1e-6, 4, 1, -0.5, 1.5)[1]) -
-                      ListLength(Dubins(0, 0, 0.3 - 1e-6, 4, 1, -0.5, 1.5)[1])) / 2e-6,
+DP := Dubins([0, 0, 0.3], [4, 1, -0.5], 1.5):
+Expect(Near(DP[3][1], (ListLength(Dubins([0, 0, 0.3 + 1e-6], [4, 1, -0.5], 1.5)[1]) -
+                      ListLength(Dubins([0, 0, 0.3 - 1e-6], [4, 1, -0.5], 1.5)[1])) / 2e-6,
             1e-6),
        "Dubins gradient"):
-Expect(ErrorOf(() -> Dubins(0, 0, 0, 1, 1, 0, 0)) = "Dubins failed: invalid_input",
+Expect(ErrorOf(() -> Dubins([0, 0, 0], [1, 1, 0], 0)) = "Dubins failed: invalid_input",
        "Dubins with k_max = 0"):
 
-DP := Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1):
+DP := Dubins3P([0, 0, 0], [2, 1], [4, 0, -1], 1):
 Expect(nops(DP[1]) = 6 and nops(DP[2]) = 2 and DP[3] > 0 and
        NearList(DP[1][4][1 .. 2], [2, 1], 1e-14) and
-       ListLength(DP[1]) <= ListLength(Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1, method = "sample")[1]) + 1e-12,
+       ListLength(DP[1]) <= ListLength(Dubins3P([0, 0, 0], [2, 1], [4, 0, -1], 1, method = "sample")[1]) + 1e-12,
        "Dubins3P"):
-Expect(ErrorOf(() -> Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1, method = "fast")) <> "",
+Expect(ErrorOf(() -> Dubins3P([0, 0, 0], [2, 1], [4, 0, -1], 1, method = "fast")) <> "",
        "Dubins3P with an unknown method"):
+R := DubinsRoute([0, 3, 6, 6, 2], [0, 2, 0, 4, 5], 0, Pi, 0.5):
+Expect(nops(R) = 12 and NearList(R[4][1 .. 2], [3, 2], 1e-9) and
+       max(map(abs, map(g -> op(g[1 .. 3]), ListJointGaps(R)[1 .. -2]))) < 1e-9,
+       "DubinsRoute: through the points, G1"):
+Expect(ErrorOf(() -> DubinsRoute([0, 1], [0, 1], 0, 0, -1)) = "DubinsRoute failed: invalid_input",
+       "DubinsRoute with k_max < 0"):
+Expect(ErrorOf(() -> G1([0, 0], [1, 1, 0])) = "p0 must be a pose [x, y, theta]", "G1 with a point for a pose"):
+
+RS := ReedsShepp([0, 0, 0], [-6, -2.5, 0], 1 / 4.5):
+q := ReedsSheppPose(RS, ListLength(RS[1])):
+Expect(NearList(q[1 .. 2], [-6, -2.5], 1e-9) and Near(q[3] - 2 * Pi * round(q[3] / (2 * Pi)), 0, 1e-9),
+       "ReedsSheppPose at the goal"):
+Expect(ReedsSheppPose(RS, ListLength(RS[1]) / 2)[4] = true and ReedsSheppPose(RS, 0)[4] = false,
+       "ReedsSheppPose: backward in the middle of the parking"):
 
 # the half circle of radius 2 offset by 1: towards the center a half circle of
 # radius 1, away from it one of radius 3

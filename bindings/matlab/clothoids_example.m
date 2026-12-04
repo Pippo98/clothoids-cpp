@@ -3,12 +3,12 @@
 
 % G1 Hermite interpolation with one clothoid
 C = ClothoidCurve();
-iter = C.build_G1(0, 0, 0, 3, 2, pi / 2);
+iter = C.build_G1([0, 0, 0], [3, 2, pi / 2]);
 fprintf('G1 clothoid in %d iterations, length %g, dkappa %g\n', iter, C.length(), C.dkappa());
 
 % G2 Hermite interpolation with three clothoids
 H = ClothoidList();
-iter = H.build_G2_3arc(0, 0, 0.5, 0.2, 6, 2, -1.0, -0.3);
+iter = H.build_G2_3clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]);
 fprintf('3-arc solution in %d iterations, length %g\n', iter, H.length());
 
 % G2 spline through points with assigned end angles

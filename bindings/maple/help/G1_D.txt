@@ -1,13 +1,11 @@
 Clothoids[G1_D] - G1 Hermite interpolation with the derivatives with respect to the end angles and the end points
 
 Calling Sequence
-    G1_D(x0, y0, theta0, x1, y1, theta1)
+    G1_D(p0, p1)
 
 Parameters
-    x0, y0 - real constants; initial point
-    theta0 - real constant; angle of the tangent at the initial point
-    x1, y1 - real constants; final point
-    theta1 - real constant; angle of the tangent at the final point
+    p0     - list [x0, y0, theta0] of real constants; initial point and angle of the tangent there
+    p1     - list [x1, y1, theta1] of real constants; final point and angle of the tangent there
 
 Description
   - G1_D returns [c, dG, dP]: c is the clothoid [x0, y0, theta0, kappa0, dkappa, L] of G1, dG its derivatives with respect to the end angles and dP its derivatives with respect to the end points, at fixed end angles.
@@ -18,7 +16,7 @@ Description
 
 Examples
     > with(Clothoids):
-    > c, dG, dP := op(G1_D(0, 0, 0.3, 2, 1, -0.4));
+    > c, dG, dP := op(G1_D([0, 0, 0.3], [2, 1, -0.4]));
     The derivatives of the length with respect to the points:
     > dP[1];
 

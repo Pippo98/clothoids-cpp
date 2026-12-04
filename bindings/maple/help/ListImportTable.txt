@@ -14,7 +14,7 @@ Description
 Examples
     > with(Clothoids):
     > file := FileTools:-TemporaryFilename():
-    > ListExportTable(G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]), file);
+    > ListExportTable(G2_3Clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]), file);
     > ListImportTable(file);
     > FileTools:-Remove(file):
 

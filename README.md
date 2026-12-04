@@ -599,28 +599,34 @@ import math
 
 import clothoids as cl
 
-sol = cl.solve_G2_3arc(cl.CurveState(0, 0, 0.5, 0.2), cl.CurveState(6, 2, -1.0, -0.3))
+sol = cl.build_G2_3clothoids((0, 0, 0.5, 0.2), (6, 2, -1.0, -0.3))  # CurveState or (x, y, theta, kappa)
 path = cl.ClothoidList()
 assert path.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0) == cl.Status.ok
 xs, ys = path.eval([path.length * k / 100 for k in range(101)])
-p = path.closest_point_ISO(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal
-xs = path.intersect_ISO(cl.ClothoidCurve(1.5, -1, 1.57, 0, 0, 3))  # Intersection objects, also with offsets
-s = path.sample_ISO(0.05, math.inf, 0.2)  # abscissae for drawing the offset curve; also length_ISO, bounding_box_ISO
-path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), build_from_curvature, build_from_nodes
-b = cl.build_biarc(0, 0, 0.3, 2, 1, -0.4)  # b.segments: two circle arcs; also build_segment, build_arc_G1, build_arc_3P
-p = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)  # p.type, p.segments, p.length_gradient
+p = path.closest_point(1.5, 0.2)  # p.point, p.s, p.t, p.distance, p.segment, p.orthogonal; closest_point_SAE
+xs = path.intersect(cl.ClothoidCurve((1.5, -1, 1.57, 0), 0, 3))  # Intersection objects, also with offsets
+s = path.sample(0.05, math.inf, 0.2)      # abscissae for drawing the offset curve; also offset_length, bounding_box
+path.trim(0.5, 2.0)                       # also push_back(other), joint_gap(i), max_joint_gap(), closing_gap()
+b = cl.build_biarc((0, 0, 0.3), (2, 1, -0.4))  # poses: cl.Pose or (x, y, theta); also build_segment, build_arc_G1, ...
+p = cl.build_dubins((0, 0, 0.3), (4, 1, -0.5), 1.5)  # p.type, p.segments, p.derivatives.length
 poly = cl.ClothoidList()
-poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment(x, y)
+poly.build_polyline(path, 0.01)            # vertices on path; also build_polyline(x, y), push_back_segment((x, y))
 hint = cl.CollisionHint()                  # kept across repeated checks of lists that move a little
-hit = path.collision_ISO(poly, 0.1, 0.1, hint=hint)  # hint.segment1, hint.segment2: where it collided
-q = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse, ...
-rs = cl.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5)  # rs.segments, rs.reverse, rs.word; also cl.reeds_shepp_length
-rp = cl.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1)  # the final heading free; also cl.reeds_shepp_length_to_point
+hit = path.collision(poly, 0.1, 0.1, hint=hint)  # hint.segment1, hint.segment2: where it collided
+q = cl.build_dubins_3p((0, 0, 0), (2, 1), (4, 0, -1), 1)  # q.paths, q.theta_middle; method=cl.Dubins3pMethod.ellipse
+route = cl.ClothoidList()
+route.build_dubins_route([0, 3, 6], [0, 2, 0], 0.0, 0.0, 0.5)  # Dubins paths through the points
+rs = cl.build_reeds_shepp((0, 0, 0), (-1, 2, 1), 1.5)  # rs.segments, rs.reverse, rs.word, rs.pose(s), rs.gear_changes()
+rp = cl.build_reeds_shepp_to_point((0, 0, 0), (3, 1), 1)  # the final heading free; also cl.reeds_shepp_length_to_point
 path.save("path.txt")                 # also load, export_table, import_table: a Status or a LoadResult
 ```
 
 Points are `(x, y)` tuples and sequences of abscissae give `(xs, ys)` lists, so
-NumPy is not needed; any sequence of numbers is accepted as input.
+NumPy is not needed; any sequence of numbers is accepted as input. A `Pose`,
+`CurveState` or `EndCondition` argument also takes a tuple, `(x, y, theta)`,
+`(x, y, theta, kappa)` or `(theta, kappa)`. The names are those of C++, with
+the offsets positive on the left and `_SAE` twins; the length of an offset
+curve is `offset_length(offset)`, since `length` is a property.
 `cmake --install` puts the module in `CLOTHOIDS_PYTHON_INSTALL_DIR` (install
 component `python`; the C++ headers and libraries are the component
 `development`, the C interface `c_api`, the MEX file `matlab`).
@@ -632,7 +638,9 @@ The MATLAB interface follows the original Clothoids toolbox: the classes
 a handle to a C++ object living in the MEX file of their class,
 `ClothoidCurveMexWrapper` or `ClothoidListMexWrapper`. Each MEX file exports its
 functions by name, `ClothoidListMexWrapper('build_G2', handle, ...)`, through a
-table of commands; `FresnelCS` is a plain MEX function.
+table of commands; `FresnelCS` is a plain MEX function. The method names are
+those of C++; points are vectors `[x y]`, poses `[x y theta]` and curve states
+`[x y theta kappa]`.
 
 ```matlab
 L = ClothoidList();
@@ -644,12 +652,15 @@ L.save('path.txt'); L.load('path.txt');                         % also export_ta
 s = L.sample(0.05, Inf, 0.2);                                   % abscissae for drawing; also length(offset), bounding_box(offset)
 L.trim(0.5, 2.0);                                               % also push_back(other), joint_gaps, get_STK, get_XY
 L.build_biarc_G1([0 1 2 3], [0 1 0 1]);                         % biarcs; also C.build_segment, C.build_arc_G1, C.build_arc_3P
-[type, grad] = L.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);      % Dubins path: 'LSL', ..., and dL/dtheta0, dL/dtheta1
-types = L.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1);          % through (2, 1); optional method and tolerance
-[word, rev] = L.build_reeds_shepp(0, 0, 0, -1, 2, 1, 1.5);      % forward and backward; ClothoidList.reeds_shepp_length
-L.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1);                 % free final heading; ClothoidList.reeds_shepp_length_to_point
-P = ClothoidList(); P.build_polyline(L, 0.01);                  % also P.build_polyline(x, y), P.push_back_segment
-[s1, s2, overlap] = L.intersect(ClothoidCurve(1.5, -1, pi/2, 0, 0, 3));   % also (other, offs, offs_other, 'SAE')
+[type, grad] = L.build_dubins([0 0 0.3], [4 1 -0.5], 1.5);      % Dubins path between poses [x y theta]: 'LSL', ...
+types = L.build_dubins_3p([0 0 0], [2 1], [4 0 -1], 1);          % through the point [2 1]; optional method and tolerance
+L.build_dubins_route([0 3 6], [0 2 0], 0, 0, 0.5);               % Dubins paths through the points
+[word, rev] = L.build_reeds_shepp([0 0 0], [-1 2 1], 1.5);       % forward and backward; ClothoidList.reeds_shepp_length
+[x, y, heading, back] = L.reeds_shepp_pose(rev, L.length() / 2); % the vehicle along the path
+L.build_reeds_shepp_to_point([0 0 0], [3 1], 1);                 % free final heading
+P = ClothoidList(); P.build_polyline(L, 0.01);                   % also P.build_polyline(x, y), P.push_back_segment([x y])
+[s1, s2, overlap] = L.intersect(ClothoidCurve([1.5 -1 pi/2 0], 0, 3));   % also (other, offs, offs_other, 'SAE')
+H = ClothoidList(); H.build_G2_3clothoids([0 0 0.5 0.2], [6 2 -1 -0.3]);  % states [x y theta kappa]
 ```
 
 The closest point methods keep the signatures of the original toolbox
@@ -686,7 +697,9 @@ test runs the MEX files on an emulation of the C MEX API. Octave is untested.
 
 `bindings/c/include/clothoids_c.h` is a plain C interface (arrays of doubles,
 status codes, no handles) in the shared library `libclothoids_c`, built with
-`-DCLOTHOIDS_BUILD_C_API=ON`. The library is self-contained (the static
+`-DCLOTHOIDS_BUILD_C_API=ON`. Its functions have the names of C++
+(`clothoids_build_dubins`, `clothoids_list_build_G2`, ...); a point is
+`double[2]`, a pose `double[3]`, a curve state `double[4]`. The library is self-contained (the static
 library is linked in) and exports only its `clothoids_*` functions, so it can
 be loaded by any foreign function interface.
 
@@ -710,16 +723,18 @@ Then, in any worksheet (`?Clothoids` opens the help of the package and
 
 ```maple
 with(Clothoids):
-P := G2_3arc([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, theta0, kappa0, dkappa, L]
+P := G2_3Clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):   # 3 clothoids [x0, y0, theta0, kappa0, dkappa, L]
 S := ListG2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0):
 ListEval(S, [0.5, 1.0, 1.5]);                         # [xs, ys, thetas, kappas]
 ListSave(S, "path.txt"): ListLoad("path.txt"):        # also ListExportTable, ListImportTable
 ListTrim(S, 0.5, 2.0);                                 # also ListJointGaps, ListFromCurvature, ListFromNodes
-Biarc(0, 0, 0.3, 2, 1, -0.4);                          # also Segment, ArcG1, Arc3P, Biarc3P, ListBiarc
-Dubins(0, 0, 0.3, 4, 1, -0.5, 1.5);                    # [path, kind, gradient]
-Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1);                  # [path, kinds, evaluations]; method = "ellipse", ...
-ReedsShepp(0, 0, 0, -1, 2, 1, 1.5);                    # [path, word, reverse]; also ReedsSheppLength
-ReedsSheppToPoint(0, 0, 0, 3, 1, 1);                   # free final heading; also ReedsSheppLengthToPoint
+Biarc([0, 0, 0.3], [2, 1, -0.4]);                      # poses [x, y, theta]; also Segment, ArcG1, Arc3P, Biarc3P
+Dubins([0, 0, 0.3], [4, 1, -0.5], 1.5);                # [path, kind, gradient]
+Dubins3P([0, 0, 0], [2, 1], [4, 0, -1], 1);            # [path, kinds, evaluations]; method = "ellipse", ...
+DubinsRoute([0, 3, 6], [0, 2, 0], 0, 0, 0.5);          # Dubins paths through the points
+RS := ReedsShepp([0, 0, 0], [-1, 2, 1], 1.5);          # [path, word, reverse]; also ReedsSheppLength
+ReedsSheppPose(RS, 1.0);                               # [x, y, heading, backward] after driving 1.0
+ReedsSheppToPoint([0, 0, 0], [3, 1], 1);               # free final heading; also ReedsSheppLengthToPoint
 ListPolylineApprox(S, 0.01);                           # also ListPolyline(x, y)
 ListSample(S, 0.05, infinity, offset = 0.2);           # also ListLength and ListBoundingBox with an offset
 ListIntersect(S, [[1.5, -1, Pi/2, 0, 0, 3]]);          # also Intersect, Collision, ListCollision

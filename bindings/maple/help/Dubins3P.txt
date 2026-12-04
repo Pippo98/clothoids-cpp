@@ -1,14 +1,12 @@
 Clothoids[Dubins3P] - The shortest path through three points with the end angles, with bounded curvature
 
 Calling Sequence
-    Dubins3P(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, opts)
+    Dubins3P(start, middle, goal, k_max, opts)
 
 Parameters
-    xi, yi - real constants; initial point
-    thetai - real constant; angle of the tangent at the initial point
-    xm, ym - real constants; middle point
-    xf, yf - real constants; final point
-    thetaf - real constant; angle of the tangent at the final point
+    start  - list [xi, yi, thetai] of real constants; initial point and angle of the tangent there
+    middle - list [xm, ym] of real constants; middle point
+    goal   - list [xf, yf, thetaf] of real constants; final point and angle of the tangent there
     k_max  - positive real constant; largest curvature
     opts   - (optional) equations method = string, tolerance = realcons
 
@@ -20,7 +18,7 @@ Description
 
 Examples
     > with(Clothoids):
-    > P, kinds, n := op(Dubins3P(0, 0, 0, 2, 1, 4, 0, -1, 1));
+    > P, kinds, n := op(Dubins3P([0, 0, 0], [2, 1], [4, 0, -1], 1));
     > ListLength(P);
     The angle at the middle point:
     > P[4][3];

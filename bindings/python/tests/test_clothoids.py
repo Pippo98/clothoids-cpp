@@ -32,7 +32,7 @@ class TestFresnel(unittest.TestCase):
 
 class TestCurve(unittest.TestCase):
     def test_circle(self):
-        c = cl.ClothoidCurve(1, 0, math.pi / 2, 1, 0, math.pi)
+        c = cl.ClothoidCurve((1, 0, math.pi / 2, 1), 0, math.pi)
         x, y = c.eval(c.length)
         self.assertAlmostEqual(x, -1, places=13)
         self.assertAlmostEqual(y, 0, places=13)
@@ -44,48 +44,48 @@ class TestCurve(unittest.TestCase):
         self.assertAlmostEqual(st.kappa, 1)
 
     def test_value_semantics(self):
-        c = cl.ClothoidCurve(0, 0, 0, 0.1, 0.2, 2)
+        c = cl.ClothoidCurve((0, 0, 0, 0.1), 0.2, 2)
         d = copy.copy(c)
         d.reverse()
         self.assertNotEqual(c, d)
-        self.assertEqual(c, cl.ClothoidCurve(0, 0, 0, 0.1, 0.2, 2))
+        self.assertEqual(c, cl.ClothoidCurve((0, 0, 0, 0.1), 0.2, 2))
         self.assertIn("ClothoidCurve(", repr(c))
 
     def test_g1(self):
-        r = cl.build_G1(0, 0, 0.3, 2, 1, -0.4)
+        r = cl.build_G1((0, 0, 0.3), (2, 1, -0.4))
         self.assertTrue(r.ok)
         self.assertEqual(r.status, cl.Status.ok)
         x, y = r.curve.eval(r.curve.length)
         self.assertAlmostEqual(x, 2, places=10)
         self.assertAlmostEqual(y, 1, places=10)
-        d = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4)
+        d = cl.build_G1_D((0, 0, 0.3), (2, 1, -0.4))
         self.assertTrue(d.ok)
         self.assertIsInstance(d.derivatives.length.d_theta0, float)
-        dd = cl.build_G1_DD(0, 0, 0.3, 2, 1, -0.4)
+        dd = cl.build_G1_DD((0, 0, 0.3), (2, 1, -0.4))
         self.assertTrue(dd.ok)
         self.assertEqual(dd.derivatives.length.d_theta0, d.derivatives.length.d_theta0)
         # mixed derivative of the length, against a central difference of the first derivative
         h = 1e-5
-        p = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 + h).derivatives.length.d_theta0
-        m = cl.build_G1_D(0, 0, 0.3, 2, 1, -0.4 - h).derivatives.length.d_theta0
+        p = cl.build_G1_D((0, 0, 0.3), (2, 1, -0.4 + h)).derivatives.length.d_theta0
+        m = cl.build_G1_D((0, 0, 0.3), (2, 1, -0.4 - h)).derivatives.length.d_theta0
         self.assertAlmostEqual(dd.second_derivatives.length.d_theta0_theta1, (p - m) / (2 * h), places=6)
         # derivative of the final curvature with respect to y1, against a central difference
         def kappa1(y1):
-            c = cl.build_G1(0, 0, 0.3, 2, y1, -0.4).curve
+            c = cl.build_G1((0, 0, 0.3), (2, y1, -0.4)).curve
             return c.kappa_end
         h = 1e-6
         pd = d.point_derivatives.kappa1
         self.assertAlmostEqual(pd.d_y1, (kappa1(1 + h) - kappa1(1 - h)) / (2 * h), places=6)
         self.assertEqual(pd.d_y0, -pd.d_y1)
         self.assertEqual(dd.point_derivatives.kappa1.d_y1, pd.d_y1)
-        self.assertEqual(cl.build_G1(1, 1, 0, 1, 1, 0).status, cl.Status.invalid_input)
+        self.assertEqual(cl.build_G1((1, 1, 0), (1, 1, 0)).status, cl.Status.invalid_input)
 
 
 class TestG2(unittest.TestCase):
     def test_three_arc(self):
         p0 = cl.CurveState(0, 0, 0.5, 0.2)
         p1 = cl.CurveState(6, 2, -1.0, -0.3)
-        sol = cl.solve_G2_3arc(p0, p1)
+        sol = cl.build_G2_3clothoids(p0, p1)
         self.assertTrue(sol.ok)
         self.assertEqual(len(sol.segments), 3)
         e = sol.segments[2].state_end()
@@ -98,9 +98,9 @@ class TestG2(unittest.TestCase):
     def test_two_arc_and_clc(self):
         p0 = cl.CurveState(-1, 0, 0.3, 0.7)
         p1 = cl.CurveState(1, 0, -0.3, 0.7)
-        self.assertIsInstance(cl.solve_G2_2arc(p0, p1).ok, bool)
+        self.assertIsInstance(cl.build_G2_2clothoids(p0, p1).ok, bool)
         self.assertEqual(
-            cl.solve_G2_CLC(cl.CurveState(0, 0, 0, 0), p1).status,
+            cl.build_G2_CLC(cl.CurveState(0, 0, 0, 0), p1).status,
             cl.Status.invalid_input,
         )
 
@@ -140,7 +140,7 @@ class TestSpline(unittest.TestCase):
         # J = total length: dJ/dL = 1 on every segment, against a central difference in y[2]
         def total_length(y):
             th = cl.spline_angles_G2(self.x, y, 0.3, -0.2).theta
-            return sum(cl.build_G1(self.x[j], y[j], th[j], self.x[j + 1], y[j + 1], th[j + 1]).curve.length
+            return sum(cl.build_G1((self.x[j], y[j], th[j]), (self.x[j + 1], y[j + 1], th[j + 1])).curve.length
                        for j in range(len(y) - 1))
         th = cl.spline_angles_G2(self.x, self.y, 0.3, -0.2).theta
         g = [cl.SegmentGradient(d_length=1) for _ in range(len(self.x) - 1)]
@@ -161,7 +161,7 @@ class TestSpline(unittest.TestCase):
 
         def total_length(x):
             th = cl.spline_angles_G2_cyclic(x, cy).theta
-            return sum(cl.build_G1(x[j], cy[j], th[j], x[j + 1], cy[j + 1], th[j + 1]).curve.length
+            return sum(cl.build_G1((x[j], cy[j], th[j]), (x[j + 1], cy[j + 1], th[j + 1])).curve.length
                        for j in range(len(x) - 1))
         th = cl.spline_angles_G2_cyclic(cx, cy).theta
         g = [cl.SegmentGradient(d_length=1) for _ in range(len(cx) - 1)]
@@ -216,23 +216,23 @@ class TestSpline(unittest.TestCase):
 
 class TestClosestPoint(unittest.TestCase):
     def test_curve(self):
-        c = cl.ClothoidCurve(0, 0, 0, 0.1, 0.02, 10)
-        r = c.closest_point_ISO(4, 3)
+        c = cl.ClothoidCurve((0, 0, 0, 0.1), 0.02, 10)
+        r = c.closest_point(4, 3)
         self.assertTrue(r.ok)
         self.assertTrue(r.orthogonal)
         self.assertEqual(r.segment, 0)
-        x, y = c.eval_ISO(r.s, r.t)
+        x, y = c.eval(r.s, r.t)
         self.assertAlmostEqual(x, 4, places=10)
         self.assertAlmostEqual(y, 3, places=10)
         # t is the signed distance from the offset curve
-        o = c.closest_point_ISO(4, 3, offset=0.5)
+        o = c.closest_point(4, 3, offset=0.5)
         self.assertAlmostEqual(o.s, r.s, places=12)
         self.assertAlmostEqual(o.t, r.t - 0.5, places=12)
         sae = c.closest_point_SAE(4, 3, -0.5)
         self.assertEqual(sae.s, o.s)
         self.assertEqual(sae.t, -o.t)
-        self.assertEqual(c.eval_SAE(1.0, 0.3), c.eval_ISO(1.0, -0.3))
-        behind = c.closest_point_ISO(-2, 1)
+        self.assertEqual(c.eval_SAE(1.0, 0.3), c.eval(1.0, -0.3))
+        behind = c.closest_point(-2, 1)
         self.assertEqual(behind.s, 0)
         self.assertFalse(behind.orthogonal)
         self.assertIn("ClosestPoint(", repr(r))
@@ -245,14 +245,14 @@ class TestClosestPoint(unittest.TestCase):
         L = cl.ClothoidList()
         self.assertFalse(L.has_index)
         with self.assertRaises(ValueError):
-            L.closest_point_ISO(0, 0)
+            L.closest_point(0, 0)
         self.assertEqual(L.build_G2_cyclic([0, 2, 4, 4, 2, 0], [0, 3, 2, 0, -1, 0]), cl.Status.ok)
         self.assertTrue(L.has_index)
-        r = L.closest_point_ISO(1, 1)
+        r = L.closest_point(1, 1)
         self.assertEqual(r.segment, L.find_segment(r.s))
         self.assertAlmostEqual(abs(r.t), r.distance, places=12)
         n = L.num_segments
-        w = L.closest_point_in_range_ISO(1, 1, n - 1, 0)  # wraps around the closed list
+        w = L.closest_point_in_range(1, 1, n - 1, 0)  # wraps around the closed list
         self.assertIn(w.segment, (n - 1, 0))
         self.assertGreaterEqual(w.distance, r.distance)
         s = L.closest_point_in_s_range_SAE(1, 1, r.s - 0.1, r.s + 0.1)
@@ -262,43 +262,43 @@ class TestClosestPoint(unittest.TestCase):
         self.assertLessEqual(box.x_min, 0)
         self.assertGreaterEqual(box.x_max, 4)
         with self.assertRaises(IndexError):
-            L.closest_point_in_range_ISO(1, 1, 0, n)
+            L.closest_point_in_range(1, 1, 0, n)
         L.make_open()
         with self.assertRaises(ValueError):
-            L.closest_point_in_range_ISO(1, 1, n - 1, 0)
+            L.closest_point_in_range(1, 1, n - 1, 0)
         with self.assertRaises(ValueError):
-            L.closest_point_in_s_range_ISO(1, 1, 3, 1)
+            L.closest_point_in_s_range(1, 1, 3, 1)
 
 
 class TestIntersections(unittest.TestCase):
     def test_curves(self):
-        line = cl.ClothoidCurve(-2, 0, 0, 0, 0, 4)
-        circle = cl.ClothoidCurve(1, 0, math.pi / 2, 1, 0, 2 * math.pi)
-        xs = line.intersect_ISO(circle)
+        line = cl.ClothoidCurve((-2, 0, 0, 0), 0, 4)
+        circle = cl.ClothoidCurve((1, 0, math.pi / 2, 1), 0, 2 * math.pi)
+        xs = line.intersect(circle)
         self.assertEqual(len(xs), 3)  # the circle passes (1, 0) at both ends
         self.assertAlmostEqual(xs[0].s1, 1, places=12)
         self.assertAlmostEqual(xs[0].point[0], -1, places=12)
         self.assertFalse(xs[0].overlap)
-        self.assertEqual(len(line.intersect_ISO(circle, 0.5)), 2)  # the line y = 0.5
+        self.assertEqual(len(line.intersect(circle, 0.5)), 2)  # the line y = 0.5
         self.assertEqual(len(line.intersect_SAE(circle, -0.5)), 2)
-        self.assertTrue(line.collision_ISO(circle))
-        self.assertFalse(line.collision_ISO(cl.ClothoidCurve(-2, 1, 0, 0, 0, 4)))
+        self.assertTrue(line.collision(circle))
+        self.assertFalse(line.collision(cl.ClothoidCurve((-2, 1, 0, 0), 0, 4)))
 
     def test_lists(self):
         a = cl.ClothoidList()
         a.build_G2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2)
-        shared = a.intersect_ISO(a)
+        shared = a.intersect(a)
         self.assertEqual(len(shared), 1)
         self.assertTrue(shared[0].overlap)
         self.assertAlmostEqual(shared[0].s1_end, a.length, places=10)
         # more intersections than the first buffer of the module
-        spiral = cl.ClothoidCurve(0, 0, 0, 0.1, 0.3, 24)
+        spiral = cl.ClothoidCurve((0, 0, 0, 0.1), 0.3, 24)
         b = cl.ClothoidList()
         b.push_back(spiral)
-        many = b.intersect_ISO(cl.ClothoidCurve(-1, 1, 0.2, 0, 0, 3))
+        many = b.intersect(cl.ClothoidCurve((-1, 1, 0.2, 0), 0, 3))
         self.assertGreater(len(many), 16)
         self.assertEqual(many, sorted(many, key=lambda x: x.s1))
-        self.assertTrue(b.collision_SAE(cl.ClothoidCurve(-1, 1, 0.2, 0, 0, 3)))
+        self.assertTrue(b.collision_SAE(cl.ClothoidCurve((-1, 1, 0.2, 0), 0, 3)))
         self.assertIn("Intersection(", repr(many[0]))
 
     def test_collision_hint(self):
@@ -312,25 +312,25 @@ class TestIntersections(unittest.TestCase):
             moved = cl.ClothoidList()
             moved.push_back(path)
             moved.rotate(0.2 + 0.01 * k, 4 + 0.1 * k, 0)
-            hit = path.collision_ISO(moved, 0.1, 0.1, hint=hint)
-            self.assertEqual(hit, path.collision_ISO(moved, 0.1, 0.1))
+            hit = path.collision(moved, 0.1, 0.1, hint=hint)
+            self.assertEqual(hit, path.collision(moved, 0.1, 0.1))
             self.assertTrue(hit)
             # the hint names a pair of segments that meet
             s1, s2 = hint.segment1, hint.segment2
-            self.assertTrue(path[s1].collision_ISO(moved[s2], 0.1, 0.1))
+            self.assertTrue(path[s1].collision(moved[s2], 0.1, 0.1))
             self.assertEqual(path.collision_SAE(moved, -0.1, -0.1, hint), hit)
         # with an arc the second segment is 0
         arc_hint = cl.CollisionHint()
-        self.assertTrue(path.collision_ISO(moved[s2], 0.1, 0.1, hint=arc_hint))
+        self.assertTrue(path.collision(moved[s2], 0.1, 0.1, hint=arc_hint))
         self.assertEqual(arc_hint.segment2, 0)
         # no collision leaves the hint as it was, and a stale hint is ignored
         far = cl.ClothoidList()
         far.push_back(path)
         far.translate(0, 10)
-        self.assertFalse(path.collision_ISO(far, hint=hint))
+        self.assertFalse(path.collision(far, hint=hint))
         self.assertEqual((hint.segment1, hint.segment2), (s1, s2))
         hint.segment1 = 1000
-        self.assertTrue(path.collision_ISO(moved, 0.1, 0.1, hint=hint))
+        self.assertTrue(path.collision(moved, 0.1, 0.1, hint=hint))
         self.assertLess(hint.segment1, path.num_segments)
         hint.segment1 = None
         self.assertIsNone(hint.segment1)
@@ -376,33 +376,33 @@ class TestFiles(unittest.TestCase):
 
 class TestArcs(unittest.TestCase):
     def test_segments_and_arcs(self):
-        s = cl.build_segment(1, 2, 4, 6)
+        s = cl.build_segment((1, 2), (4, 6))
         self.assertTrue(s.ok)
         self.assertEqual(s.curve.length, 5)
         self.assertEqual(s.curve.kappa_begin, 0)
-        a = cl.build_arc_G1(1, 0, math.pi / 2, 0, 1)
+        a = cl.build_arc_G1((1, 0, math.pi / 2), (0, 1))
         self.assertTrue(a.ok)
         self.assertAlmostEqual(a.curve.kappa_begin, 1, places=14)
         self.assertAlmostEqual(a.curve.length, math.pi / 2, places=14)
-        a = cl.build_arc_3P(1, 0, 0, 1, -1, 0)
+        a = cl.build_arc_3P((1, 0), (0, 1), (-1, 0))
         self.assertAlmostEqual(a.curve.length, math.pi, places=14)
-        self.assertEqual(cl.build_arc_3P(0, 0, 3, 3, 1, 1).status, cl.Status.invalid_input)
-        self.assertEqual(cl.build_segment(0, 0, 0, 0).status, cl.Status.invalid_input)
+        self.assertEqual(cl.build_arc_3P((0, 0), (3, 3), (1, 1)).status, cl.Status.invalid_input)
+        self.assertEqual(cl.build_segment((0, 0), (0, 0)).status, cl.Status.invalid_input)
 
     def test_biarcs(self):
-        b = cl.build_biarc(1, 0, math.pi / 2, -1, 0, -math.pi / 2)
+        b = cl.build_biarc((1, 0, math.pi / 2), (-1, 0, -math.pi / 2))
         self.assertTrue(b.ok)
         self.assertEqual(len(b.segments), 2)
         self.assertAlmostEqual(b.length, math.pi, places=14)
         self.assertAlmostEqual(b.state_middle.y, 1, places=14)
-        b = cl.build_biarc_3P(0, 0, 1, 1, 2, 0)
+        b = cl.build_biarc_3P((0, 0), (1, 1), (2, 0))
         self.assertAlmostEqual(b.state_middle.x, 1, places=14)
         lst = cl.ClothoidList()
         lst.push_back(b)
-        lst.push_back_biarc(3, 1, math.pi / 2)
+        lst.push_back_biarc((3, 1, math.pi / 2))
         self.assertEqual(lst.num_segments, 4)
         self.assertAlmostEqual(lst.eval(lst.length)[0], 3, places=13)
-        lst.push_back_biarc(0, 0, 0, 1, 1, 0)
+        lst.push_back_biarc((0, 0, 0), (1, 1, 0))
         self.assertEqual(lst.num_segments, 6)
         self.assertEqual(lst.build_biarc_G1([0, 2, 2, 0, 0], [0, 0, 1, 1, 0]), cl.Status.ok)
         self.assertEqual(lst.num_segments, 8)
@@ -413,31 +413,31 @@ class TestArcs(unittest.TestCase):
 
 class TestReedsShepp(unittest.TestCase):
     def test_reeds_shepp(self):
-        p = cl.build_reeds_shepp(0, 0, 0, -5, 0, 0, 1)
+        p = cl.build_reeds_shepp((0, 0, 0), (-5, 0, 0), 1)
         self.assertTrue(p.ok)
         self.assertAlmostEqual(p.length, 5, places=14)
         self.assertEqual(len(p.segments), p.count)
         self.assertEqual(len(p.word), p.count)
         self.assertTrue(any(r and s.length > 0 for r, s in zip(p.reverse, p.segments)))
-        q = cl.build_reeds_shepp(1, 1, 0, 3, 3, math.pi / 2, 0.5)
+        q = cl.build_reeds_shepp((1, 1, 0), (3, 3, math.pi / 2), 0.5)
         self.assertAlmostEqual(q.length, math.pi, places=14)
-        a = cl.reeds_shepp_length(0, 0, 0, -1, 2, 1, 1.5)
-        e = cl.reeds_shepp_length(0, 0, 0, -1, 2, 1, 1.5, cl.ReedsSheppMethod.exhaustive)
+        a = cl.reeds_shepp_length((0, 0, 0), (-1, 2, 1), 1.5)
+        e = cl.reeds_shepp_length((0, 0, 0), (-1, 2, 1), 1.5, cl.ReedsSheppMethod.exhaustive)
         self.assertAlmostEqual(a, e, places=12)
-        self.assertTrue(math.isnan(cl.reeds_shepp_length(0, 0, 0, 1, 1, 0, 0)))
+        self.assertTrue(math.isnan(cl.reeds_shepp_length((0, 0, 0), (1, 1, 0), 0)))
         lst = cl.ClothoidList()
         lst.push_back(q)
         self.assertEqual(lst.num_segments, q.count)
 
     def test_reeds_shepp_to_point(self):
-        p = cl.build_reeds_shepp_to_point(0, 0, 0, 3, 1, 1)
+        p = cl.build_reeds_shepp_to_point((0, 0, 0), (3, 1), 1)
         self.assertTrue(p.ok)
-        L = cl.reeds_shepp_length_to_point(0, 0, 0, 3, 1, 1)
+        L = cl.reeds_shepp_length_to_point((0, 0, 0), (3, 1), 1)
         self.assertAlmostEqual(p.length, L, places=13)
         last = p.segments[-1]
         heading = last.theta_end + (math.pi if p.reverse[-1] else 0)
-        self.assertAlmostEqual(cl.reeds_shepp_length(0, 0, 0, 3, 1, heading, 1), L, places=12)
-        self.assertLessEqual(L, min(cl.reeds_shepp_length(0, 0, 0, 3, 1, t / 10, 1) for t in range(-31, 32)) + 1e-12)
+        self.assertAlmostEqual(cl.reeds_shepp_length((0, 0, 0), (3, 1, heading), 1), L, places=12)
+        self.assertLessEqual(L, min(cl.reeds_shepp_length((0, 0, 0), (3, 1, t / 10), 1) for t in range(-31, 32)) + 1e-12)
 
 
 class TestPolyline(unittest.TestCase):
@@ -446,10 +446,10 @@ class TestPolyline(unittest.TestCase):
         self.assertEqual(p.build_polyline([0, 1, 2, 3], [0, 0, 1, 1]), cl.Status.ok)
         self.assertEqual(p.num_segments, 3)
         self.assertAlmostEqual(p.length, 2 + math.sqrt(2), places=14)
-        self.assertEqual(p.push_back_segment(3, 4), cl.Status.ok)
+        self.assertEqual(p.push_back_segment((3, 4)), cl.Status.ok)
         self.assertEqual(p.num_segments, 4)
         self.assertEqual(p.build_polyline([0, 1, 1], [0, 0, 0]), cl.Status.invalid_input)
-        c = cl.ClothoidCurve(2, 0, math.pi / 2, 0.5, 0, 4 * math.pi)
+        c = cl.ClothoidCurve((2, 0, math.pi / 2, 0.5), 0, 4 * math.pi)
         self.assertEqual(p.build_polyline(c, 0.01), cl.Status.ok)
         self.assertEqual(p.num_segments, 32)
         lst = cl.ClothoidList()
@@ -461,35 +461,35 @@ class TestPolyline(unittest.TestCase):
 
 class TestDubins(unittest.TestCase):
     def test_dubins(self):
-        p = cl.build_dubins(0, 0, 0, 0, 2, math.pi, 1)
+        p = cl.build_dubins((0, 0, 0), (0, 2, math.pi), 1)
         self.assertTrue(p.ok)
         self.assertEqual(p.type, cl.DubinsType.LSL)
         self.assertAlmostEqual(p.length, math.pi, places=14)
         self.assertEqual(len(p.segments), 3)
         h = 1e-6
-        a = cl.build_dubins(0, 0, 0.3 + h, 4, 1, -0.5, 1.5).length
-        b = cl.build_dubins(0, 0, 0.3 - h, 4, 1, -0.5, 1.5).length
-        q = cl.build_dubins(0, 0, 0.3, 4, 1, -0.5, 1.5)
-        self.assertAlmostEqual(q.length_gradient.d_theta0, (a - b) / (2 * h), places=6)
+        a = cl.build_dubins((0, 0, 0.3 + h), (4, 1, -0.5), 1.5).length
+        b = cl.build_dubins((0, 0, 0.3 - h), (4, 1, -0.5), 1.5).length
+        q = cl.build_dubins((0, 0, 0.3), (4, 1, -0.5), 1.5)
+        self.assertAlmostEqual(q.derivatives.length.d_theta0, (a - b) / (2 * h), places=6)
         lst = cl.ClothoidList()
         lst.push_back(q)
         self.assertEqual(lst.num_segments, 3)
         self.assertAlmostEqual(lst.length, q.length, places=14)
-        self.assertEqual(cl.build_dubins(0, 0, 0, 1, 1, 0, 0).status, cl.Status.invalid_input)
+        self.assertEqual(cl.build_dubins((0, 0, 0), (1, 1, 0), 0).status, cl.Status.invalid_input)
 
     def test_dubins_3p(self):
-        r = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1)
+        r = cl.build_dubins_3p((0, 0, 0), (2, 1), (4, 0, -1), 1)
         self.assertTrue(r.ok)
         self.assertEqual(len(r.paths), 2)
         self.assertGreater(r.evaluations, 0)
-        s = cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, method=cl.Dubins3pMethod.sample)
+        s = cl.build_dubins_3p((0, 0, 0), (2, 1), (4, 0, -1), 1, method=cl.Dubins3pMethod.sample)
         self.assertLessEqual(r.length, s.length + 1e-12)
         self.assertAlmostEqual(r.paths[1].segments[0].theta_begin, r.theta_middle, places=15)
         lst = cl.ClothoidList()
         lst.push_back(r)
         self.assertEqual(lst.num_segments, 6)
         self.assertEqual(
-            cl.build_dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, tolerance=0).status, cl.Status.invalid_input
+            cl.build_dubins_3p((0, 0, 0), (2, 1), (4, 0, -1), 1, tolerance=0).status, cl.Status.invalid_input
         )
 
 
@@ -499,32 +499,32 @@ class TestOffsetsAndParts(unittest.TestCase):
         self.assertEqual(self.list.build_G2([0, 1, 2, 3, 4], [0, 1, 0.5, 2, 1], 0.3, -0.2), cl.Status.ok)
 
     def test_offset_curve(self):
-        c = cl.ClothoidCurve(2, 0, math.pi / 2, 0.5, 0, math.pi)  # half circle of radius 2
-        self.assertAlmostEqual(c.length_ISO(1), math.pi / 2, places=14)
+        c = cl.ClothoidCurve((2, 0, math.pi / 2, 0.5), 0, math.pi)  # half circle of radius 2
+        self.assertAlmostEqual(c.offset_length(1), math.pi / 2, places=14)
         self.assertAlmostEqual(c.length_SAE(1), 3 * math.pi / 2, places=14)
-        st = c.state_ISO(1.0, 1)
+        st = c.state(1.0, 1)
         self.assertAlmostEqual(st.kappa, 1, places=14)  # radius 1
-        self.assertEqual((st.x, st.y), c.eval_ISO(1.0, 1))
-        b = c.bounding_box_ISO(1)
+        self.assertEqual((st.x, st.y), c.eval(1.0, 1))
+        b = c.bounding_box(1)
         self.assertAlmostEqual(b.x_max, 1, places=14)
         self.assertAlmostEqual(b.y_max, 1, places=14)
-        self.assertEqual(self.list.length_ISO(0), self.list.length)
+        self.assertEqual(self.list.offset_length(0), self.list.length)
         self.assertGreater(self.list.length_SAE(0.2), 0)
-        self.assertLessEqual(self.list.bounding_box_ISO(0.3).x_min, self.list.bounding_box().x_min)
-        self.assertEqual(self.list.state_SAE(1.5, 0.2), self.list.state_ISO(1.5, -0.2))
+        self.assertLessEqual(self.list.bounding_box(0.3).x_min, self.list.bounding_box().x_min)
+        self.assertEqual(self.list.state_SAE(1.5, 0.2), self.list.state(1.5, -0.2))
 
     def test_sample(self):
-        c = cl.ClothoidCurve(0, 0, 0, 0, 1, 3)
-        s = c.sample_ISO(0.1, math.inf)
+        c = cl.ClothoidCurve((0, 0, 0, 0), 1, 3)
+        s = c.sample(0.1, math.inf)
         self.assertEqual((s[0], s[-1]), (0, 3))
         self.assertTrue(all(c.theta(b) - c.theta(a) <= 0.1 + 1e-12 for a, b in zip(s, s[1:])))
-        self.assertEqual(c.sample_SAE(0.1, 0.5, 0.3), c.sample_ISO(0.1, 0.5, -0.3))
-        s = self.list.sample_ISO(0.05, 0.2, 0.1)
+        self.assertEqual(c.sample_SAE(0.1, 0.5, 0.3), c.sample(0.1, 0.5, -0.3))
+        s = self.list.sample(0.05, 0.2, 0.1)
         self.assertTrue(set(self.list.abscissae) <= set(s))
         with self.assertRaises(ValueError):
-            c.sample_ISO(0, 1)
+            c.sample(0, 1)
         with self.assertRaises(ValueError):
-            cl.ClothoidList().sample_ISO(0.1, 0.1)
+            cl.ClothoidList().sample(0.1, 0.1)
 
     def test_trim(self):
         part = cl.ClothoidList()
@@ -546,21 +546,21 @@ class TestOffsetsAndParts(unittest.TestCase):
 
     def test_append_and_origin(self):
         L = cl.ClothoidList()
-        self.assertEqual(L.push_back_G1(0, 0, 0, 1, 1, math.pi / 2), cl.Status.ok)
+        self.assertEqual(L.push_back_G1((0, 0, 0), (1, 1, math.pi / 2)), cl.Status.ok)
         self.assertEqual(L.push_back(self.list), cl.Status.ok)
         self.assertEqual(L.num_segments, 1 + self.list.num_segments)
         L.change_origin(5, 6)
         self.assertEqual((L.segment(0).x_begin, L.segment(0).y_begin), (5, 6))
-        c = cl.ClothoidCurve(1, 2, 0, 0, 0, 1)
+        c = cl.ClothoidCurve((1, 2, 0, 0), 0, 1)
         c.change_origin(3, 4)
         self.assertEqual((c.x_begin, c.y_begin), (3, 4))
 
     def test_from_breakpoints(self):
         L = cl.ClothoidList()
-        self.assertEqual(L.build_from_curvature(0, 0, 0, [0, 1, 3], [0, 1, -1]), cl.Status.ok)
+        self.assertEqual(L.build_from_curvature((0, 0, 0), [0, 1, 3], [0, 1, -1]), cl.Status.ok)
         self.assertEqual(L.num_segments, 2)
         self.assertAlmostEqual(L.state_end().theta, 0.5, places=14)
-        self.assertEqual(L.build_from_curvature(0, 0, 0, [0, 1, 1], [0, 1, -1]), cl.Status.invalid_input)
+        self.assertEqual(L.build_from_curvature((0, 0, 0), [0, 1, 1], [0, 1, -1]), cl.Status.invalid_input)
         G = self.list
         segs = G.segments
         end = G.state_end()
@@ -582,6 +582,63 @@ class TestOffsetsAndParts(unittest.TestCase):
         with self.assertRaises(IndexError):
             self.list.joint_gap(self.list.num_segments)
         self.assertEqual(self.list.wrap(-1), -1)
+
+
+class TestNewApi(unittest.TestCase):
+    def test_pose_and_tuples(self):
+        p = cl.Pose(1, 2, 0.5)
+        self.assertEqual((p.x, p.y, p.theta), (1, 2, 0.5))
+        self.assertIn("Pose(", repr(p))
+        # a Pose and a tuple give the same clothoid
+        a = cl.build_G1(cl.Pose(0, 0, 0.3), cl.Pose(2, 1, -0.4)).curve
+        b = cl.build_G1((0, 0, 0.3), (2, 1, -0.4)).curve
+        self.assertEqual(a, b)
+        c = cl.ClothoidCurve(cl.CurveState(0, 0, 0, 0.1), 0.2, 2)
+        self.assertEqual(c, cl.ClothoidCurve((0, 0, 0, 0.1), 0.2, 2))
+        with self.assertRaises(ValueError):
+            cl.ClothoidCurve((0, 0, 0, 0.1), 0.2, -1)
+        with self.assertRaises(TypeError):
+            cl.build_G1((0, 0), (2, 1, -0.4))
+
+    def test_end_conditions(self):
+        L = cl.ClothoidList()
+        x, y = [0, 1, 2, 3], [0, 1, 0, 1]
+        self.assertEqual(L.build_G2(x, y, cl.EndCondition(0.1, 0.2), (-0.1, 0.0)), cl.Status.ok)
+        self.assertEqual(L.num_segments, len(x) + 3)
+        self.assertAlmostEqual(L.kappa(0), 0.2, places=10)
+        self.assertEqual(L.build_G2(x, y, 0.1, -0.1), cl.Status.ok)  # the angles only
+        self.assertEqual(L.num_segments, len(x) - 1)
+
+    def test_joint_gaps(self):
+        L = cl.ClothoidList()
+        self.assertEqual(L.build_G2([0, 1, 2, 3], [0, 1, 0, 1], 0.0, 0.0), cl.Status.ok)
+        g = L.max_joint_gap()
+        self.assertLess(max(g.x, g.y, g.theta, g.kappa), 1e-9)
+        c = L.closing_gap()
+        self.assertAlmostEqual(c.x, -3, places=12)
+        with self.assertRaises(ValueError):
+            cl.ClothoidList().closing_gap()
+
+    def test_reeds_shepp_pose(self):
+        p = cl.build_reeds_shepp((0, 0, 0), (-6, -2.5, 0), 1 / 4.5)
+        self.assertEqual(p.gear_changes(), 2)
+        self.assertTrue(p.backward(p.length / 2))
+        q = p.pose(p.length)
+        self.assertAlmostEqual(q.x, -6, places=9)
+        self.assertAlmostEqual(q.y, -2.5, places=9)
+        self.assertAlmostEqual(math.remainder(q.theta, 2 * math.pi), 0, places=9)
+
+    def test_dubins_route(self):
+        L = cl.ClothoidList()
+        x, y = [0, 3, 6, 6, 2], [0, 2, 0, 4, 5]
+        self.assertEqual(L.build_dubins_route(x, y, 0, math.pi, 0.5), cl.Status.ok)
+        self.assertEqual(L.num_segments, 3 * (len(x) - 1))
+        e = L.state_end()
+        self.assertAlmostEqual(e.x, 2, places=9)
+        self.assertAlmostEqual(e.y, 5, places=9)
+        self.assertAlmostEqual(math.remainder(e.theta - math.pi, 2 * math.pi), 0, places=9)
+        d = cl.build_dubins((0, 0, 0.3), (4, 1, -0.5), 1.5)
+        self.assertIsInstance(d.derivatives.length.d_theta0, float)
 
 
 if __name__ == "__main__":

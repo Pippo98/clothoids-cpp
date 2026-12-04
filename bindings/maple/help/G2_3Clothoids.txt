@@ -1,0 +1,21 @@
+Clothoids[G2_3Clothoids] - G2 Hermite interpolation with three clothoids
+
+Calling Sequence
+    G2_3Clothoids(p0, p1)
+
+Parameters
+    p0 - list [x, y, theta, kappa]; initial curve state
+    p1 - list [x, y, theta, kappa]; final curve state
+
+Description
+  - G2_3Clothoids returns a list of three clothoids that goes from the state p0 to the state p1 with continuous angle and curvature (Bertolazzi and Frego, "On the G2 Hermite interpolation problem with clothoids").
+  - A failure raises an error, e.g. "G2_3Clothoids failed: not_converged".
+
+Examples
+    > with(Clothoids):
+    > P := G2_3Clothoids([0, 0, 0.5, 0.2], [6, 2, -1.0, -0.3]):
+    The final state, [6, 2, -1, -0.3]:
+    > ListEval(P, [ListLength(P)]);
+
+See Also
+    Clothoids, G2_2Clothoids, G2_CLC, ListEval

@@ -338,8 +338,8 @@ namespace {
           "wrong number of arguments");
 
     // G2 Hermite interpolation
-    Result h = call(CL, 1, { "build_G2_3arc", l, 0.0, 0.0, 0.5, 0.2, 6.0, 2.0, -1.0, -0.3 });
-    check(h.ok() && h.at(0) > 0 && call(CL, 1, { "num_segments", l }).at(0) == 3, "build_G2_3arc");
+    Result h = call(CL, 1, { "build_G2_3clothoids", l, 0.0, 0.0, 0.5, 0.2, 6.0, 2.0, -1.0, -0.3 });
+    check(h.ok() && h.at(0) > 0 && call(CL, 1, { "num_segments", l }).at(0) == 3, "build_G2_3clothoids");
     check(near(call(CL, 1, { "kappa_end", l }).at(0), -0.3, 1e-9), "kappa_end");
 
     // files: the list is unchanged by a failed load

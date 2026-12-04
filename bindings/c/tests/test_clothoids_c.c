@@ -22,9 +22,9 @@ static int near(double a, double b, double tol) {
 
 typedef const char *(*status_name_fn)(int);
 typedef int (*fresnel_fn)(double, double *);
-typedef int (*g1_fn)(double, double, double, double, double, double, double *);
-typedef int (*g1_d_fn)(double, double, double, double, double, double, double *, double *, double *);
-typedef int (*g1_dd_fn)(double, double, double, double, double, double, double *, double *, double *);
+typedef int (*g1_fn)(const double *, const double *, double *);
+typedef int (*g1_d_fn)(const double *, const double *, double *, double *, double *);
+typedef int (*g1_dd_fn)(const double *, const double *, double *, double *, double *);
 typedef int (*g2_fn)(const double *, const double *, double *);
 typedef int (*angles_fn)(int, const double *, const double *, double, double, double *);
 typedef int (
@@ -34,7 +34,7 @@ typedef int (
 typedef int (*angles_cyclic_fn)(int, const double *, const double *, double *);
 typedef int (*angles_optimal_fn)(int, const double *, const double *, int, double *);
 typedef int (*list_g2_fn)(int, const double *, const double *, double, double, int, double *, int *);
-typedef int (*list_g2k_fn)(int, const double *, const double *, double, double, double, double, int, double *, int *);
+typedef int (*list_g2k_fn)(int, const double *, const double *, const double *, const double *, int, double *, int *);
 typedef int (*list_g1_fn)(int, const double *, const double *, const double *, int, double *, int *);
 typedef int (*list_g1_guess_fn)(int, const double *, const double *, int, double *, int *);
 typedef int (
@@ -74,8 +74,7 @@ typedef int (
 typedef int (*list_save_fn)(const char *, int, const double *);
 typedef int (*list_load_fn)(const char *, double, int, double *, int *, int *);
 typedef int (*list_import_fn)(const char *, int, double *, int *, int *);
-typedef int (
-    *list_from_curvature_fn)(double, double, double, int, const double *, const double *, int, double *, int *);
+typedef int (*list_from_curvature_fn)(const double *, int, const double *, const double *, int, double *, int *);
 typedef int (*list_from_nodes_fn)(int,
                                   const double *,
                                   const double *,
@@ -89,39 +88,20 @@ typedef int (*list_trim_fn)(int, const double *, int, double, double, int, doubl
 typedef int (*list_joint_gaps_fn)(int, const double *, double *);
 typedef int (*list_length_fn)(int, const double *, double, int, double *);
 typedef int (*list_sample_fn)(int, const double *, double, int, double, double, int, double *, int *);
-typedef int (*segment_fn)(double, double, double, double, double *);
-typedef int (*arc_g1_fn)(double, double, double, double, double, double *);
-typedef int (*three_points_fn)(double, double, double, double, double, double, double *);
+typedef int (*segment_fn)(const double *, const double *, double *);
+typedef int (*arc_g1_fn)(const double *, const double *, double *);
+typedef int (*three_points_fn)(const double *, const double *, const double *, double *);
 typedef int (*list_polyline_approx_fn)(int, const double *, double, int, double *, int *);
-typedef int (*reeds_shepp_fn)(double, double, double, double, double, double, double, int, double *, int *, int *);
-typedef int (*reeds_shepp_length_fn)(double,
-                                     double,
-                                     double,
-                                     int,
-                                     const double *,
-                                     const double *,
-                                     const double *,
-                                     double,
-                                     int,
-                                     double *);
-typedef int (*reeds_shepp_to_point_fn)(double, double, double, double, double, double, double *, int *, int *);
+typedef int (*reeds_shepp_fn)(const double *, const double *, double, int, double *, int *, int *);
 typedef int (
-    *reeds_shepp_length_to_point_fn)(double, double, double, int, const double *, const double *, double, double *);
-typedef int (*dubins_fn)(double, double, double, double, double, double, double, double *, int *, double *);
-typedef int (*dubins_3p_fn)(double,
-                            double,
-                            double,
-                            double,
-                            double,
-                            double,
-                            double,
-                            double,
-                            double,
-                            int,
-                            double,
-                            double *,
-                            int *,
-                            int *);
+    *reeds_shepp_length_fn)(const double *, int, const double *, const double *, const double *, double, int, double *);
+typedef int (*reeds_shepp_to_point_fn)(const double *, const double *, double, double *, int *, int *);
+typedef int (*reeds_shepp_length_to_point_fn)(const double *, int, const double *, const double *, double, double *);
+typedef int (*dubins_fn)(const double *, const double *, double, double *, int *, double *);
+typedef int (*dubins_route_fn)(int, const double *, const double *, double, double, double, int, int, double *, int *);
+typedef int (*reeds_shepp_pose_fn)(int, const double *, const int *, double, double *, int *);
+typedef int (
+    *dubins_3p_fn)(const double *, const double *, const double *, double, int, double, double *, int *, int *);
 
 /* ISO C does not allow converting the void * of dlsym to a function pointer: copy the bits instead (POSIX guarantees
    they are the same). */
@@ -172,6 +152,8 @@ int main(int argc, char **argv) {
   list_g1_guess_fn list_polyline;
   list_polyline_approx_fn list_polyline_approx;
   dubins_3p_fn dubins_3p;
+  dubins_route_fn dubins_route;
+  reeds_shepp_pose_fn reeds_shepp_pose;
   list_g2_fn list_g2;
   list_g2k_fn list_g2k;
   list_eval_fn list_eval;
@@ -207,14 +189,14 @@ int main(int argc, char **argv) {
   LOAD(list_load, "clothoids_list_load");
   LOAD(list_export, "clothoids_list_export_table");
   LOAD(list_import, "clothoids_list_import_table");
-  LOAD(from_curvature, "clothoids_list_from_curvature");
-  LOAD(from_nodes, "clothoids_list_from_nodes");
+  LOAD(from_curvature, "clothoids_list_build_from_curvature");
+  LOAD(from_nodes, "clothoids_list_build_from_nodes");
   LOAD(list_trim, "clothoids_list_trim");
   LOAD(joint_gaps, "clothoids_list_joint_gaps");
   LOAD(list_length, "clothoids_list_length");
   LOAD(list_box, "clothoids_list_bounding_box");
   LOAD(list_sample, "clothoids_list_sample");
-  LOAD(g2_3arc, "clothoids_G2_3arc");
+  LOAD(g2_3arc, "clothoids_build_G2_3clothoids");
   LOAD(angles, "clothoids_spline_angles");
   LOAD(angles_warm, "clothoids_spline_angles_warm");
   LOAD(cyclic_warm, "clothoids_spline_angles_cyclic_warm");
@@ -222,25 +204,27 @@ int main(int argc, char **argv) {
   LOAD(adjoint_cyclic, "clothoids_spline_adjoint_cyclic");
   LOAD(cyclic, "clothoids_spline_angles_cyclic");
   LOAD(optimal, "clothoids_spline_angles_optimal");
-  LOAD(segment, "clothoids_segment");
-  LOAD(arc_g1, "clothoids_arc_G1");
-  LOAD(arc_3p, "clothoids_arc_3P");
-  LOAD(biarc, "clothoids_biarc");
-  LOAD(biarc_3p, "clothoids_biarc_3P");
-  LOAD(list_biarc, "clothoids_list_biarc");
-  LOAD(list_biarc_guess, "clothoids_list_biarc_guess");
-  LOAD(dubins, "clothoids_dubins");
-  LOAD(reeds_shepp, "clothoids_reeds_shepp");
+  LOAD(segment, "clothoids_build_segment");
+  LOAD(arc_g1, "clothoids_build_arc_G1");
+  LOAD(arc_3p, "clothoids_build_arc_3P");
+  LOAD(biarc, "clothoids_build_biarc");
+  LOAD(biarc_3p, "clothoids_build_biarc_3P");
+  LOAD(list_biarc, "clothoids_list_build_biarc_G1");
+  LOAD(list_biarc_guess, "clothoids_list_build_biarc_G1_guess");
+  LOAD(dubins, "clothoids_build_dubins");
+  LOAD(reeds_shepp, "clothoids_build_reeds_shepp");
   LOAD(reeds_shepp_length, "clothoids_reeds_shepp_length");
-  LOAD(reeds_shepp_to_point, "clothoids_reeds_shepp_to_point");
+  LOAD(reeds_shepp_to_point, "clothoids_build_reeds_shepp_to_point");
   LOAD(reeds_shepp_length_to_point, "clothoids_reeds_shepp_length_to_point");
-  LOAD(list_polyline, "clothoids_list_polyline");
-  LOAD(list_polyline_approx, "clothoids_list_polyline_approx");
-  LOAD(dubins_3p, "clothoids_dubins_3p");
-  LOAD(list_g1, "clothoids_list_G1");
-  LOAD(list_g1g, "clothoids_list_G1_guess");
-  LOAD(list_g2, "clothoids_list_G2");
-  LOAD(list_g2k, "clothoids_list_G2_kappa");
+  LOAD(list_polyline, "clothoids_list_build_polyline");
+  LOAD(list_polyline_approx, "clothoids_list_build_polyline_approx");
+  LOAD(dubins_3p, "clothoids_build_dubins_3p");
+  LOAD(dubins_route, "clothoids_list_build_dubins_route");
+  LOAD(reeds_shepp_pose, "clothoids_reeds_shepp_pose");
+  LOAD(list_g1, "clothoids_list_build_G1");
+  LOAD(list_g1g, "clothoids_list_build_G1_guess");
+  LOAD(list_g2, "clothoids_list_build_G2");
+  LOAD(list_g2k, "clothoids_list_build_G2_kappa");
   LOAD(list_eval, "clothoids_list_eval");
   LOAD(closest, "clothoids_closest_point");
   LOAD(list_closest, "clothoids_list_closest_point");
@@ -262,28 +246,33 @@ int main(int argc, char **argv) {
 
   /* G1 */
   double c[6];
-  check(g1(0, 0, 0.3, 2, 1, -0.4, c) == CLOTHOIDS_OK && c[5] > 2, "G1");
-  check(g1(1, 1, 0, 1, 1, 0, c) == CLOTHOIDS_INVALID_INPUT, "G1 coincident points");
+  check(g1((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1, -0.4 }, c) == CLOTHOIDS_OK && c[5] > 2, "G1");
+  check(g1((const double[]){ 1, 1, 0 }, (const double[]){ 1, 1, 0 }, c) == CLOTHOIDS_INVALID_INPUT,
+        "G1 coincident points");
 
   /* G1 with derivatives: the same clothoid, and the mixed second derivatives of the length in the right slot */
   double cd[6], d1[8], d2[12];
-  check(g1_dd(0, 0, 0.3, 2, 1, -0.4, cd, d1, d2) == CLOTHOIDS_OK && cd[5] == c[5], "G1 DD");
+  check(
+      g1_dd((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1, -0.4 }, cd, d1, d2) == CLOTHOIDS_OK && cd[5] == c[5],
+      "G1 DD");
   {
     const double h = 1e-5;
     double dp[8], dm[8], d2p[12], tmp[6];
-    g1_dd(0, 0, 0.3, 2, 1, -0.4 + h, tmp, dp, d2p);
-    g1_dd(0, 0, 0.3, 2, 1, -0.4 - h, tmp, dm, d2p);
+    g1_dd((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1, -0.4 + h }, tmp, dp, d2p);
+    g1_dd((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1, -0.4 - h }, tmp, dm, d2p);
     check(near(d2[1], (dp[0] - dm[0]) / (2 * h), 1e-6), "G1 DD mixed derivative of the length");
   }
 
   /* G1 with point derivatives: the angle derivatives of G1 DD, and d kappa1 / d y1 (slot 4 * 3 + 3) */
   double ca[6], a1[8], pd[16];
-  check(g1_d(0, 0, 0.3, 2, 1, -0.4, ca, a1, pd) == CLOTHOIDS_OK && ca[5] == c[5] && a1[3] == d1[3], "G1 D");
+  check(g1_d((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1, -0.4 }, ca, a1, pd) == CLOTHOIDS_OK &&
+            ca[5] == c[5] && a1[3] == d1[3],
+        "G1 D");
   {
     const double h = 1e-6;
     double cp[6], cm[6];
-    g1(0, 0, 0.3, 2, 1 + h, -0.4, cp);
-    g1(0, 0, 0.3, 2, 1 - h, -0.4, cm);
+    g1((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1 + h, -0.4 }, cp);
+    g1((const double[]){ 0, 0, 0.3 }, (const double[]){ 2, 1 - h, -0.4 }, cm);
     const double k1p = cp[3] + cp[4] * cp[5];
     const double k1m = cm[3] + cm[4] * cm[5];
     check(near(pd[15], (k1p - k1m) / (2 * h), 1e-6) && pd[13] == -pd[15],
@@ -335,7 +324,7 @@ int main(int argc, char **argv) {
       angles(5, x, yy, 0.3, -0.2, th);
       total[s] = 0;
       for (int j = 0; j < 4; ++j) {
-        g1(x[j], yy[j], th[j], x[j + 1], yy[j + 1], th[j + 1], seg);
+        g1((const double[]){ x[j], yy[j], th[j] }, (const double[]){ x[j + 1], yy[j + 1], th[j + 1] }, seg);
         total[s] += seg[5];
       }
     }
@@ -374,7 +363,7 @@ int main(int argc, char **argv) {
       cyclic(6, xx, cy, th);
       total[s] = 0;
       for (int j = 0; j < 5; ++j) {
-        g1(xx[j], cy[j], th[j], xx[j + 1], cy[j + 1], th[j + 1], seg);
+        g1((const double[]){ xx[j], cy[j], th[j] }, (const double[]){ xx[j + 1], cy[j + 1], th[j + 1] }, seg);
         total[s] += seg[5];
       }
     }
@@ -387,24 +376,35 @@ int main(int argc, char **argv) {
   int nseg = -1;
   check(list_g2(5, x, y, 0.3, -0.2, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4, "list G2");
   check(list_g2(5, x, y, 0.3, -0.2, 3, segs, &nseg) == CLOTHOIDS_CAPACITY_EXCEEDED && nseg == 0, "list G2 capacity");
-  check(list_g2k(5, x, y, 0.3, 0.1, -0.2, -0.1, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 8,
-        "list G2 with curvatures");
+  check(
+      list_g2k(5, x, y, (const double[]){ 0.3, 0.1 }, (const double[]){ -0.2, -0.1 }, 8, segs, &nseg) == CLOTHOIDS_OK &&
+          nseg == 8,
+      "list G2 with curvatures");
   check(list_g1g(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4, "list G1, guessed angles");
   check(list_g1(5, x, y, theta, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 4, "list G1");
 
   /* segments, circle arcs and biarcs */
-  check(segment(1, 2, 4, 6, c) == CLOTHOIDS_OK && c[5] == 5 && c[3] == 0 && c[4] == 0, "segment");
-  check(segment(1, 2, 1, 2, c) == CLOTHOIDS_INVALID_INPUT, "segment between coincident points");
-  check(arc_g1(1, 0, 1.5707963267948966, 0, 1, c) == CLOTHOIDS_OK && near(c[3], 1, 1e-14) &&
-            near(c[5], 1.5707963267948966, 1e-14),
+  check(segment((const double[]){ 1, 2 }, (const double[]){ 4, 6 }, c) == CLOTHOIDS_OK && c[5] == 5 && c[3] == 0 &&
+            c[4] == 0,
+        "segment");
+  check(segment((const double[]){ 1, 2 }, (const double[]){ 1, 2 }, c) == CLOTHOIDS_INVALID_INPUT,
+        "segment between coincident points");
+  check(arc_g1((const double[]){ 1, 0, 1.5707963267948966 }, (const double[]){ 0, 1 }, c) == CLOTHOIDS_OK &&
+            near(c[3], 1, 1e-14) && near(c[5], 1.5707963267948966, 1e-14),
         "arc G1");
-  check(arc_3p(1, 0, 0, 1, -1, 0, c) == CLOTHOIDS_OK && near(c[5], 3.141592653589793, 1e-14), "arc 3P");
-  check(arc_3p(0, 0, 3, 3, 1, 1, c) == CLOTHOIDS_INVALID_INPUT, "arc 3P on aligned points out of order");
+  check(arc_3p((const double[]){ 1, 0 }, (const double[]){ 0, 1 }, (const double[]){ -1, 0 }, c) == CLOTHOIDS_OK &&
+            near(c[5], 3.141592653589793, 1e-14),
+        "arc 3P");
+  check(arc_3p((const double[]){ 0, 0 }, (const double[]){ 3, 3 }, (const double[]){ 1, 1 }, c) ==
+            CLOTHOIDS_INVALID_INPUT,
+        "arc 3P on aligned points out of order");
   double two[12];
-  check(biarc(1, 0, 1.5707963267948966, -1, 0, -1.5707963267948966, two) == CLOTHOIDS_OK &&
+  check(biarc((const double[]){ 1, 0, 1.5707963267948966 }, (const double[]){ -1, 0, -1.5707963267948966 }, two) ==
+                CLOTHOIDS_OK &&
             near(two[5] + two[11], 3.141592653589793, 1e-14) && near(two[7], 1, 1e-14),
         "biarc");
-  check(biarc_3p(0, 0, 1, 1, 2, 0, two) == CLOTHOIDS_OK && near(two[6], 1, 1e-14) && near(two[7], 1, 1e-14),
+  check(biarc_3p((const double[]){ 0, 0 }, (const double[]){ 1, 1 }, (const double[]){ 2, 0 }, two) == CLOTHOIDS_OK &&
+            near(two[6], 1, 1e-14) && near(two[7], 1, 1e-14),
         "biarc 3P");
   check(list_biarc(5, x, y, theta, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 8, "list of biarcs");
   check(list_biarc_guess(5, x, y, 8, segs, &nseg) == CLOTHOIDS_OK && nseg == 8 && segs[4] == 0,
@@ -429,29 +429,43 @@ int main(int argc, char **argv) {
   {
     double rs[30];
     int rev[5], count = 0, backward = 0;
-    check(reeds_shepp(0, 0, 0, -5, 0, 0, 1, 0, rs, rev, &count) == CLOTHOIDS_OK && count >= 3, "Reeds-Shepp path");
+    check(
+        reeds_shepp((const double[]){ 0, 0, 0 }, (const double[]){ -5, 0, 0 }, 1, 0, rs, rev, &count) == CLOTHOIDS_OK &&
+            count >= 3,
+        "Reeds-Shepp path");
     double total = 0;
     for (int i = 0; i < count; ++i) {
       total += rs[6 * i + 5];
       backward = backward || (rev[i] && rs[6 * i + 5] > 0);
     }
     check(near(total, 5, 1e-14) && backward, "Reeds-Shepp path straight back");
-    check(reeds_shepp(0, 0, 0, -5, 0, 0, 1, 2, rs, rev, &count) == CLOTHOIDS_INVALID_INPUT,
+    double pose[3];
+    int back = 0;
+    check(reeds_shepp_pose(count, rs, rev, total, pose, &back) == CLOTHOIDS_OK && near(pose[0], -5, 1e-12) &&
+              near(pose[1], 0, 1e-12) && near(remainder(pose[2], 2 * 3.141592653589793), 0, 1e-12) && back == 1,
+          "Reeds-Shepp pose at the goal");
+    check(reeds_shepp_pose(0, rs, rev, 0, pose, &back) == CLOTHOIDS_INVALID_INPUT, "Reeds-Shepp pose without segments");
+    check(reeds_shepp((const double[]){ 0, 0, 0 }, (const double[]){ -5, 0, 0 }, 1, 2, rs, rev, &count) ==
+              CLOTHOIDS_INVALID_INPUT,
           "Reeds-Shepp unknown method");
     const double gx[3] = { -1, 3, 0.5 }, gy[3] = { 2, 1, -0.2 }, gt[3] = { 1, -2, 3 };
     double la[3], le[3];
-    check(reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 1.5, 0, la) == CLOTHOIDS_OK &&
-              reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 1.5, 1, le) == CLOTHOIDS_OK && near(la[0], le[0], 1e-12) &&
-              near(la[1], le[1], 1e-12) && near(la[2], le[2], 1e-12),
+    check(reeds_shepp_length((const double[]){ 0, 0, 0 }, 3, gx, gy, gt, 1.5, 0, la) == CLOTHOIDS_OK &&
+              reeds_shepp_length((const double[]){ 0, 0, 0 }, 3, gx, gy, gt, 1.5, 1, le) == CLOTHOIDS_OK &&
+              near(la[0], le[0], 1e-12) && near(la[1], le[1], 1e-12) && near(la[2], le[2], 1e-12),
           "Reeds-Shepp lengths");
-    check(reeds_shepp_length(0, 0, 0, 3, gx, gy, gt, 0, 0, la) == CLOTHOIDS_INVALID_INPUT, "Reeds-Shepp k_max = 0");
+    check(reeds_shepp_length((const double[]){ 0, 0, 0 }, 3, gx, gy, gt, 0, 0, la) == CLOTHOIDS_INVALID_INPUT,
+          "Reeds-Shepp k_max = 0");
     /* to a point: the length of the path, at most that with any final heading of the three goals */
     double pts[18], lp[3];
     int prev[3], pcount = 0;
-    check(reeds_shepp_to_point(0, 0, 0, gx[0], gy[0], 1.5, pts, prev, &pcount) == CLOTHOIDS_OK && pcount >= 2 &&
-              reeds_shepp_length_to_point(0, 0, 0, 3, gx, gy, 1.5, lp) == CLOTHOIDS_OK && lp[0] <= le[0] + 1e-12 &&
-              lp[1] <= le[1] + 1e-12 && lp[2] <= le[2] + 1e-12,
-          "Reeds-Shepp to a point");
+    check(
+        reeds_shepp_to_point((const double[]){ 0, 0, 0 }, (const double[]){ gx[0], gy[0] }, 1.5, pts, prev, &pcount) ==
+                CLOTHOIDS_OK &&
+            pcount >= 2 &&
+            reeds_shepp_length_to_point((const double[]){ 0, 0, 0 }, 3, gx, gy, 1.5, lp) == CLOTHOIDS_OK &&
+            lp[0] <= le[0] + 1e-12 && lp[1] <= le[1] + 1e-12 && lp[2] <= le[2] + 1e-12,
+        "Reeds-Shepp to a point");
     {
       double total = 0;
       for (int i = 0; i < pcount; ++i) {
@@ -465,16 +479,46 @@ int main(int argc, char **argv) {
   {
     double three[18], grad[2];
     int kind = -1;
-    check(dubins(0, 0, 0, 0, 2, 3.141592653589793, 1, three, &kind, grad) == CLOTHOIDS_OK && kind == 0 &&
-              near(three[5] + three[11] + three[17], 3.141592653589793, 1e-14) && three[3] == 1,
+    check(dubins((const double[]){ 0, 0, 0 }, (const double[]){ 0, 2, 3.141592653589793 }, 1, three, &kind, grad) ==
+                  CLOTHOIDS_OK &&
+              kind == 0 && near(three[5] + three[11] + three[17], 3.141592653589793, 1e-14) && three[3] == 1,
           "Dubins path");
-    check(dubins(0, 0, 0, 0, 2, 0, 0, three, &kind, grad) == CLOTHOIDS_INVALID_INPUT, "Dubins path with k_max = 0");
+    check(dubins((const double[]){ 0, 0, 0 }, (const double[]){ 0, 2, 0 }, 0, three, &kind, grad) ==
+              CLOTHOIDS_INVALID_INPUT,
+          "Dubins path with k_max = 0");
     double six[36];
     int kinds[2] = { -1, -1 }, evals = 0;
-    check(dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 4, 0, six, kinds, &evals) == CLOTHOIDS_OK && evals > 0 &&
-              kinds[0] >= 0 && kinds[1] >= 0 && near(six[18], 2, 1e-14) && near(six[19], 1, 1e-14),
+    check(dubins_3p((const double[]){ 0, 0, 0 },
+                    (const double[]){ 2, 1 },
+                    (const double[]){ 4, 0, -1 },
+                    1,
+                    4,
+                    0,
+                    six,
+                    kinds,
+                    &evals) == CLOTHOIDS_OK &&
+              evals > 0 && kinds[0] >= 0 && kinds[1] >= 0 && near(six[18], 2, 1e-14) && near(six[19], 1, 1e-14),
           "Dubins path through three points");
-    check(dubins_3p(0, 0, 0, 2, 1, 4, 0, -1, 1, 6, 0, six, kinds, &evals) == CLOTHOIDS_INVALID_INPUT,
+    {
+      const double wx[5] = { 0, 3, 6, 6, 2 };
+      const double wy[5] = { 0, 2, 0, 4, 5 };
+      double route[72];
+      int nroute = 0;
+      check(dubins_route(5, wx, wy, 0, 3.141592653589793, 0.5, 4, 12, route, &nroute) == CLOTHOIDS_OK && nroute == 12 &&
+                near(route[18], 3, 1e-9) && near(route[19], 2, 1e-9),
+            "Dubins route");
+      check(dubins_route(5, wx, wy, 0, 0, 0.5, 9, 12, route, &nroute) == CLOTHOIDS_INVALID_INPUT,
+            "Dubins route with an unknown method");
+    }
+    check(dubins_3p((const double[]){ 0, 0, 0 },
+                    (const double[]){ 2, 1 },
+                    (const double[]){ 4, 0, -1 },
+                    1,
+                    6,
+                    0,
+                    six,
+                    kinds,
+                    &evals) == CLOTHOIDS_INVALID_INPUT,
           "Dubins path through three points, unknown method");
   }
 
@@ -598,10 +642,11 @@ int main(int argc, char **argv) {
     const double kk[3] = { 0, 1, -1 };
     double cl[6 * 2];
     int ncl = -1;
-    check(from_curvature(0, 0, 0, 3, sk, kk, 2, cl, &ncl) == CLOTHOIDS_OK && ncl == 2 && near(cl[4], 1, 0) &&
-              near(cl[6 + 2], 0.5, 1e-15),
+    check(from_curvature((const double[]){ 0, 0, 0 }, 3, sk, kk, 2, cl, &ncl) == CLOTHOIDS_OK && ncl == 2 &&
+              near(cl[4], 1, 0) && near(cl[6 + 2], 0.5, 1e-15),
           "list from curvature");
-    check(from_curvature(0, 0, 0, 3, kk, sk, 2, cl, &ncl) == CLOTHOIDS_INVALID_INPUT, "abscissae not increasing");
+    check(from_curvature((const double[]){ 0, 0, 0 }, 3, kk, sk, 2, cl, &ncl) == CLOTHOIDS_INVALID_INPUT,
+          "abscissae not increasing");
 
     double nx[9], ny[9], ns[9], nth[9], nk[9], back[6 * 8];
     int nback = -1;

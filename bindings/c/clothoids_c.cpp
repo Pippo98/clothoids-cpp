@@ -324,13 +324,9 @@ int clothoids_generalized_fresnel(int nk, double a, double b, double c, double C
   }
 }
 
-int clothoids_build_G1(double x0,
-                       double y0,
-                       double theta0,
-                       double x1,
-                       double y1,
-                       double theta1,
-                       double clothoid[6]) noexcept {
+int clothoids_build_G1(const double p0[3], const double p1[3], double clothoid[6]) noexcept {
+  const double x0 = p0[0], y0 = p0[1], theta0 = p0[2];
+  const double x1 = p1[0], y1 = p1[1], theta1 = p1[2];
   const G1Result r = build_G1({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
@@ -338,15 +334,13 @@ int clothoids_build_G1(double x0,
   return code(r.status);
 }
 
-int clothoids_build_G1_D(double x0,
-                         double y0,
-                         double theta0,
-                         double x1,
-                         double y1,
-                         double theta1,
+int clothoids_build_G1_D(const double p0[3],
+                         const double p1[3],
                          double clothoid[6],
                          double derivatives[8],
                          double point_derivatives[16]) noexcept {
+  const double x0 = p0[0], y0 = p0[1], theta0 = p0[2];
+  const double x1 = p1[0], y1 = p1[1], theta1 = p1[2];
   const G1ResultD r = build_G1_D({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
@@ -368,15 +362,13 @@ int clothoids_build_G1_D(double x0,
   return code(r.status);
 }
 
-int clothoids_build_G1_DD(double x0,
-                          double y0,
-                          double theta0,
-                          double x1,
-                          double y1,
-                          double theta1,
+int clothoids_build_G1_DD(const double p0[3],
+                          const double p1[3],
                           double clothoid[6],
                           double derivatives[8],
                           double second_derivatives[12]) noexcept {
+  const double x0 = p0[0], y0 = p0[1], theta0 = p0[2];
+  const double x1 = p1[0], y1 = p1[1], theta1 = p1[2];
   const G1ResultDD r = build_G1_DD({ x0, y0, theta0 }, { x1, y1, theta1 });
   if (r.ok()) {
     write(r.curve, clothoid);
@@ -397,90 +389,93 @@ int clothoids_build_G1_DD(double x0,
   return code(r.status);
 }
 
-int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
+int clothoids_build_G2_3clothoids(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(build_G2_3clothoids(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]) noexcept {
+int clothoids_build_G2_2clothoids(const double p0[4], const double p1[4], double clothoids[12]) noexcept {
   return write(build_G2_2clothoids(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
+int clothoids_build_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
   return write(build_G2_CLC(state(p0), state(p1)), clothoids);
 }
 
-int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6]) noexcept {
+int clothoids_build_segment(const double p0[2], const double p1[2], double clothoid[6]) noexcept {
+  const double x0 = p0[0], y0 = p0[1];
+  const double x1 = p1[0], y1 = p1[1];
   return write(build_segment({ x0, y0 }, { x1, y1 }), clothoid);
 }
 
-int clothoids_arc_G1(double x0, double y0, double theta0, double x1, double y1, double clothoid[6]) noexcept {
+int clothoids_build_arc_G1(const double p0[3], const double p1[2], double clothoid[6]) noexcept {
+  const double x0 = p0[0], y0 = p0[1], theta0 = p0[2];
+  const double x1 = p1[0], y1 = p1[1];
   return write(build_arc_G1({ x0, y0, theta0 }, { x1, y1 }), clothoid);
 }
 
-int clothoids_arc_3P(double x0, double y0, double x1, double y1, double x2, double y2, double clothoid[6]) noexcept {
+int clothoids_build_arc_3P(const double p0[2], const double p1[2], const double p2[2], double clothoid[6]) noexcept {
+  const double x0 = p0[0], y0 = p0[1];
+  const double x1 = p1[0], y1 = p1[1];
+  const double x2 = p2[0], y2 = p2[1];
   return write(build_arc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 }), clothoid);
 }
 
-int clothoids_biarc(double x0,
-                    double y0,
-                    double theta0,
-                    double x1,
-                    double y1,
-                    double theta1,
-                    double clothoids[12]) noexcept {
+int clothoids_build_biarc(const double p0[3], const double p1[3], double clothoids[12]) noexcept {
+  const double x0 = p0[0], y0 = p0[1], theta0 = p0[2];
+  const double x1 = p1[0], y1 = p1[1], theta1 = p1[2];
   return write(build_biarc({ x0, y0, theta0 }, { x1, y1, theta1 }), clothoids);
 }
 
-int clothoids_biarc_3P(double x0,
-                       double y0,
-                       double x1,
-                       double y1,
-                       double x2,
-                       double y2,
-                       double clothoids[12]) noexcept {
+int clothoids_build_biarc_3P(const double p0[2],
+                             const double p1[2],
+                             const double p2[2],
+                             double clothoids[12]) noexcept {
+  const double x0 = p0[0], y0 = p0[1];
+  const double x1 = p1[0], y1 = p1[1];
+  const double x2 = p2[0], y2 = p2[1];
   return write(build_biarc_3P({ x0, y0 }, { x1, y1 }, { x2, y2 }), clothoids);
 }
 
-int clothoids_list_biarc(int npts,
-                         const double x[],
-                         const double y[],
-                         const double theta[],
-                         int capacity,
-                         double clothoids[],
-                         int nseg[1]) noexcept {
+int clothoids_list_build_biarc_G1(int npts,
+                                  const double x[],
+                                  const double y[],
+                                  const double theta[],
+                                  int capacity,
+                                  double clothoids[],
+                                  int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_biarc_G1({ x, size(npts) }, { y, size(npts) }, { theta, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_biarc_guess(int npts,
-                               const double x[],
-                               const double y[],
-                               int capacity,
-                               double clothoids[],
-                               int nseg[1]) noexcept {
+int clothoids_list_build_biarc_G1_guess(int npts,
+                                        const double x[],
+                                        const double y[],
+                                        int capacity,
+                                        double clothoids[],
+                                        int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_biarc_G1({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_polyline(int npts,
-                            const double x[],
-                            const double y[],
-                            int capacity,
-                            double clothoids[],
-                            int nseg[1]) noexcept {
+int clothoids_list_build_polyline(int npts,
+                                  const double x[],
+                                  const double y[],
+                                  int capacity,
+                                  double clothoids[],
+                                  int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_polyline({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_polyline_approx(int nseg,
-                                   const double clothoids[],
-                                   double tolerance,
-                                   int capacity,
-                                   double polyline[],
-                                   int nseg_polyline[1]) noexcept {
+int clothoids_list_build_polyline_approx(int nseg,
+                                         const double clothoids[],
+                                         double tolerance,
+                                         int capacity,
+                                         double polyline[],
+                                         int nseg_polyline[1]) noexcept {
   nseg_polyline[0] = 0;
   ClothoidList L;
   if (const Status st = read(nseg, clothoids, 0, L); st != Status::ok) {
@@ -491,16 +486,14 @@ int clothoids_list_polyline_approx(int nseg,
   return write(P, st, capacity, polyline, nseg_polyline);
 }
 
-int clothoids_dubins(double x0,
-                     double y0,
-                     double theta0,
-                     double x1,
-                     double y1,
-                     double theta1,
-                     double k_max,
-                     double clothoids[18],
-                     int type[1],
-                     double gradient[2]) noexcept {
+int clothoids_build_dubins(const double start[3],
+                           const double goal[3],
+                           double k_max,
+                           double clothoids[18],
+                           int type[1],
+                           double gradient[2]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
+  const double x1 = goal[0], y1 = goal[1], theta1 = goal[2];
   const DubinsResult r = build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max);
   if (r.ok()) {
     for (std::size_t i = 0; i < 3; ++i) {
@@ -513,20 +506,18 @@ int clothoids_dubins(double x0,
   return code(r.status);
 }
 
-int clothoids_dubins_3p(double xi,
-                        double yi,
-                        double thetai,
-                        double xm,
-                        double ym,
-                        double xf,
-                        double yf,
-                        double thetaf,
-                        double k_max,
-                        int method,
-                        double tolerance,
-                        double clothoids[36],
-                        int types[2],
-                        int evaluations[1]) noexcept {
+int clothoids_build_dubins_3p(const double start[3],
+                              const double middle[2],
+                              const double goal[3],
+                              double k_max,
+                              int method,
+                              double tolerance,
+                              double clothoids[36],
+                              int types[2],
+                              int evaluations[1]) noexcept {
+  const double xi = start[0], yi = start[1], thetai = start[2];
+  const double xm = middle[0], ym = middle[1];
+  const double xf = goal[0], yf = goal[1], thetaf = goal[2];
   if (method < 0 || method > static_cast<int>(Dubins3pMethod::ellipse)) {
     return code(Status::invalid_input);
   }
@@ -548,17 +539,36 @@ int clothoids_dubins_3p(double xi,
   return code(r.status);
 }
 
-int clothoids_reeds_shepp(double x0,
-                          double y0,
-                          double theta0,
-                          double x1,
-                          double y1,
-                          double theta1,
-                          double k_max,
-                          int method,
-                          double clothoids[30],
-                          int reverse[5],
-                          int count[1]) noexcept {
+int clothoids_list_build_dubins_route(int npts,
+                                      const double x[],
+                                      const double y[],
+                                      double theta_init,
+                                      double theta_end,
+                                      double k_max,
+                                      int method,
+                                      int capacity,
+                                      double clothoids[],
+                                      int nseg[1]) noexcept {
+  nseg[0] = 0;
+  if (method < 0 || method > static_cast<int>(Dubins3pMethod::ellipse)) {
+    return code(Status::invalid_input);
+  }
+  Dubins3pOptions options;
+  options.method = static_cast<Dubins3pMethod>(method);
+  ClothoidList L;
+  const Status st = L.build_dubins_route({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end, k_max, options);
+  return write(L, st, capacity, clothoids, nseg);
+}
+
+int clothoids_build_reeds_shepp(const double start[3],
+                                const double goal[3],
+                                double k_max,
+                                int method,
+                                double clothoids[30],
+                                int reverse[5],
+                                int count[1]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
+  const double x1 = goal[0], y1 = goal[1], theta1 = goal[2];
   count[0] = 0;
   if (method != 0 && method != 1) {
     return code(Status::invalid_input);
@@ -577,9 +587,7 @@ int clothoids_reeds_shepp(double x0,
   return code(r.status);
 }
 
-int clothoids_reeds_shepp_length(double x0,
-                                 double y0,
-                                 double theta0,
+int clothoids_reeds_shepp_length(const double start[3],
                                  int n,
                                  const double x1[],
                                  const double y1[],
@@ -587,6 +595,7 @@ int clothoids_reeds_shepp_length(double x0,
                                  double k_max,
                                  int method,
                                  double lengths[]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
   if (n < 0 || (method != 0 && method != 1)) {
     return code(Status::invalid_input);
   }
@@ -601,15 +610,14 @@ int clothoids_reeds_shepp_length(double x0,
   return code(ok ? Status::ok : Status::invalid_input);
 }
 
-int clothoids_reeds_shepp_to_point(double x0,
-                                   double y0,
-                                   double theta0,
-                                   double x1,
-                                   double y1,
-                                   double k_max,
-                                   double clothoids[18],
-                                   int reverse[3],
-                                   int count[1]) noexcept {
+int clothoids_build_reeds_shepp_to_point(const double start[3],
+                                         const double point[2],
+                                         double k_max,
+                                         double clothoids[18],
+                                         int reverse[3],
+                                         int count[1]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
+  const double x1 = point[0], y1 = point[1];
   count[0]                 = 0;
   const ReedsSheppResult r = build_reeds_shepp_to_point({ x0, y0, theta0 }, { x1, y1 }, k_max);
   if (r.ok()) {
@@ -622,14 +630,13 @@ int clothoids_reeds_shepp_to_point(double x0,
   return code(r.status);
 }
 
-int clothoids_reeds_shepp_length_to_point(double x0,
-                                          double y0,
-                                          double theta0,
+int clothoids_reeds_shepp_length_to_point(const double start[3],
                                           int n,
                                           const double x1[],
                                           const double y1[],
                                           double k_max,
                                           double lengths[]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
   if (n < 0) {
     return code(Status::invalid_input);
   }
@@ -639,6 +646,30 @@ int clothoids_reeds_shepp_length_to_point(double x0,
     ok         = ok && !std::isnan(lengths[i]);
   }
   return code(ok ? Status::ok : Status::invalid_input);
+}
+
+int clothoids_reeds_shepp_pose(int count,
+                               const double clothoids[],
+                               const int reverse[],
+                               double s,
+                               double pose[3],
+                               int backward[1]) noexcept {
+  if (count < 1 || count > 5) {
+    return code(Status::invalid_input);
+  }
+  ReedsSheppResult r;
+  r.status = Status::ok;
+  r.count  = static_cast<std::size_t>(count);
+  for (std::size_t i = 0; i < r.count; ++i) {
+    r.segments[i] = read(clothoids + 6 * i);
+    r.reverse[i]  = reverse[i] != 0;
+  }
+  const Pose p = r.pose(s);
+  pose[0]      = p.x;
+  pose[1]      = p.y;
+  pose[2]      = p.theta;
+  backward[0]  = r.backward(s) ? 1 : 0;
+  return code(Status::ok);
 }
 
 int clothoids_spline_angles(int npts,
@@ -718,52 +749,52 @@ int clothoids_spline_adjoint_cyclic(int npts,
   });
 }
 
-int clothoids_list_G1(int npts,
-                      const double x[],
-                      const double y[],
-                      const double theta[],
-                      int capacity,
-                      double clothoids[],
-                      int nseg[1]) noexcept {
+int clothoids_list_build_G1(int npts,
+                            const double x[],
+                            const double y[],
+                            const double theta[],
+                            int capacity,
+                            double clothoids[],
+                            int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G1({ x, size(npts) }, { y, size(npts) }, { theta, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_G1_guess(int npts,
-                            const double x[],
-                            const double y[],
-                            int capacity,
-                            double clothoids[],
-                            int nseg[1]) noexcept {
+int clothoids_list_build_G1_guess(int npts,
+                                  const double x[],
+                                  const double y[],
+                                  int capacity,
+                                  double clothoids[],
+                                  int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G1({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_G2(int npts,
-                      const double x[],
-                      const double y[],
-                      double theta_init,
-                      double theta_end,
-                      int capacity,
-                      double clothoids[],
-                      int nseg[1]) noexcept {
+int clothoids_list_build_G2(int npts,
+                            const double x[],
+                            const double y[],
+                            double theta_init,
+                            double theta_end,
+                            int capacity,
+                            double clothoids[],
+                            int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G2({ x, size(npts) }, { y, size(npts) }, theta_init, theta_end);
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_G2_kappa(int npts,
-                            const double x[],
-                            const double y[],
-                            double theta_init,
-                            double kappa_init,
-                            double theta_end,
-                            double kappa_end,
-                            int capacity,
-                            double clothoids[],
-                            int nseg[1]) noexcept {
+int clothoids_list_build_G2_kappa(int npts,
+                                  const double x[],
+                                  const double y[],
+                                  const double begin[2],
+                                  const double end[2],
+                                  int capacity,
+                                  double clothoids[],
+                                  int nseg[1]) noexcept {
+  const double theta_init = begin[0], kappa_init = begin[1];
+  const double theta_end = end[0], kappa_end = end[1];
   ClothoidList L;
   const Status st = L.build_G2({ x, size(npts) },
                                { y, size(npts) },
@@ -772,24 +803,24 @@ int clothoids_list_G2_kappa(int npts,
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_G2_cyclic(int npts,
-                             const double x[],
-                             const double y[],
-                             int capacity,
-                             double clothoids[],
-                             int nseg[1]) noexcept {
+int clothoids_list_build_G2_cyclic(int npts,
+                                   const double x[],
+                                   const double y[],
+                                   int capacity,
+                                   double clothoids[],
+                                   int nseg[1]) noexcept {
   ClothoidList L;
   const Status st = L.build_G2_cyclic({ x, size(npts) }, { y, size(npts) });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_G2_optimal(int npts,
-                              const double x[],
-                              const double y[],
-                              int t,
-                              int capacity,
-                              double clothoids[],
-                              int nseg[1]) noexcept {
+int clothoids_list_build_G2_optimal(int npts,
+                                    const double x[],
+                                    const double y[],
+                                    int t,
+                                    int capacity,
+                                    double clothoids[],
+                                    int nseg[1]) noexcept {
   if (!valid_target(t)) {
     nseg[0] = 0;
     return CLOTHOIDS_INVALID_INPUT;
@@ -830,30 +861,29 @@ int clothoids_list_eval(int nseg,
   return CLOTHOIDS_OK;
 }
 
-int clothoids_list_from_curvature(double x0,
-                                  double y0,
-                                  double theta0,
-                                  int npts,
-                                  const double s[],
-                                  const double kappa[],
-                                  int capacity,
-                                  double clothoids[],
-                                  int nseg[1]) noexcept {
+int clothoids_list_build_from_curvature(const double start[3],
+                                        int npts,
+                                        const double s[],
+                                        const double kappa[],
+                                        int capacity,
+                                        double clothoids[],
+                                        int nseg[1]) noexcept {
+  const double x0 = start[0], y0 = start[1], theta0 = start[2];
   ClothoidList L;
   const std::size_t n = size(npts);
   const Status st     = L.build_from_curvature({ x0, y0, theta0 }, { s, n }, { kappa, n });
   return write(L, st, capacity, clothoids, nseg);
 }
 
-int clothoids_list_from_nodes(int npts,
-                              const double x[],
-                              const double y[],
-                              const double s[],
-                              const double theta[],
-                              const double kappa[],
-                              int capacity,
-                              double clothoids[],
-                              int nseg[1]) noexcept {
+int clothoids_list_build_from_nodes(int npts,
+                                    const double x[],
+                                    const double y[],
+                                    const double s[],
+                                    const double theta[],
+                                    const double kappa[],
+                                    int capacity,
+                                    double clothoids[],
+                                    int nseg[1]) noexcept {
   ClothoidList L;
   const std::size_t n = size(npts);
   const Status st     = L.build_from_nodes({ x, n }, { y, n }, { s, n }, { theta, n }, { kappa, n });

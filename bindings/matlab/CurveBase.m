@@ -257,5 +257,28 @@ classdef (Abstract) CurveBase < matlab.mixin.Copyable
         error('clothoids:argument', 'the other curve must be a ClothoidCurve or a ClothoidList');
       end
     end
+
+    function c = vec(v, n, name, what)
+      % The n elements of the vector v as a cell of scalars, for the MEX commands; what describes them.
+      if ~isnumeric(v) || numel(v) ~= n
+        error('clothoids:argument', '%s must be %s', name, what);
+      end
+      c = num2cell(double(v(:)'));
+    end
+
+    function c = pose(v, name)
+      % A pose [x y theta] as a cell of three scalars.
+      c = CurveBase.vec(v, 3, name, 'a pose [x y theta]');
+    end
+
+    function c = point(v, name)
+      % A point [x y] as a cell of two scalars.
+      c = CurveBase.vec(v, 2, name, 'a point [x y]');
+    end
+
+    function c = state(v, name)
+      % A curve state [x y theta kappa] as a cell of four scalars.
+      c = CurveBase.vec(v, 4, name, 'a state [x y theta kappa]');
+    end
   end
 end

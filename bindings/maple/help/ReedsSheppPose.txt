@@ -1,0 +1,20 @@
+Clothoids[ReedsSheppPose] - The vehicle along a Reeds-Shepp path
+
+Calling Sequence
+    ReedsSheppPose(path, s)
+
+Parameters
+    path - list; a result [P, word, rev] of ReedsShepp or ReedsSheppToPoint
+    s    - real constant; distance driven, forward and backward
+
+Description
+  - ReedsSheppPose returns [x, y, heading, backward]: the position and the heading of the vehicle after it has driven the distance s along the path, and whether it drives backward there. The heading is the angle of the path, plus Pi where the vehicle drives backward.
+  - At a change of direction the vehicle is at the end of the segment it arrives on; s is clipped to the length of the path.
+
+Examples
+    > with(Clothoids):
+    > RS := ReedsShepp([0, 0, 0], [-6, -2.5, 0], 1 / 4.5):
+    > ReedsSheppPose(RS, ListLength(RS[1]) / 2);
+
+See Also
+    Clothoids, ReedsShepp, ReedsSheppToPoint

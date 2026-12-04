@@ -345,6 +345,23 @@ namespace {
     }
   }
 
+  // The search method of build_dubins_3p, by name.
+  clothoids::Dubins3pMethod get_dubins_3p_method(const mxArray *a) {
+    const ShortString method             = get_string(a, "method");
+    constexpr std::string_view methods[] = {
+      "sample", "pattern_search", "pattern_trichotomy", "pattern_search_bracket", "pattern_trichotomy_bracket",
+      "ellipse"
+    };
+    const auto it = std::find(std::begin(methods), std::end(methods), method.view());
+    if (it == std::end(methods)) {
+      raise("argument",
+            "unknown method '%s': one of sample, pattern_search, pattern_trichotomy, pattern_search_bracket, "
+            "pattern_trichotomy_bracket, ellipse",
+            method.text);
+    }
+    return static_cast<clothoids::Dubins3pMethod>(it - std::begin(methods));
+  }
+
   // [codes, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max [, method [, tol]]):
   // the list of the six segments, the kinds of the two paths (0 LSL .. 5 RLR) and the number of pairs computed.
   void do_build_dubins_3p(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
@@ -357,19 +374,7 @@ namespace {
     }
     clothoids::Dubins3pOptions options;
     if (nrhs > 11) {
-      const ShortString method             = get_string(prhs[11], "method");
-      constexpr std::string_view methods[] = {
-        "sample", "pattern_search", "pattern_trichotomy", "pattern_search_bracket", "pattern_trichotomy_bracket",
-        "ellipse"
-      };
-      const auto it = std::find(std::begin(methods), std::end(methods), method.view());
-      if (it == std::end(methods)) {
-        raise("argument",
-              "unknown method '%s': one of sample, pattern_search, pattern_trichotomy, pattern_search_bracket, "
-              "pattern_trichotomy_bracket, ellipse",
-              method.text);
-      }
-      options.method = static_cast<clothoids::Dubins3pMethod>(it - std::begin(methods));
+      options.method = get_dubins_3p_method(prhs[11]);
     }
     if (nrhs > 12) {
       options.tolerance = get_scalar(prhs[12], "tolerance");
@@ -388,6 +393,51 @@ namespace {
     codes[1]      = static_cast<double>(r.paths[1].type);
     if (nlhs > 1) {
       plhs[1] = new_scalar(r.evaluations);
+    }
+  }
+
+  // list.build_dubins_route(x, y, theta0, theta1, k_max [, method]): Dubins paths through the points, the angles at the
+  // inner points found by a greedy search.
+  void do_build_dubins_route(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 0, 7, 8);
+    ClothoidList &list  = object<ClothoidList>(nrhs, prhs);
+    const Points p      = get_points(prhs, 2);
+    const double theta0 = get_scalar(prhs[4], "theta0");
+    const double theta1 = get_scalar(prhs[5], "theta1");
+    const double k_max  = get_scalar(prhs[6], "k_max");
+    clothoids::Dubins3pOptions options;
+    if (nrhs > 7) {
+      options.method = get_dubins_3p_method(prhs[7]);
+    }
+    check(list.build_dubins_route(p.x, p.y, theta0, theta1, k_max, options));
+  }
+
+  // [x, y, heading, backward] = list.reeds_shepp_pose(reverse, s): the vehicle after driving s along the Reeds-Shepp
+  // path in the list, reverse(i) true for the segments driven backward.
+  void do_reeds_shepp_pose(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 4, 4, 4);
+    const ClothoidList &list = nonempty(object<ClothoidList>(nrhs, prhs));
+    const auto reverse       = get_array(prhs[2], "reverse");
+    const auto s             = get_array(prhs[3], "s");
+    require(list.num_segments() <= 5 && reverse.size() == list.num_segments(),
+            "reverse must have one value per segment of a Reeds-Shepp path (at most 5)");
+    clothoids::ReedsSheppResult r;
+    r.status = clothoids::Status::ok;
+    r.count  = list.num_segments();
+    for (std::size_t i = 0; i < r.count; ++i) {
+      r.segments[i] = list.segment(i);
+      r.reverse[i]  = reverse[i] != 0;
+    }
+    double *out[4]{};
+    for (int k = 0; k < std::max(nlhs, 1); ++k) {
+      plhs[k] = new_matrix_like(prhs[3], out[k]);
+    }
+    for (std::size_t i = 0; i < s.size(); ++i) {
+      const clothoids::Pose q = r.pose(s[i]);
+      const double v[4]       = { q.x, q.y, q.theta, r.backward(s[i]) ? 1.0 : 0.0 };
+      for (int k = 0; k < std::max(nlhs, 1); ++k) {
+        out[k][i] = v[k];
+      }
     }
   }
 
@@ -508,7 +558,7 @@ namespace {
     }
   }
 
-  void do_build_G2_3arc_fixed_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+  void do_build_G2_3clothoids_fixed_length(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 1, 12, 12);
     ClothoidList &list   = object<ClothoidList>(nrhs, prhs);
     const double length0 = get_scalar(prhs[2], "L0");
@@ -594,6 +644,23 @@ namespace {
         }
       }
     }
+  }
+
+  // [dx, dy, dtheta, dkappa] = list.max_joint_gap(): the largest absolute jumps at the joints, and where a closed list
+  // closes.
+  void do_max_joint_gap(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 4, 2, 2);
+    const clothoids::JointGap g = object<ClothoidList>(nrhs, prhs).max_joint_gap();
+    const double values[]       = { g.x, g.y, g.theta, g.kappa };
+    set_values(nlhs, plhs, values);
+  }
+
+  // [dx, dy, dtheta, dkappa] = list.closing_gap(): the jumps from the end of the list to its start.
+  void do_closing_gap(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
+    check_call(nlhs, nrhs, 4, 2, 2);
+    const clothoids::JointGap g = nonempty(object<ClothoidList>(nrhs, prhs)).closing_gap();
+    const double values[]       = { g.x, g.y, g.theta, g.kappa };
+    set_values(nlhs, plhs, values);
   }
 
   void do_make_closed(int nlhs, mxArray *[], int nrhs, const mxArray *prhs[]) {
@@ -904,23 +971,25 @@ namespace {
     { "build_dubins_3p",
       do_build_dubins_3p,
       "[types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max [, method [, tol]])" },
+    { "build_dubins_route", do_build_dubins_route, "list.build_dubins_route(x, y, theta0, theta1, k_max [, method])" },
+    { "reeds_shepp_pose", do_reeds_shepp_pose, "[x, y, heading, backward] = list.reeds_shepp_pose(reverse, s)" },
     { "build_G2",
       do_build_G2,
       "list.build_G2(x, y, theta0, theta1) or list.build_G2(x, y, theta0, kappa0, theta1, kappa1)" },
     { "build_G2_cyclic", do_build_G2_cyclic, "list.build_G2_cyclic(x, y)" },
     { "build_G2_optimal", do_build_G2_optimal, "list.build_G2_optimal(x, y, target)" },
-    { "build_G2_2arc",
+    { "build_G2_2clothoids",
       do_build_hermite<clothoids::build_G2_2clothoids>,
-      "iter = list.build_G2_2arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
+      "iter = list.build_G2_2clothoids(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
     { "build_G2_CLC",
       do_build_hermite<clothoids::build_G2_CLC>,
       "iter = list.build_G2_CLC(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
-    { "build_G2_3arc",
+    { "build_G2_3clothoids",
       do_build_hermite<clothoids::build_G2_3clothoids>,
-      "iter = list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
-    { "build_G2_3arc_fixed_length",
-      do_build_G2_3arc_fixed_length,
-      "iter = list.build_G2_3arc_fixed_length(L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1)" },
+      "iter = list.build_G2_3clothoids(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
+    { "build_G2_3clothoids_fixed_length",
+      do_build_G2_3clothoids_fixed_length,
+      "iter = list.build_G2_3clothoids_fixed_length(L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1)" },
     { "num_segments", do_value<L, &L::num_segments, false>, "n = list.num_segments()" },
     { "get", do_get, "C = list.get(i) or [x0, y0, theta0, kappa0, dkappa, L] = list.get(i)" },
     { "segments", do_segments, "P = list.segments()" },
@@ -930,6 +999,8 @@ namespace {
     { "make_open", do_make_open, "list.make_open()" },
     { "is_closed", do_is_closed, "closed = list.is_closed()" },
     { "joint_gaps", do_joint_gaps, "[dx, dy, dtheta, dkappa] = list.joint_gaps()" },
+    { "max_joint_gap", do_max_joint_gap, "[dx, dy, dtheta, dkappa] = list.max_joint_gap()" },
+    { "closing_gap", do_closing_gap, "[dx, dy, dtheta, dkappa] = list.closing_gap()" },
     { "change_origin", do_change_origin, "list.change_origin(x0, y0)" },
     { "trim", do_trim, "list.trim(s_begin, s_end)" },
     { "save",

@@ -6,14 +6,18 @@ classdef ClothoidList < CurveBase
   %   list.build_biarc_G1(x, y [, theta])     biarcs (pairs of circle arcs) through the points
   %   list.build_polyline(x, y)               the polyline through the points; build_polyline(other, tol)
   %                                           approximates a list or a curve
-  %   list.build_biarc(x0, y0, theta0, x1, y1, theta1) and build_biarc_3P: one biarc
-  %   list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) the Dubins path
-  %   list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) the Dubins path through three points
-  %   list.build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max) the Reeds-Shepp path (forward and backward)
+  %   list.build_biarc(p0, p1) and build_biarc_3P(p0, p1, p2): one biarc
+  %   list.build_dubins(start, goal, k_max)   the Dubins path between two poses [x y theta]
+  %   list.build_dubins_3p(start, middle, goal, k_max) the Dubins path through a point [x y]
+  %   list.build_dubins_route(x, y, theta0, theta1, k_max) Dubins paths through the points
+  %   list.build_reeds_shepp(start, goal, k_max) the Reeds-Shepp path (forward and backward)
   %   list.build_G2(x, y, theta0, theta1)     G2 spline with assigned end angles (and curvatures, see build_G2)
   %   list.build_G2_cyclic(x, y)              periodic G2 spline
   %   list.build_G2_optimal(x, y, target)     G2 spline minimizing a functional
-  %   list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) and the other G2 Hermite builders
+  %   list.build_G2_3clothoids(p0, p1) and the other G2 Hermite builders, between states [x y theta kappa]
+  %
+  % A point is a vector [x y], a pose [x y theta] (a point with the angle of the tangent, or the heading of a vehicle),
+  % a state [x y theta kappa].
   %
   % Files: list.save(filename) and list.load(filename [, tol]) in the format of the original toolbox,
   % list.export_table(filename) and list.import_table(filename) for an exact table of the parameters.
@@ -38,7 +42,7 @@ classdef ClothoidList < CurveBase
     function push_back(self, varargin)
       % list.push_back(C) appends a copy of the ClothoidCurve C.
       % list.push_back(other) appends the segments of the ClothoidList other (or of list itself).
-      % list.push_back(x0, y0, theta0, kappa0, dkappa, L) appends the clothoid with the given parameters.
+      % list.push_back(start, dkappa, L) appends the clothoid from the state start = [x0 y0 theta0 kappa0].
       % list.push_back(kappa0, dkappa, L) appends a clothoid starting at the end of the list (not empty).
       % It is not checked that the new segments start where the list ends.
       if nargin == 2 && isa(varargin{1}, 'ClothoidCurve')
@@ -46,28 +50,34 @@ classdef ClothoidList < CurveBase
         ClothoidListMexWrapper('push_back', self.objectHandle, pars{:});
       elseif nargin == 2 && isa(varargin{1}, 'ClothoidList')
         ClothoidListMexWrapper('push_back_list', self.objectHandle, varargin{1}.objectHandle);
+      elseif nargin == 4 && numel(varargin{1}) == 4
+        start = CurveBase.state(varargin{1}, 'start');
+        ClothoidListMexWrapper('push_back', self.objectHandle, start{:}, varargin{2:3});
       else
         ClothoidListMexWrapper('push_back', self.objectHandle, varargin{:});
       end
     end
 
     function push_back_G1(self, varargin)
-      % list.push_back_G1(x1, y1, theta1) appends the G1 clothoid from the end of the list (not empty) to (x1, y1)
-      % with angle theta1.
-      % list.push_back_G1(x0, y0, theta0, x1, y1, theta1) appends the G1 clothoid from (x0, y0) with angle theta0.
-      ClothoidListMexWrapper('push_back_G1', self.objectHandle, varargin{:});
+      % list.push_back_G1(p1) appends the G1 clothoid from the end of the list (not empty) to the pose
+      % p1 = [x1 y1 theta1].
+      % list.push_back_G1(p0, p1) appends the G1 clothoid from the pose p0 to the pose p1.
+      a = ClothoidList.poses(varargin{:});
+      ClothoidListMexWrapper('push_back_G1', self.objectHandle, a{:});
     end
 
-    function push_back_segment(self, x1, y1)
-      % list.push_back_segment(x1, y1) appends the segment from the end of the list (not empty) to (x1, y1).
-      ClothoidListMexWrapper('push_back_segment', self.objectHandle, x1, y1);
+    function push_back_segment(self, p1)
+      % list.push_back_segment(p1) appends the segment from the end of the list (not empty) to the point p1 = [x1 y1].
+      a = CurveBase.point(p1, 'p1');
+      ClothoidListMexWrapper('push_back_segment', self.objectHandle, a{:});
     end
 
     function push_back_biarc(self, varargin)
-      % list.push_back_biarc(x1, y1, theta1) appends the biarc (two circle arcs) from the end of the list (not empty)
-      % to (x1, y1) with angle theta1.
-      % list.push_back_biarc(x0, y0, theta0, x1, y1, theta1) appends the biarc from (x0, y0) with angle theta0.
-      ClothoidListMexWrapper('push_back_biarc', self.objectHandle, varargin{:});
+      % list.push_back_biarc(p1) appends the biarc (two circle arcs) from the end of the list (not empty) to the pose
+      % p1 = [x1 y1 theta1].
+      % list.push_back_biarc(p0, p1) appends the biarc from the pose p0 to the pose p1.
+      a = ClothoidList.poses(varargin{:});
+      ClothoidListMexWrapper('push_back_biarc', self.objectHandle, a{:});
     end
 
     % -- Builders through points ---------------------------------------------------------------------------------------
@@ -103,9 +113,15 @@ classdef ClothoidList < CurveBase
     function build_G2(self, x, y, varargin)
       % list.build_G2(x, y, theta0, theta1) is the G2 spline through the points with the end angles theta0 and
       % theta1: one clothoid between consecutive points.
-      % list.build_G2(x, y, theta0, kappa0, theta1, kappa1) also assigns the end curvatures: the first and the last
-      % clothoid are replaced by three-arc G2 transitions.
-      ClothoidListMexWrapper('build_G2', self.objectHandle, x, y, varargin{:});
+      % list.build_G2(x, y, [theta0 kappa0], [theta1 kappa1]) also assigns the end curvatures: the first and the last
+      % clothoid are replaced by three-clothoid G2 transitions.
+      if numel(varargin) == 2 && numel(varargin{1}) == 2
+        a = [CurveBase.vec(varargin{1}, 2, 'the initial condition', '[theta0 kappa0]'), ...
+             CurveBase.vec(varargin{2}, 2, 'the final condition', '[theta1 kappa1]')];
+        ClothoidListMexWrapper('build_G2', self.objectHandle, x, y, a{:});
+      else
+        ClothoidListMexWrapper('build_G2', self.objectHandle, x, y, varargin{:});
+      end
     end
 
     function build_G2_cyclic(self, x, y)
@@ -122,10 +138,11 @@ classdef ClothoidList < CurveBase
 
     % -- Builders from the data at the breakpoints ---------------------------------------------------------------------
 
-    function build_from_curvature(self, x0, y0, theta0, s, kappa)
-      % list.build_from_curvature(x0, y0, theta0, s, kappa) is the list from (x0, y0) with angle theta0 whose curvature
+    function build_from_curvature(self, start, s, kappa)
+      % list.build_from_curvature(start, s, kappa) is the list from the pose start = [x0 y0 theta0] whose curvature
       % goes linearly from kappa(k) to kappa(k + 1) between the increasing abscissae s(k) and s(k + 1).
-      ClothoidListMexWrapper('build_from_curvature', self.objectHandle, x0, y0, theta0, s, kappa);
+      a = CurveBase.pose(start, 'start');
+      ClothoidListMexWrapper('build_from_curvature', self.objectHandle, a{:}, s, kappa);
     end
 
     function build_from_nodes(self, x, y, s, theta, kappa)
@@ -137,90 +154,117 @@ classdef ClothoidList < CurveBase
 
     % -- G2 Hermite builders -------------------------------------------------------------------------------------------
 
-    function build_biarc(self, x0, y0, theta0, x1, y1, theta1)
-      % list.build_biarc(x0, y0, theta0, x1, y1, theta1) is the biarc from (x0, y0) with angle theta0 to (x1, y1)
-      % with angle theta1: two circle arcs with the same tangent where they meet.
-      ClothoidListMexWrapper('build_biarc', self.objectHandle, x0, y0, theta0, x1, y1, theta1);
+    function build_biarc(self, p0, p1)
+      % list.build_biarc(p0, p1) is the biarc from the pose p0 = [x0 y0 theta0] to the pose p1 = [x1 y1 theta1]: two
+      % circle arcs with the same tangent where they meet.
+      a = [CurveBase.pose(p0, 'p0'), CurveBase.pose(p1, 'p1')];
+      ClothoidListMexWrapper('build_biarc', self.objectHandle, a{:});
     end
 
-    function build_biarc_3P(self, x0, y0, x1, y1, x2, y2)
-      % list.build_biarc_3P(x0, y0, x1, y1, x2, y2) is the biarc from (x0, y0) to (x2, y2) whose arcs meet at
-      % (x1, y1).
-      ClothoidListMexWrapper('build_biarc_3P', self.objectHandle, x0, y0, x1, y1, x2, y2);
+    function build_biarc_3P(self, p0, p1, p2)
+      % list.build_biarc_3P(p0, p1, p2) is the biarc from the point p0 to the point p2 whose arcs meet at the point p1,
+      % each [x y].
+      a = [CurveBase.point(p0, 'p0'), CurveBase.point(p1, 'p1'), CurveBase.point(p2, 'p2')];
+      ClothoidListMexWrapper('build_biarc_3P', self.objectHandle, a{:});
     end
 
-    function [type, gradient] = build_dubins(self, x0, y0, theta0, x1, y1, theta1, k_max)
-      % [type, gradient] = list.build_dubins(x0, y0, theta0, x1, y1, theta1, k_max) is the shortest path from (x0, y0)
-      % with angle theta0 to (x1, y1) with angle theta1 whose curvature is at most k_max in absolute value: three
-      % circle arcs of curvature +-k_max or segments, some of length 0. type is its kind, 'LSL', 'RSR', 'LSR', 'RSL',
-      % 'LRL' or 'RLR'; gradient the derivatives of its length with respect to theta0 and theta1.
-      [code, gradient] = ClothoidListMexWrapper('build_dubins', self.objectHandle, x0, y0, theta0, x1, y1, theta1, k_max);
+    function [type, gradient] = build_dubins(self, start, goal, k_max)
+      % [type, gradient] = list.build_dubins(start, goal, k_max) is the shortest path from the pose
+      % start = [x0 y0 theta0] to the pose goal = [x1 y1 theta1] whose curvature is at most k_max in absolute value:
+      % three circle arcs of curvature +-k_max or segments, some of length 0. type is its kind, 'LSL', 'RSR', 'LSR',
+      % 'RSL', 'LRL' or 'RLR'; gradient the derivatives of its length with respect to theta0 and theta1.
+      a = [CurveBase.pose(start, 'start'), CurveBase.pose(goal, 'goal')];
+      [code, gradient] = ClothoidListMexWrapper('build_dubins', self.objectHandle, a{:}, k_max);
       names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
       type = names{code + 1};
     end
 
-    function [word, reverse] = build_reeds_shepp(self, x0, y0, theta0, x1, y1, theta1, k_max, varargin)
-      % [word, reverse] = list.build_reeds_shepp(x0, y0, theta0, x1, y1, theta1, k_max) is the shortest path from
-      % (x0, y0) with heading theta0 to (x1, y1) with heading theta1 for a vehicle that turns with curvature at most
-      % k_max and drives forward and backward (Reeds-Shepp): 3 to 5 circle arcs and segments, in the direction of
-      % travel. word is the kind of each segment, e.g. 'LRSLR' ('L', 'R' as the vehicle steers), reverse is true for
-      % those driven backward, where the heading is the angle of the segment plus pi.
+    function [word, reverse] = build_reeds_shepp(self, start, goal, k_max, varargin)
+      % [word, reverse] = list.build_reeds_shepp(start, goal, k_max) is the shortest path from the pose
+      % start = [x0 y0 theta0] to the pose goal = [x1 y1 theta1] for a vehicle that turns with curvature at most k_max
+      % and drives forward and backward (Reeds-Shepp): 3 to 5 circle arcs and segments, in the direction of travel.
+      % word is the kind of each segment, e.g. 'LRSLR' ('L', 'R' as the vehicle steers), reverse is true for those
+      % driven backward, where the heading is the angle of the segment plus pi (see reeds_shepp_pose).
       % list.build_reeds_shepp(..., method) with method 'accelerated' (the default) or 'exhaustive'.
-      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp', self.objectHandle, ...
-                                             x0, y0, theta0, x1, y1, theta1, k_max, varargin{:});
+      a = [CurveBase.pose(start, 'start'), CurveBase.pose(goal, 'goal')];
+      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp', self.objectHandle, a{:}, k_max, varargin{:});
       word = char(codes);
       reverse = logical(back);
     end
 
-    function [word, reverse] = build_reeds_shepp_to_point(self, x0, y0, theta0, x1, y1, k_max)
-      % [word, reverse] = list.build_reeds_shepp_to_point(x0, y0, theta0, x1, y1, k_max) is the shortest Reeds-Shepp
-      % path (see build_reeds_shepp) from (x0, y0) with heading theta0 to the point (x1, y1), the final heading free:
-      % 2 or 3 segments in closed form. The final heading is the angle at the end of the list, plus pi when the last
-      % segment is driven backward.
-      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp_to_point', self.objectHandle, x0, y0, theta0, x1, y1, ...
-                                             k_max);
+    function [word, reverse] = build_reeds_shepp_to_point(self, start, point, k_max)
+      % [word, reverse] = list.build_reeds_shepp_to_point(start, point, k_max) is the shortest Reeds-Shepp path (see
+      % build_reeds_shepp) from the pose start = [x0 y0 theta0] to the point [x1 y1], the final heading free: 2 or 3
+      % segments in closed form. The final heading is the angle at the end of the list, plus pi when the last segment
+      % is driven backward.
+      a = [CurveBase.pose(start, 'start'), CurveBase.point(point, 'point')];
+      [codes, back] = ClothoidListMexWrapper('build_reeds_shepp_to_point', self.objectHandle, a{:}, k_max);
       word = char(codes);
       reverse = logical(back);
     end
 
-    function [types, evaluations] = build_dubins_3p(self, xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin)
-      % [types, evaluations] = list.build_dubins_3p(xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max) is the shortest path
-      % from (xi, yi) with angle thetai through (xm, ym) to (xf, yf) with angle thetaf whose curvature is at most k_max:
-      % two Dubins paths, six segments, with the angle at the middle point searched. types is the cell of their kinds,
-      % e.g. {'LSR', 'RSL'}; evaluations the number of pairs of paths computed.
+    function varargout = reeds_shepp_pose(self, reverse, s)
+      % [x, y, heading, backward] = list.reeds_shepp_pose(reverse, s) is the vehicle after driving the distances s
+      % along the Reeds-Shepp path in the list, with reverse from build_reeds_shepp or build_reeds_shepp_to_point:
+      % the heading is the angle of the path, plus pi where the vehicle drives backward. At a change of direction the
+      % vehicle is at the end of the segment it arrives on; s is clipped to the length of the path.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('reeds_shepp_pose', self.objectHandle, double(reverse), s);
+      if nargout > 3
+        varargout{4} = logical(varargout{4});
+      end
+    end
+
+    function [types, evaluations] = build_dubins_3p(self, start, middle, goal, k_max, varargin)
+      % [types, evaluations] = list.build_dubins_3p(start, middle, goal, k_max) is the shortest path from the pose
+      % start = [xi yi thetai] through the point middle = [xm ym] to the pose goal = [xf yf thetaf] whose curvature is
+      % at most k_max: two Dubins paths, six segments, with the angle at the middle point searched. types is the cell
+      % of their kinds, e.g. {'LSR', 'RSL'}; evaluations the number of pairs of paths computed.
       % list.build_dubins_3p(..., method) selects the search: 'sample', 'pattern_search', 'pattern_trichotomy',
       % 'pattern_search_bracket', 'pattern_trichotomy_bracket' (the default) or 'ellipse'.
       % list.build_dubins_3p(..., method, tol) also sets the width of the final bracket of the middle angle (default
       % 1e-8; the original toolbox uses one degree).
-      [codes, evaluations] = ClothoidListMexWrapper('build_dubins_3p', self.objectHandle, ...
-                                                    xi, yi, thetai, xm, ym, xf, yf, thetaf, k_max, varargin{:});
+      a = [CurveBase.pose(start, 'start'), CurveBase.point(middle, 'middle'), CurveBase.pose(goal, 'goal')];
+      [codes, evaluations] = ClothoidListMexWrapper('build_dubins_3p', self.objectHandle, a{:}, k_max, varargin{:});
       names = {'LSL', 'RSR', 'LSR', 'RSL', 'LRL', 'RLR'};
       types = names(codes + 1);
     end
 
-    function iter = build_G2_3arc(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)
-      % iter = list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) joins the two states (position,
-      % angle and curvature) with three clothoids; iter is the number of Newton steps.
-      iter = ClothoidListMexWrapper('build_G2_3arc', self.objectHandle, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1);
+    function build_dubins_route(self, x, y, theta0, theta1, k_max, varargin)
+      % list.build_dubins_route(x, y, theta0, theta1, k_max) is a route of Dubins paths through the points (x(i), y(i))
+      % with the angles theta0 at the first and theta1 at the last one: 3 (n - 1) segments. The angles at the inner
+      % points come from a greedy search (build_dubins_3p from each point through the next one), not from the
+      % shortest route. list.build_dubins_route(..., method) selects the search method of build_dubins_3p.
+      ClothoidListMexWrapper('build_dubins_route', self.objectHandle, x, y, theta0, theta1, k_max, varargin{:});
     end
 
-    function iter = build_G2_2arc(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)
-      % iter = list.build_G2_2arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) joins the two states with two
-      % clothoids.
-      iter = ClothoidListMexWrapper('build_G2_2arc', self.objectHandle, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1);
+    function iter = build_G2_3clothoids(self, p0, p1)
+      % iter = list.build_G2_3clothoids(p0, p1), with the states p0 = [x0 y0 theta0 kappa0] and p1 = [x1 y1 theta1 kappa1],
+      % joins the two states (position, angle and curvature) with three clothoids; iter is the number of Newton steps.
+      a = [CurveBase.state(p0, 'p0'), CurveBase.state(p1, 'p1')];
+      iter = ClothoidListMexWrapper('build_G2_3clothoids', self.objectHandle, a{:});
     end
 
-    function iter = build_G2_CLC(self, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)
-      % iter = list.build_G2_CLC(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1) joins the two states with
-      % clothoid, line segment, clothoid; the end curvatures must not be zero.
-      iter = ClothoidListMexWrapper('build_G2_CLC', self.objectHandle, x0, y0, theta0, kappa0, x1, y1, theta1, kappa1);
+    function iter = build_G2_2clothoids(self, p0, p1)
+      % iter = list.build_G2_2clothoids(p0, p1), with the states p0 = [x0 y0 theta0 kappa0] and p1 = [x1 y1 theta1 kappa1],
+      % joins the two states with two clothoids.
+      a = [CurveBase.state(p0, 'p0'), CurveBase.state(p1, 'p1')];
+      iter = ClothoidListMexWrapper('build_G2_2clothoids', self.objectHandle, a{:});
     end
 
-    function iter = build_G2_3arc_fixed_length(self, L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1)
-      % iter = list.build_G2_3arc_fixed_length(L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1) is
-      % build_G2_3arc with the lengths L0 and L1 of the first and of the last clothoid fixed.
-      iter = ClothoidListMexWrapper('build_G2_3arc_fixed_length', self.objectHandle, ...
-                                    L0, x0, y0, theta0, kappa0, L1, x1, y1, theta1, kappa1);
+    function iter = build_G2_CLC(self, p0, p1)
+      % iter = list.build_G2_CLC(p0, p1), with the states p0 = [x0 y0 theta0 kappa0] and p1 = [x1 y1 theta1 kappa1],
+      % joins the two states with clothoid, line segment, clothoid; the end curvatures must not be zero.
+      a = [CurveBase.state(p0, 'p0'), CurveBase.state(p1, 'p1')];
+      iter = ClothoidListMexWrapper('build_G2_CLC', self.objectHandle, a{:});
+    end
+
+    function iter = build_G2_3clothoids_fixed_length(self, L0, p0, L1, p1)
+      % iter = list.build_G2_3clothoids_fixed_length(L0, p0, L1, p1) is build_G2_3clothoids with the lengths L0 and L1
+      % of the first and of the last clothoid fixed.
+      a = CurveBase.state(p0, 'p0');
+      b = CurveBase.state(p1, 'p1');
+      iter = ClothoidListMexWrapper('build_G2_3clothoids_fixed_length', self.objectHandle, L0, a{:}, L1, b{:});
     end
 
     % -- Segments ------------------------------------------------------------------------------------------------------
@@ -234,8 +278,8 @@ classdef ClothoidList < CurveBase
       % C = list.get(i) is a copy of the i-th clothoid as a ClothoidCurve.
       % [x0, y0, theta0, kappa0, dkappa, L] = list.get(i) are its parameters.
       if nargout <= 1
-        pars = num2cell(ClothoidListMexWrapper('get', self.objectHandle, i));
-        varargout{1} = ClothoidCurve(pars{:});
+        pars = ClothoidListMexWrapper('get', self.objectHandle, i);
+        varargout{1} = ClothoidCurve(pars(1:4), pars(5), pars(6));
       else
         varargout = cell(1, nargout);
         [varargout{:}] = ClothoidListMexWrapper('get', self.objectHandle, i);
@@ -319,6 +363,20 @@ classdef ClothoidList < CurveBase
       [varargout{:}] = ClothoidListMexWrapper('joint_gaps', self.objectHandle);
     end
 
+    function varargout = max_joint_gap(self)
+      % [dx, dy, dtheta, dkappa] = list.max_joint_gap() are the largest absolute jumps at the joints between
+      % consecutive clothoids, and where the list closes when it is closed: all zero for a G2 list. G =
+      % list.max_joint_gap() returns them as a row.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('max_joint_gap', self.objectHandle);
+    end
+
+    function varargout = closing_gap(self)
+      % [dx, dy, dtheta, dkappa] = list.closing_gap() are the jumps from the end of the list (not empty) to its start.
+      varargout = cell(1, max(nargout, 1));
+      [varargout{:}] = ClothoidListMexWrapper('closing_gap', self.objectHandle);
+    end
+
     % -- Transformations -----------------------------------------------------------------------------------------------
 
     function change_origin(self, x0, y0)
@@ -369,18 +427,31 @@ classdef ClothoidList < CurveBase
 
   % -- Static methods: spline angles, serialization --------------------------------------------------------------------
 
+  methods (Static, Access = private)
+    function c = poses(varargin)
+      % One or two poses [x y theta] as a cell of scalars.
+      c = {};
+      for i = 1:numel(varargin)
+        c = [c, CurveBase.pose(varargin{i}, sprintf('p%d', i - 1 + (numel(varargin) == 1)))]; %#ok<AGROW>
+      end
+    end
+  end
+
   methods (Static)
-    function L = reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max, varargin)
-      % L = ClothoidList.reeds_shepp_length(x0, y0, theta0, x1, y1, theta1, k_max [, method]) are the lengths of the
-      % Reeds-Shepp paths (see build_reeds_shepp) from one start to the goals (x1, y1, theta1), arrays of the same
-      % size.
-      L = ClothoidListMexWrapper('reeds_shepp_length', x0, y0, theta0, x1, y1, theta1, k_max, varargin{:});
+    function L = reeds_shepp_length(start, x1, y1, theta1, k_max, varargin)
+      % L = ClothoidList.reeds_shepp_length(start, x1, y1, theta1, k_max [, method]) are the lengths of the
+      % Reeds-Shepp paths (see build_reeds_shepp) from the pose start = [x0 y0 theta0] to the goals (x1, y1, theta1),
+      % arrays of the same size.
+      a = CurveBase.pose(start, 'start');
+      L = ClothoidListMexWrapper('reeds_shepp_length', a{:}, x1, y1, theta1, k_max, varargin{:});
     end
 
-    function L = reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max)
-      % L = ClothoidList.reeds_shepp_length_to_point(x0, y0, theta0, x1, y1, k_max) are the lengths of the shortest
-      % Reeds-Shepp paths from one start to the points (x1, y1), arrays of the same size, the final heading free.
-      L = ClothoidListMexWrapper('reeds_shepp_length_to_point', x0, y0, theta0, x1, y1, k_max);
+    function L = reeds_shepp_length_to_point(start, x1, y1, k_max)
+      % L = ClothoidList.reeds_shepp_length_to_point(start, x1, y1, k_max) are the lengths of the shortest
+      % Reeds-Shepp paths from the pose start = [x0 y0 theta0] to the points (x1, y1), arrays of the same size, the
+      % final heading free.
+      a = CurveBase.pose(start, 'start');
+      L = ClothoidListMexWrapper('reeds_shepp_length_to_point', a{:}, x1, y1, k_max);
     end
 
     function [theta, iter] = spline_angles_G2(x, y, theta0, theta1, guess)
