@@ -35,7 +35,7 @@ int main() {
   const std::vector<double> x{ 0, 10, 20, 30, 40 };
   const std::vector<double> y{ 0, 6, 0, -6, 0 };
   clothoids::ClothoidList road;
-  if (road.build_G2(x, y, 0.5, 0.5) != clothoids::Status::ok) {
+  if (!ok(road.build_G2(x, y, 0.5, 0.5))) {
     return 1;
   }
 
@@ -50,7 +50,7 @@ int main() {
 
   std::printf("a part of the road overlaps the road:\n");
   clothoids::ClothoidList part;
-  if (road.trim(12, 25, part) != clothoids::Status::ok) {
+  if (!ok(road.trim(12, 25, part))) {
     return 1;
   }
   print(road.intersect(part));
@@ -64,7 +64,7 @@ int main() {
   clothoids::ClothoidList car;
   const std::array<double, 5> cx{ 18, 22.5, 22.5, 18, 18 };
   const std::array<double, 5> cy{ 2.2, 2.2, 4.0, 4.0, 2.2 };
-  if (car.build_polyline(cx, cy) != clothoids::Status::ok) {
+  if (!ok(car.build_polyline(cx, cy))) {
     return 1;
   }
   // a vehicle 1.8 m wide driving the road: its sides are the offset curves at +-0.9 m
@@ -82,7 +82,7 @@ int main() {
   clothoids::ClothoidList candidate;
   for (int k = 0; k <= 10; ++k) {
     const double shift = 0.5 * k;
-    if (candidate.assign(road) != clothoids::Status::ok) {
+    if (!ok(candidate.assign(road))) {
       return 1;
     }
     candidate.translate(0, -shift);

@@ -25,7 +25,9 @@ int main() {
 
   // the three segments as one curve
   clothoids::ClothoidList path;
-  path.push_back(sol);
+  if (!ok(path.push_back(sol))) {
+    return 1;
+  }
   std::printf("\n%10s %10s %10s %10s %10s\n", "s", "x", "y", "theta", "kappa");
   for (int i = 0; i <= 10; ++i) {
     const double s                = path.length() * i / 10;

@@ -201,7 +201,10 @@ and `list_index_size_v<N>`, needed to size static arrays.
 Conventions:
 
 - Every operation that can fail returns a named struct with a `Status`
-  (`G1Result`, `G2Solution<N>`, `SplineResult`) or a `Status`; nothing throws
+  (`G1Result`, `G2Solution<N>`, `SplineResult`, with `ok()`) or a `Status`,
+  tested with `ok(status)` (found by argument-dependent lookup:
+  `if (!ok(path.build_G2(x, y, 0.0, 0.0)))`). `Status` is `[[nodiscard]]`, so
+  a status left unchecked is a compiler warning. Nothing throws
   and every function is `noexcept`, except the copy constructor and copy
   assignment of `ClothoidList` and its `intersect` and `sample` overloads that
   return a `std::vector`. `ClothoidList` allocates with the

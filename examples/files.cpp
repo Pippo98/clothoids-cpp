@@ -11,13 +11,13 @@ int main() {
   const std::vector<double> x{ 0, 1, 2, 3, 4 };
   const std::vector<double> y{ 0, 1, 0, 1, 0 };
   clothoids::ClothoidList path;
-  if (path.build_G2(x, y, 0.0, 0.0) != clothoids::Status::ok) {
+  if (!ok(path.build_G2(x, y, 0.0, 0.0))) {
     return 1;
   }
 
   // a std::ofstream or std::ifstream work the same way
   std::stringstream text;
-  if (clothoids::save(text, path) != clothoids::Status::ok) {
+  if (!ok(clothoids::save(text, path))) {
     return 1;
   }
   std::printf("saved:\n%s\n", text.str().c_str());
@@ -32,7 +32,7 @@ int main() {
 
   // the table reads back the same doubles
   std::stringstream table;
-  if (clothoids::export_table(table, path) != clothoids::Status::ok) {
+  if (!ok(clothoids::export_table(table, path))) {
     return 1;
   }
   r          = clothoids::import_table(table, loaded);

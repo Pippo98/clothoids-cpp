@@ -18,7 +18,7 @@ int main() {
 
   // zero angle and curvature at both ends: n + 3 segments
   const clothoids::Status st = path.build_G2(x, y, { .theta = 0, .kappa = 0 }, { .theta = 0, .kappa = 0 });
-  if (st != clothoids::Status::ok) {
+  if (!ok(st)) {
     std::printf("build failed: %s\n", clothoids::to_string(st).data());
     return 1;
   }

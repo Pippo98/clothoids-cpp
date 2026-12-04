@@ -155,78 +155,91 @@ namespace clothoids {
     return Status::ok;
   }
 
+  void ClothoidListBase::append(const ClothoidCurve &c) noexcept {
+    CLOTHOIDS_ASSERT(m_size < m_capacity);
+    if (m_size == 0) {
+      m_s[0] = 0;
+    }
+    m_segments[m_size] = c;
+    m_s[m_size + 1]    = m_s[m_size] + c.length();
+    ++m_size;
+    update_index(m_size - 1);
+  }
+
+  void ClothoidListBase::append(std::span<const ClothoidCurve> cs) noexcept {
+    for (const ClothoidCurve &c : cs) {
+      append(c);
+    }
+  }
+
+  ClothoidCurve ClothoidListBase::from_end(real_type kappa0, real_type dkappa, real_type length) const noexcept {
+    CLOTHOIDS_ASSERT(!empty());
+    const ClothoidCurve &e = m_segments[last()];
+    const Vec2 p           = e.end_point();
+    return ClothoidCurve({ p.x, p.y, e.theta_end(), kappa0 }, dkappa, length);
+  }
+
   Status ClothoidListBase::push_back(const ClothoidCurve &c) noexcept {
     const ClothoidCurve segment = c;  // c can be a segment of this list, freed when the storage grows
     if (const Status st = reserve_storage(m_size + 1); st != Status::ok) {
       return st;
     }
-    if (m_size == 0) {
-      m_s[0] = 0;
-    }
-    m_segments[m_size] = segment;
-    m_s[m_size + 1]    = m_s[m_size] + segment.length();
-    ++m_size;
-    update_index(m_size - 1);
+    append(segment);
     return Status::ok;
   }
 
   Status ClothoidListBase::push_back(real_type kappa0, real_type dkappa, real_type length) noexcept {
-    CLOTHOIDS_ASSERT(!empty());
-    const ClothoidCurve &e = m_segments[last()];
-    const Vec2 p           = e.end_point();
-    return push_back(ClothoidCurve({ p.x, p.y, e.theta_end(), kappa0 }, dkappa, length));
+    return push_back(from_end(kappa0, dkappa, length));
   }
 
+  // The overloads below make room for all the segments first, so that a failure appends none of them.
+
   Status ClothoidListBase::push_back(const G2Solution<2> &sol) noexcept {
-    // room for both segments first, so that a failure appends none of them
     if (const Status st = reserve_storage(m_size + 2); st != Status::ok) {
       return st;
     }
-    push_back(sol.segments[0]);
-    return push_back(sol.segments[1]);
+    append(sol.segments);
+    return Status::ok;
   }
 
   Status ClothoidListBase::push_back(const G2Solution<3> &sol) noexcept {
     if (const Status st = reserve_storage(m_size + 3); st != Status::ok) {
       return st;
     }
-    push_back(sol.segments[0]);
-    push_back(sol.segments[1]);
-    return push_back(sol.segments[2]);
+    append(sol.segments);
+    return Status::ok;
   }
 
   Status ClothoidListBase::push_back(const BiarcResult &biarc) noexcept {
     if (const Status st = reserve_storage(m_size + 2); st != Status::ok) {
       return st;
     }
-    push_back(biarc.segments[0]);
-    return push_back(biarc.segments[1]);
+    append(biarc.segments);
+    return Status::ok;
   }
 
   Status ClothoidListBase::push_back(const DubinsResult &path) noexcept {
     if (const Status st = reserve_storage(m_size + 3); st != Status::ok) {
       return st;
     }
-    push_back(path.segments[0]);
-    push_back(path.segments[1]);
-    return push_back(path.segments[2]);
+    append(path.segments);
+    return Status::ok;
   }
 
   Status ClothoidListBase::push_back(const Dubins3pResult &path) noexcept {
     if (const Status st = reserve_storage(m_size + 6); st != Status::ok) {
       return st;
     }
-    push_back(path.paths[0]);
-    return push_back(path.paths[1]);
+    append(path.paths[0].segments);
+    append(path.paths[1].segments);
+    return Status::ok;
   }
 
   Status ClothoidListBase::push_back(const ReedsSheppResult &path) noexcept {
     if (const Status st = reserve_storage(m_size + path.count); st != Status::ok) {
       return st;
     }
-    for (std::size_t i = 0; i < path.count; ++i) {
-      push_back(path.segments[i]);
-    }
+    append(std::span<const ClothoidCurve>(path.segments).first(path.count));
     return Status::ok;
   }
 
@@ -237,7 +250,7 @@ namespace clothoids {
     }
     // when other is this list, its first n segments are appended; the storage does not change below
     for (std::size_t k = 0; k < n; ++k) {
-      push_back(other.m_segments[k]);
+      append(other.m_segments[k]);
     }
     return Status::ok;
   }
@@ -306,7 +319,7 @@ namespace clothoids {
         clear();
         return r.status;
       }
-      push_back(r.curve);
+      append(r.curve);
     }
     adjust_angles();
     return Status::ok;
@@ -324,7 +337,7 @@ namespace clothoids {
     auto add = [&](std::size_t k, real_type th0, real_type th1) noexcept {
       const G1Result r = clothoids::build_G1({ x[k], y[k], th0 }, { x[k + 1], y[k + 1], th1 });
       if (r.ok()) {
-        push_back(r.curve);
+        append(r.curve);
       }
       return r.status;
     };
@@ -391,7 +404,7 @@ namespace clothoids {
         clear();
         return r.status;
       }
-      push_back(r);
+      append(r.segments);
     }
     adjust_angles();
     return Status::ok;
@@ -446,7 +459,7 @@ namespace clothoids {
         clear();
         return r.status;
       }
-      push_back(r);
+      append(r.segments);
       theta0 = theta1;
     }
     adjust_angles();
@@ -468,7 +481,7 @@ namespace clothoids {
       return st;
     }
     for (std::size_t k = 1; k < n; ++k) {
-      push_back(build_segment({ x[k - 1], y[k - 1] }, { x[k], y[k] }).curve);
+      append(build_segment({ x[k - 1], y[k - 1] }, { x[k], y[k] }).curve);
     }
     adjust_angles();
     return Status::ok;
@@ -507,7 +520,7 @@ namespace clothoids {
     auto add  = [&](Vec2 p) noexcept {
       const ArcResult seg = build_segment({ prev.x, prev.y }, { p.x, p.y });
       if (seg.ok()) {  // a vertex on the previous one is skipped
-        push_back(seg.curve);
+        append(seg.curve);
         prev = p;
       }
     };
@@ -608,21 +621,21 @@ namespace clothoids {
     if (!s.ok()) {
       return fail(s.status);
     }
-    push_back(s);
+    append(s.segments);
     // interior segments
     for (std::size_t k = 2; k + 1 < n; ++k) {
       c = clothoids::build_G1({ x[k - 1], y[k - 1], theta[k - 1] }, { x[k], y[k], theta[k] });
       if (!c.ok()) {
         return fail(c.status);
       }
-      push_back(c.curve);
+      append(c.curve);
     }
     // last segment
     s = solve_G2_3arc(m_segments[last()].state_end(), p_end);
     if (!s.ok()) {
       return fail(s.status);
     }
-    push_back(s);
+    append(s.segments);
     adjust_angles();
     return Status::ok;
   }
@@ -686,10 +699,10 @@ namespace clothoids {
     }
     clear();
     const real_type L = s[1] - s[0];
-    push_back(ClothoidCurve({ x0, y0, theta0, kappa[0] }, (kappa[1] - kappa[0]) / L, L));
+    append(ClothoidCurve({ x0, y0, theta0, kappa[0] }, (kappa[1] - kappa[0]) / L, L));
     for (std::size_t k = 1; k + 1 < n; ++k) {
       const real_type h = s[k + 1] - s[k];
-      push_back(kappa[k], (kappa[k + 1] - kappa[k]) / h, h);
+      append(from_end(kappa[k], (kappa[k + 1] - kappa[k]) / h, h));
     }
     return Status::ok;
   }
@@ -709,7 +722,7 @@ namespace clothoids {
     clear();
     for (std::size_t k = 0; k + 1 < n; ++k) {
       const real_type L = s[k + 1] - s[k];
-      push_back(ClothoidCurve({ x[k], y[k], theta[k], kappa[k] }, (kappa[k + 1] - kappa[k]) / L, L));
+      append(ClothoidCurve({ x[k], y[k], theta[k], kappa[k] }, (kappa[k + 1] - kappa[k]) / L, L));
     }
     return Status::ok;
   }
@@ -1463,14 +1476,14 @@ namespace clothoids {
     }
     out.clear();
     if (r.count == 1) {
-      out.push_back(piece(m_segments[r.first], r.s_first, r.s_last));
+      out.append(piece(m_segments[r.first], r.s_first, r.s_last));
       return Status::ok;
     }
-    out.push_back(piece(m_segments[r.first], r.s_first, m_segments[r.first].length()));
+    out.append(piece(m_segments[r.first], r.s_first, m_segments[r.first].length()));
     for (std::size_t j = 1; j + 1 < r.count; ++j) {
-      out.push_back(m_segments[(r.first + j) % m_size]);
+      out.append(m_segments[(r.first + j) % m_size]);
     }
-    out.push_back(piece(m_segments[r.last], 0, r.s_last));
+    out.append(piece(m_segments[r.last], 0, r.s_last));
     if (r.wrapped) {
       out.adjust_angles();  // across the closing point
     }

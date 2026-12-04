@@ -31,7 +31,7 @@ int main() {
 
   // the heading of the car is the angle of the path, plus pi where it drives backward
   clothoids::ClothoidList path;
-  if (path.push_back(park) != clothoids::Status::ok) {
+  if (!ok(path.push_back(park))) {
     return 1;
   }
   std::printf("\n%8s %8s %8s %8s\n", "s", "x", "y", "heading");

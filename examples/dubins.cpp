@@ -73,12 +73,12 @@ int main() {
     const clothoids::Vec2 via{ wx[i + 1], wy[i + 1] };
     const clothoids::Pose to{ wx[i + 2], wy[i + 2], clothoids::pi };
     q = clothoids::build_dubins_3p(from, via, to, k_max);
-    if (!q.ok() || route.push_back(q.paths[0]) != clothoids::Status::ok) {
+    if (!q.ok() || !ok(route.push_back(q.paths[0]))) {
       return 1;
     }
     theta = q.theta_middle();
   }
-  if (route.push_back(q.paths[1]) != clothoids::Status::ok) {
+  if (!ok(route.push_back(q.paths[1]))) {
     return 1;
   }
   std::printf("route: %zu segments, length %.4f, ends at (%.4f, %.4f)\n",

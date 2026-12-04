@@ -25,7 +25,7 @@ namespace clothoids {
   struct Intersection;
   struct IntersectionResult;
   struct SampleResult;
-  enum class Status : std::uint8_t;
+  enum class [[nodiscard]] Status : std::uint8_t;
 
   // fresnel.hpp
   struct FresnelCS;

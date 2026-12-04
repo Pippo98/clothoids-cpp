@@ -465,9 +465,10 @@ namespace {
   std::vector<Intersection> intersections(const T &curve, const OtherCurve &o, bool stop_at_first) {
     ClothoidList other;
     for (std::size_t i = 0; i < o.nseg; ++i) {
-      other.push_back(ClothoidCurve({ o.rows[i], o.rows[o.nseg + i], o.rows[2 * o.nseg + i], o.rows[3 * o.nseg + i] },
-                                    o.rows[4 * o.nseg + i],
-                                    o.rows[5 * o.nseg + i]));
+      static_cast<void>(other.push_back(
+          ClothoidCurve({ o.rows[i], o.rows[o.nseg + i], o.rows[2 * o.nseg + i], o.rows[3 * o.nseg + i] },
+                        o.rows[4 * o.nseg + i],
+                        o.rows[5 * o.nseg + i])));  // out of memory: a shorter list, no error raised here
     }
     if (o.closed) {
       other.make_closed();

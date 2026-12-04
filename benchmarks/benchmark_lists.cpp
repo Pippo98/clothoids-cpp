@@ -159,7 +159,7 @@ int main() {
           for (int r = 0; r < reps; ++r) {
             clothoids::ClothoidList L;
             for (int i = 0; i < n; ++i) {
-              L.push_back(c);
+              static_cast<void>(L.push_back(c));
             }
             sink = sink + L.length();
           }
@@ -171,7 +171,7 @@ int main() {
             for (int r = 0; r < reps; ++r) {
               list.clear();
               for (int i = 0; i < n; ++i) {
-                list.push_back(c);
+                static_cast<void>(list.push_back(c));
               }
               sink = sink + list.length();
             }

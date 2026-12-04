@@ -998,6 +998,11 @@ namespace clothoids {
     void adjust_angles() noexcept;
     void update_abscissae() noexcept;
     void update_index(std::size_t k) noexcept;
+    // Appends to storage already reserved: push_back() without the reservation, so it cannot fail.
+    void append(const ClothoidCurve &c) noexcept;
+    void append(std::span<const ClothoidCurve> cs) noexcept;
+    // The segment from the end of the list with the given curvature, derivative and length.
+    [[nodiscard]] ClothoidCurve from_end(real_type kappa0, real_type dkappa, real_type length) const noexcept;
     [[nodiscard]] ClosestPoint closest_point_in(real_type qx,
                                                 real_type qy,
                                                 real_type offset,

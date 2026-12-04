@@ -7,7 +7,7 @@
 namespace {
 
   void print(const char *name, const clothoids::ClothoidList &L, clothoids::Status st) {
-    if (st != clothoids::Status::ok) {
+    if (!ok(st)) {
       std::printf("%-24s failed: %s\n", name, clothoids::to_string(st).data());
       return;
     }

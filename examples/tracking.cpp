@@ -10,7 +10,7 @@ int main() {
   const std::vector<double> x{ 0, 20, 40, 60, 80, 100 };
   const std::vector<double> y{ 0, 5, 0, -10, -5, 10 };
   clothoids::ClothoidList road;
-  if (road.build_G2(x, y, 0.0, 0.5) != clothoids::Status::ok) {
+  if (!ok(road.build_G2(x, y, 0.0, 0.5))) {
     return 1;
   }
 

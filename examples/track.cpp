@@ -23,7 +23,7 @@ int main() {
   const std::vector<double> kappa{ 0, 0, 1 / r, 1 / r, 0, 0, 1 / r, 1 / r, 0 };
 
   clothoids::ClothoidList track;
-  if (track.build_from_curvature({ .x = 0, .y = 0, .theta = 0 }, s, kappa) != clothoids::Status::ok) {
+  if (!ok(track.build_from_curvature({ .x = 0, .y = 0, .theta = 0 }, s, kappa))) {
     return 1;
   }
   const clothoids::JointGap closing = track.closing_gap();
@@ -50,7 +50,7 @@ int main() {
     bs.push_back(track.abscissae()[i]);
   }
   clothoids::ClothoidList copy;
-  if (copy.build_from_nodes(bx, by, bs, btheta, bkappa) != clothoids::Status::ok) {
+  if (!ok(copy.build_from_nodes(bx, by, bs, btheta, bkappa))) {
     return 1;
   }
   std::printf("rebuilt from the nodes, at s = 200: (%.6f, %.6f), original (%.6f, %.6f)\n",
@@ -61,7 +61,7 @@ int main() {
 
   // a sector across the start line: on a closed list trim goes forward across the closing point
   clothoids::ClothoidList sector;
-  if (track.trim(track.length() - 30, 50, sector) != clothoids::Status::ok) {
+  if (!ok(track.trim(track.length() - 30, 50, sector))) {
     return 1;
   }
   std::printf("sector: %zu segments, length %.4f, starts at (%.4f, %.4f)\n",
@@ -87,7 +87,7 @@ int main() {
 
   // the same track moved to another place and driven the other way
   clothoids::ClothoidList other;
-  if (other.assign(track) != clothoids::Status::ok) {
+  if (!ok(other.assign(track))) {
     return 1;
   }
   other.rotate(clothoids::half_pi, 0, 0);
@@ -101,8 +101,8 @@ int main() {
 
   // the sector, then a pit lane leaving it
   clothoids::ClothoidList pit;
-  if (pit.push_back(sector) != clothoids::Status::ok ||
-      pit.push_back_G1({ .x = sector.x_end() + 40, .y = sector.y_end() - 15, .theta = 0 }) != clothoids::Status::ok) {
+  if (!ok(pit.push_back(sector)) ||
+      !ok(pit.push_back_G1({ .x = sector.x_end() + 40, .y = sector.y_end() - 15, .theta = 0 }))) {
     return 1;
   }
   std::printf("sector and pit lane: %zu segments, length %.4f\n", pit.num_segments(), pit.length());

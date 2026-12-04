@@ -321,6 +321,7 @@ TEST_CASE("copies between lists", "[list]") {
 }
 
 TEST_CASE("lists report errors without exceptions", "[list]") {
+  static_assert(ok(Status::ok) && !ok(Status::invalid_input) && !ok(Status::out_of_memory));
   // a copy cannot return a Status: it is the only operation that throws (std::bad_alloc), assign() does not
   STATIC_CHECK(std::is_copy_constructible_v<ClothoidList>);
   STATIC_CHECK(std::is_copy_assignable_v<ClothoidList>);

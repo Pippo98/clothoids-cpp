@@ -92,7 +92,7 @@ namespace clothoids {
   };
 
   /// @brief Outcome of every operation that can fail: the library reports errors through it instead of throwing.
-  enum class Status : std::uint8_t {
+  enum class [[nodiscard]] Status : std::uint8_t {
     ok = 0,             ///< Success.
     invalid_input,      ///< Invalid data, e.g. coincident points, too few points, zero curvature.
     not_converged,      ///< The iterative solver hit the iteration limit.
@@ -107,6 +107,13 @@ namespace clothoids {
   /// @param s The status.
   /// @return The name of the enumerator, e.g. "not_converged".
   [[nodiscard]] std::string_view to_string(Status s) noexcept;
+
+  /// @brief True when a status is Status::ok: `if (!ok(path.build_G2(x, y, 0.0, 0.0))) { ... }`.
+  ///
+  /// Found by argument-dependent lookup, so it needs no namespace prefix; the result structs have the same test as
+  /// their member ok().
+  /// @param s The status.
+  [[nodiscard]] constexpr bool ok(Status s) noexcept;
 
   /// @brief Point of a curve, or of one of its offset curves, closest to a query point q.
   ///
@@ -171,6 +178,10 @@ namespace clothoids {
   /// @}
 
   // -- Inline definitions ---------------------------------------------------------------------------------------------
+
+  constexpr bool ok(Status s) noexcept {
+    return s == Status::ok;
+  }
 
   inline real_type Interval::width() const noexcept {
     return max - min;

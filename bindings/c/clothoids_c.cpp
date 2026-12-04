@@ -53,7 +53,7 @@ namespace {
       return st;
     }
     for (std::size_t i = 0; i < size(nseg); ++i) {
-      L.push_back(read(clothoids + 6 * i));  // cannot fail: the storage is reserved
+      static_cast<void>(L.push_back(read(clothoids + 6 * i)));  // cannot fail: the storage is reserved
     }
     if (closed != 0) {
       L.make_closed();

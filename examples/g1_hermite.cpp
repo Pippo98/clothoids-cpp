@@ -56,7 +56,7 @@ int main() {
   const double y[]     = { 0, 1, 0, 2 };
   const double theta[] = { 0.3, -0.2, 0.0, 0.8 };
   clothoids::ClothoidList path;
-  if (path.build_G1(x, y, theta) != clothoids::Status::ok) {
+  if (!ok(path.build_G1(x, y, theta))) {
     return 1;
   }
   std::printf("\nG1 list: %zu segments, length %.4f, curvature jumps:", path.num_segments(), path.length());

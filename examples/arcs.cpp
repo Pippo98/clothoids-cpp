@@ -55,10 +55,8 @@ int main() {
 
   // a path made of arcs and segments, appended one at a time from the end of the list
   clothoids::ClothoidList path;
-  if (path.push_back(seg.curve) != clothoids::Status::ok ||
-      path.push_back_biarc({ 6, 4, 0 }) != clothoids::Status::ok ||
-      path.push_back_segment({ 9, 4 }) != clothoids::Status::ok ||
-      path.push_back_G1({ 12, 7, clothoids::half_pi }) != clothoids::Status::ok) {  // a clothoid
+  if (!ok(path.push_back(seg.curve)) || !ok(path.push_back_biarc({ 6, 4, 0 })) ||
+      !ok(path.push_back_segment({ 9, 4 })) || !ok(path.push_back_G1({ 12, 7, clothoids::half_pi }))) {  // a clothoid
     return 1;
   }
   std::printf("\npath: %zu segments, length %.4f\n", path.num_segments(), path.length());
@@ -75,11 +73,11 @@ int main() {
   const std::array<double, 5> x{ 0, 2, 4, 6, 8 };
   const std::array<double, 5> y{ 0, 1, 0, 1, 0 };
   clothoids::ClothoidList biarcs;
-  if (biarcs.build_biarc_G1(x, y) != clothoids::Status::ok) {
+  if (!ok(biarcs.build_biarc_G1(x, y))) {
     return 1;
   }
   clothoids::ClothoidList spline;
-  if (spline.build_G2(x, y, 0.0, 0.0) != clothoids::Status::ok) {
+  if (!ok(spline.build_G2(x, y, 0.0, 0.0))) {
     return 1;
   }
   std::printf("\nthrough the points: biarcs %zu segments L %.4f, G2 clothoids %zu segments L %.4f\n",
@@ -91,7 +89,7 @@ int main() {
   // polylines approximating the spline: more vertices for a smaller tolerance
   clothoids::ClothoidList poly;
   for (double tol : { 0.1, 0.01, 0.001 }) {
-    if (poly.build_polyline(spline, tol) != clothoids::Status::ok) {
+    if (!ok(poly.build_polyline(spline, tol))) {
       return 1;
     }
     std::printf("polyline within %5.3f: %3zu segments, length %.6f\n", tol, poly.num_segments(), poly.length());

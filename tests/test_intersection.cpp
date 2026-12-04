@@ -401,10 +401,10 @@ TEST_CASE("intersections of lists", "[intersection]") {
     const double d = std::sqrt(2.0);
     ClothoidList A;
     ClothoidList B;
-    A.push_back(ClothoidCurve({ -1, -1, pi / 4, 0 }, 0, d));
-    A.push_back(ClothoidCurve({ 0, 0, pi / 4, 0 }, 0, d));
-    B.push_back(ClothoidCurve({ -1, 1, -pi / 4, 0 }, 0, d));
-    B.push_back(ClothoidCurve({ 0, 0, -pi / 4, 0 }, 0, d));
+    REQUIRE(ok(A.push_back(ClothoidCurve({ -1, -1, pi / 4, 0 }, 0, d))));
+    REQUIRE(ok(A.push_back(ClothoidCurve({ 0, 0, pi / 4, 0 }, 0, d))));
+    REQUIRE(ok(B.push_back(ClothoidCurve({ -1, 1, -pi / 4, 0 }, 0, d))));
+    REQUIRE(ok(B.push_back(ClothoidCurve({ 0, 0, -pi / 4, 0 }, 0, d))));
     const IntersectionResult r = A.intersect(B, out);
     REQUIRE(r.count == 1);
     CHECK_THAT(out[0].s1, WithinAbs(d, 1e-14));
@@ -477,7 +477,7 @@ TEST_CASE("intersections of lists", "[intersection]") {
       }
       // an arc is a list of one segment
       ClothoidList one;
-      one.push_back(B.segment(1));
+      REQUIRE(ok(one.push_back(B.segment(1))));
       Buffer arc;
       const IntersectionResult ra = A.intersect(B.segment(1), arc, oa, ob);
       const IntersectionResult rl = A.intersect(one, scan, oa, ob);
