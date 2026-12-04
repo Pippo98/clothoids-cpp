@@ -1,6 +1,7 @@
 // Dubins paths: shortest forward-only paths with bounded curvature, between two poses and through a waypoint.
 
 #include <clothoids/clothoids.hpp>
+#include <cmath>
 #include <cstdio>
 #include <utility>
 
@@ -28,9 +29,9 @@ int main() {
   const double d0 = (clothoids::build_dubins(start_h, goal, k_max).length() - p.length()) / h;
   const double d1 = (clothoids::build_dubins(start, goal_h, k_max).length() - p.length()) / h;
   std::printf("dL/dtheta0 %.6f (fd %.6f)  dL/dtheta1 %.6f (fd %.6f)\n",
-              p.length_gradient.d_theta0,
+              p.derivatives.length.d_theta0,
               d0,
-              p.length_gradient.d_theta1,
+              p.derivatives.length.d_theta1,
               d1);
 
   // a tighter turn makes the path shorter
@@ -60,31 +61,20 @@ int main() {
                 q.evaluations);
   }
 
-  // a route through several waypoints, greedily: each search keeps the path to the next waypoint and starts the
-  // following one there, with the angle it found
-  constexpr int n   = 5;
+  // a route through several waypoints, from heading 0 to heading pi: a greedy search finds the angle at each
+  // waypoint (see build_dubins_route)
   const double wx[] = { 0, 3, 6, 6, 2 };
   const double wy[] = { 0, 2, 0, 4, 5 };
   clothoids::ClothoidList route;
-  clothoids::Dubins3pResult q;
-  double theta = 0;
-  for (int i = 0; i + 2 < n; ++i) {
-    const clothoids::Pose from{ wx[i], wy[i], theta };
-    const clothoids::Vec2 via{ wx[i + 1], wy[i + 1] };
-    const clothoids::Pose to{ wx[i + 2], wy[i + 2], clothoids::pi };
-    q = clothoids::build_dubins_3p(from, via, to, k_max);
-    if (!q.ok() || !ok(route.push_back(q.paths[0]))) {
-      return 1;
-    }
-    theta = q.theta_middle();
-  }
-  if (!ok(route.push_back(q.paths[1]))) {
+  if (!ok(route.build_dubins_route(wx, wy, 0, clothoids::pi, k_max))) {
     return 1;
   }
-  std::printf("route: %zu segments, length %.4f, ends at (%.4f, %.4f)\n",
+  std::printf("route: %zu segments, length %.4f, ends at (%.4f, %.4f), largest jumps: position %.1e, angle %.1e\n",
               route.num_segments(),
               route.length(),
               route.x_end(),
-              route.y_end());
+              route.y_end(),
+              std::hypot(route.max_joint_gap().x, route.max_joint_gap().y),
+              route.max_joint_gap().theta);
   return 0;
 }

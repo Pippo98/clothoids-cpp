@@ -438,13 +438,15 @@ its largest curvature needs to stay within `tol` of them, as the original.
 ```cpp
 clothoids::DubinsResult p = clothoids::build_dubins(start, goal, k_max);  // two Pose
 // p.type: LSL, RSR, LSR, RSL, LRL or RLR; p.segments: three arcs of curvature +-k_max or segments
-// p.length(), p.length_gradient.d_theta0, p.length_gradient.d_theta1
+// p.length(), p.derivatives.length.d_theta0, p.derivatives.length.d_theta1
 st = path.push_back(p);
 
 // through the point middle, the angle there searched: two Dubins paths
 clothoids::Dubins3pResult q = clothoids::build_dubins_3p(start, middle, goal, k_max);
 // q.paths[0], q.paths[1], q.length(), q.theta_middle(), q.evaluations; options: Dubins3pOptions{method, tolerance, ...}
 st = path.push_back(q);
+// a route through the points x, y: the angle at each inner point found by a greedy sequence of build_dubins_3p
+st = route.build_dubins_route(x, y, theta_init, theta_end, k_max);  // 3 (n - 1) segments
 ```
 
 The paths of the six kinds are computed as in the original and the shortest
@@ -926,7 +928,7 @@ solution, stationarity of the optimal splines.
 | `PolyLine::build(n, x, y)`, `push_back(x, y)`, `polygon(x, y)` | `ClothoidList::build_polyline(x, y)`, `push_back_segment({ x, y })`, the starts of `segments()` |
 | `PolyLine::build(C, tol)`, `build(CL, tol)` (also arcs and biarcs) | `build_polyline(C, tol)`, `build_polyline(CL, tol)` |
 | OMPL `ReedsSheppStateSpace::reedsShepp(s1, s2)`, `distance(s1, s2)` | `build_reeds_shepp(start, goal, k_max)`, `reeds_shepp_length(start, goal, k_max)` (two `Pose`; the original library has no Reeds-Shepp paths) |
-| `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max)` → `DubinsResult{status, type, segments, length_gradient}`, `CL.push_back(p)` |
+| `Dubins::build(x0, y0, theta0, x1, y1, theta1, k_max)`, `solution_type()`, `length_grad(g)`, `get_solution(CL)` | `build_dubins({ x0, y0, theta0 }, { x1, y1, theta1 }, k_max)` → `DubinsResult{status, type, segments, derivatives}`, `CL.push_back(p)` |
 | `Dubins3p::build(..., k_max, method)`, `set_tolerance`, `set_sample_angle`, `set_max_evaluation`, `num_evaluation()` | `build_dubins_3p(start, middle, goal, k_max, Dubins3pOptions{method, tolerance, sample_angle, sample_points, max_evaluations})` → `Dubins3pResult{status, paths, evaluations}` |
 | iterations `< 0` on failure | `Status` |
 

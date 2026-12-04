@@ -239,9 +239,9 @@ namespace clothoids {
       const Vec2 e           = p.end_point();
       r.segments[k]          = ClothoidCurve({ e.x, e.y, p.theta_end(), s[k] * k_max }, 0, L[k] / k_max);
     }
-    r.type            = best.type;
-    r.length_gradient = { g0 / k_max, g1 / k_max };
-    r.status          = Status::ok;
+    r.type               = best.type;
+    r.derivatives.length = { g0 / k_max, g1 / k_max };
+    r.status             = Status::ok;
     return r;
   }
 

@@ -339,8 +339,8 @@ namespace {
     if (nlhs > 1) {
       double *g = nullptr;
       plhs[1]   = new_matrix(1, 2, g);
-      g[0]      = r.length_gradient.d_theta0;
-      g[1]      = r.length_gradient.d_theta1;
+      g[0]      = r.derivatives.length.d_theta0;
+      g[1]      = r.derivatives.length.d_theta1;
     }
   }
 

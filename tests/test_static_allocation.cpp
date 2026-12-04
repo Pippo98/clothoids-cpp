@@ -136,7 +136,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   // Dubins paths
   const clothoids::DubinsResult dp = clothoids::build_dubins({ 0, 0, 0.3 }, { 4, 1, -0.5 }, 1.5);
   st[11]                           = dp.status == Status::ok ? part.push_back(dp) : dp.status;
-  sum += dp.length_gradient.d_theta0;
+  sum += dp.derivatives.length.d_theta0;
   const clothoids::Dubins3pResult d3 = clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1);
   st[12]                             = d3.status == Status::ok ? part.push_back(d3) : d3.status;
   // Reeds-Shepp paths

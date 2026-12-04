@@ -62,6 +62,7 @@ namespace clothoids {
 
   // dubins.hpp
   enum class DubinsType : std::uint8_t;
+  struct DubinsDerivatives;
   struct DubinsResult;
   enum class Dubins3pMethod : std::uint8_t;
   struct Dubins3pOptions;

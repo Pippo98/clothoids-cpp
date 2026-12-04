@@ -37,14 +37,19 @@ namespace clothoids {
   /// @return "LSL", "RSR", "LSR", "RSL", "LRL" or "RLR".
   [[nodiscard]] std::string_view to_string(DubinsType t) noexcept;
 
+  /// @brief Derivatives of a Dubins path with respect to its end angles, see DubinsResult.
+  struct DubinsDerivatives {
+    AngleSensitivity length;  ///< Length of the path.
+  };
+
   /// @brief A Dubins path, see build_dubins().
   struct DubinsResult {
     Status status{ Status::invalid_input };   ///< Outcome of the builder.
     DubinsType type{ DubinsType::LSL };       ///< Kind of the path, valid when ok().
     std::array<ClothoidCurve, 3> segments{};  ///< The arcs or segments, valid when ok(); some can have length 0.
-    /// Derivatives of the length of the path with respect to the initial and the final angle, at fixed points and
-    /// with the same kind of path.
-    AngleSensitivity length_gradient{};
+    /// Derivatives with respect to the initial and the final angle, at fixed points and with the same kind of path:
+    /// `derivatives.length.d_theta0`, as for build_G1_D().
+    DubinsDerivatives derivatives{};
 
     /// @brief True when status is Status::ok.
     [[nodiscard]] bool ok() const noexcept;

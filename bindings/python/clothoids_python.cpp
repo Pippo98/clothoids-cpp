@@ -736,7 +736,10 @@ PYBIND11_MODULE(clothoids, m) {
                              [](const DubinsResult &r) {
                                return std::vector<ClothoidCurve>(r.segments.begin(), r.segments.end());
                              })
-      .def_readonly("length_gradient", &DubinsResult::length_gradient)
+      .def_property_readonly("length_gradient",
+                             [](const DubinsResult &r) {
+                               return r.derivatives.length;
+                             })
       .def_property_readonly("ok", &DubinsResult::ok)
       .def_property_readonly("length", &DubinsResult::length);
   m.def(

@@ -466,6 +466,55 @@ namespace clothoids {
     return Status::ok;
   }
 
+  Status ClothoidListBase::build_dubins_route(std::span<const real_type> x,
+                                              std::span<const real_type> y,
+                                              real_type theta_init,
+                                              real_type theta_end,
+                                              real_type k_max,
+                                              const Dubins3pOptions &options) noexcept {
+    const std::size_t n = x.size();
+    if (n < 2 || y.size() != n) {
+      return Status::invalid_input;
+    }
+    clear();
+    if (const Status st = reserve_storage(3 * (n - 1)); st != Status::ok) {
+      return st;
+    }
+    if (n == 2) {
+      const DubinsResult r = build_dubins({ x[0], y[0], theta_init }, { x[1], y[1], theta_end }, k_max);
+      if (!r.ok()) {
+        return r.status;
+      }
+      append(r.segments);
+      return Status::ok;
+    }
+    // the angle at an inner point k as build_biarc_G1(): the mean of the directions of the chords, weighted by the
+    // inverse of their lengths
+    auto guess = [&](std::size_t k) noexcept {
+      const real_type omega_L = std::atan2(y[k] - y[k - 1], x[k] - x[k - 1]);
+      const real_type len_L   = std::hypot(y[k] - y[k - 1], x[k] - x[k - 1]);
+      const real_type omega_R = unwrap_angle(std::atan2(y[k + 1] - y[k], x[k + 1] - x[k]), omega_L);
+      const real_type len_R   = std::hypot(y[k + 1] - y[k], x[k + 1] - x[k]);
+      return (omega_L / len_L + omega_R / len_R) / (1 / len_L + 1 / len_R);
+    };
+    real_type theta = theta_init;
+    for (std::size_t k = 0; k + 2 < n; ++k) {
+      const bool last        = k + 3 == n;
+      const Pose far         = { x[k + 2], y[k + 2], last ? theta_end : guess(k + 2) };
+      const Dubins3pResult r = build_dubins_3p({ x[k], y[k], theta }, { x[k + 1], y[k + 1] }, far, k_max, options);
+      if (!r.ok()) {
+        clear();
+        return r.status;
+      }
+      append(r.paths[0].segments);
+      if (last) {
+        append(r.paths[1].segments);
+      }
+      theta = r.theta_middle();
+    }
+    return Status::ok;
+  }
+
   Status ClothoidListBase::build_polyline(std::span<const real_type> x, std::span<const real_type> y) noexcept {
     const std::size_t n = x.size();
     if (n < 2 || y.size() != n) {

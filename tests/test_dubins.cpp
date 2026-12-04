@@ -4,8 +4,10 @@
 #include <cmath>
 #include <limits>
 #include <random>
+#include <span>
 #include <string>
 
+#include "clothoids/angles.hpp"
 #include "clothoids/clothoid_list.hpp"
 #include "clothoids/dubins.hpp"
 #include "data/reference_data.hpp"
@@ -120,8 +122,8 @@ TEST_CASE("Dubins paths match the original library", "[dubins]") {
     for (std::size_t k = 0; k < 3; ++k) {
       CHECK(test::curve_distance(r.segments[k], row.arcs[k]) < 1e-12);
     }
-    CHECK_THAT(r.length_gradient.d_theta0, WithinAbs(row.grad[0], 1e-12));
-    CHECK_THAT(r.length_gradient.d_theta1, WithinAbs(row.grad[1], 1e-12));
+    CHECK_THAT(r.derivatives.length.d_theta0, WithinAbs(row.grad[0], 1e-12));
+    CHECK_THAT(r.derivatives.length.d_theta1, WithinAbs(row.grad[1], 1e-12));
   }
 }
 
@@ -167,8 +169,8 @@ TEST_CASE("the gradient of the length of a Dubins path", "[dubins]") {
     }
     ++checked;
     INFO("case " << k << ": " << clothoids::to_string(p.type));
-    CHECK_THAT(p.length_gradient.d_theta0, WithinAbs((a0p.length() - a0m.length()) / (2 * h), 1e-6));
-    CHECK_THAT(p.length_gradient.d_theta1, WithinAbs((a1p.length() - a1m.length()) / (2 * h), 1e-6));
+    CHECK_THAT(p.derivatives.length.d_theta0, WithinAbs((a0p.length() - a0m.length()) / (2 * h), 1e-6));
+    CHECK_THAT(p.derivatives.length.d_theta1, WithinAbs((a1p.length() - a1m.length()) / (2 * h), 1e-6));
   }
   CHECK(checked > 300);
 }
@@ -302,4 +304,71 @@ TEST_CASE("Dubins paths through three points", "[dubins]") {
   opt           = {};
   opt.tolerance = 0;
   CHECK(clothoids::build_dubins_3p({ 0, 0, 0 }, { 2, 1 }, { 4, 0, -1 }, 1, opt).status == Status::invalid_input);
+}
+
+TEST_CASE("a route of Dubins paths through points", "[dubins]") {
+  const double k_max = 0.8;
+  const double x[]   = { 0, 3, 6, 6, 2, -1 };
+  const double y[]   = { 0, 2, 0, 4, 5, 3 };
+  clothoids::ClothoidList route;
+  REQUIRE(ok(route.build_dubins_route(x, y, 0.3, -2, k_max)));
+  REQUIRE(route.num_segments() == 3 * (std::size(x) - 1));
+  // through every point, G1, ending with the given angle
+  const clothoids::JointGap g = route.max_joint_gap();
+  CHECK_THAT(g.x, WithinAbs(0, 1e-9));
+  CHECK_THAT(g.y, WithinAbs(0, 1e-9));
+  CHECK_THAT(g.theta, WithinAbs(0, 1e-9));
+  for (std::size_t k = 0; k < std::size(x); ++k) {
+    const clothoids::Vec2 p = k + 1 < std::size(x)
+                                  ? clothoids::Vec2{ route.segment(3 * k).x_begin(), route.segment(3 * k).y_begin() }
+                                  : clothoids::Vec2{ route.x_end(), route.y_end() };
+    CHECK_THAT(p.x, WithinAbs(x[k], 1e-9));
+    CHECK_THAT(p.y, WithinAbs(y[k], 1e-9));
+  }
+  CHECK_THAT(route.theta_begin(), WithinAbs(0.3, 1e-12));
+  CHECK_THAT(std::remainder(route.theta_end() + 2, 2 * clothoids::pi), WithinAbs(0, 1e-9));
+  for (const clothoids::ClothoidCurve &c : route.segments()) {
+    CHECK(std::abs(c.kappa_begin()) <= k_max * (1 + 1e-12));
+  }
+  // the same as the searches by hand
+  clothoids::ClothoidList by_hand;
+  double theta = 0.3;
+  for (std::size_t k = 0; k + 2 < std::size(x); ++k) {
+    const bool last = k + 3 == std::size(x);
+    double far      = -2;
+    if (!last) {
+      const double oL = std::atan2(y[k + 2] - y[k + 1], x[k + 2] - x[k + 1]);
+      const double lL = std::hypot(y[k + 2] - y[k + 1], x[k + 2] - x[k + 1]);
+      const double oR = clothoids::unwrap_angle(std::atan2(y[k + 3] - y[k + 2], x[k + 3] - x[k + 2]), oL);
+      const double lR = std::hypot(y[k + 3] - y[k + 2], x[k + 3] - x[k + 2]);
+      far             = (oL / lL + oR / lR) / (1 / lL + 1 / lR);
+    }
+    const clothoids::Dubins3pResult r = clothoids::build_dubins_3p({ x[k], y[k], theta },
+                                                                   { x[k + 1], y[k + 1] },
+                                                                   { x[k + 2], y[k + 2], far },
+                                                                   k_max);
+    REQUIRE(r.ok());
+    REQUIRE(ok(by_hand.push_back(r.paths[0])));
+    if (last) {
+      REQUIRE(ok(by_hand.push_back(r.paths[1])));
+    }
+    theta = r.theta_middle();
+  }
+  REQUIRE(by_hand.num_segments() == route.num_segments());
+  for (std::size_t i = 0; i < route.num_segments(); ++i) {
+    CHECK(route.segment(i) == by_hand.segment(i));
+  }
+  // two points: one Dubins path
+  clothoids::ClothoidList two;
+  REQUIRE(ok(two.build_dubins_route(std::span(x).first(2), std::span(y).first(2), 0.3, 1, k_max)));
+  const DubinsResult d = clothoids::build_dubins({ x[0], y[0], 0.3 }, { x[1], y[1], 1 }, k_max);
+  REQUIRE(two.num_segments() == 3);
+  CHECK(two.segment(1) == d.segments[1]);
+  // errors: the list is left empty
+  CHECK(two.build_dubins_route(std::span(x).first(1), std::span(y).first(1), 0, 0, k_max) == Status::invalid_input);
+  CHECK(two.build_dubins_route(x, std::span(y).first(3), 0, 0, k_max) == Status::invalid_input);
+  CHECK(two.build_dubins_route(x, y, 0, 0, -1) == Status::invalid_input);
+  CHECK(two.empty());
+  clothoids::StaticClothoidList<6> small;
+  CHECK(small.build_dubins_route(x, y, 0, 0, k_max) == Status::capacity_exceeded);
 }

@@ -507,8 +507,8 @@ int clothoids_dubins(double x0,
       write(r.segments[i], clothoids + 6 * i);
     }
     type[0]     = static_cast<int>(r.type);
-    gradient[0] = r.length_gradient.d_theta0;
-    gradient[1] = r.length_gradient.d_theta1;
+    gradient[0] = r.derivatives.length.d_theta0;
+    gradient[1] = r.derivatives.length.d_theta1;
   }
   return code(r.status);
 }

@@ -202,7 +202,7 @@ namespace clothoids {
       r.paths[0] = build_dubins({ P.xi, P.yi, P.thetai }, { P.xm, P.ym, thetam }, P.k_max);
       r.paths[1] = build_dubins({ P.xm, P.ym, thetam }, { P.xf, P.yf, P.thetaf }, P.k_max);
       r.len      = r.paths[0].length() + r.paths[1].length();
-      r.len_D    = r.paths[0].length_gradient.d_theta1 + r.paths[1].length_gradient.d_theta0;
+      r.len_D    = r.paths[0].derivatives.length.d_theta1 + r.paths[1].derivatives.length.d_theta0;
       ++P.evaluations;
       return r;
     }
@@ -310,7 +310,7 @@ namespace clothoids {
         const DubinsResult D0 = build_dubins({ P.xi, P.yi, P.thetai }, { P.xm, P.ym, theta }, P.k_max);
         const DubinsResult D1 = build_dubins({ P.xm, P.ym, theta }, { P.xf, P.yf, P.thetaf }, P.k_max);
         ++P.evaluations;
-        return D0.length_gradient.d_theta1 + D1.length_gradient.d_theta0;
+        return D0.derivatives.length.d_theta1 + D1.derivatives.length.d_theta0;
       };
       // The root of the derivative between two pairs of the bracket, then the bracket collapsed to it. The original
       // collapses it also when the root is longer than the middle pair: next to a jump of the length (the length of the

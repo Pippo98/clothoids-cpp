@@ -265,6 +265,29 @@ namespace clothoids {
     /// @return As the other build_biarc_G1().
     Status build_biarc_G1(std::span<const real_type> x, std::span<const real_type> y) noexcept;
 
+    /// @brief Route of Dubins paths through the points, with curvature at most k_max: 3 (n - 1) segments, some of
+    /// length 0.
+    ///
+    /// A greedy search, not the shortest route: from the first point, build_dubins_3p() through the next point to the
+    /// one after it finds the angle at the next point; the path to it is kept and the search starts again there. The
+    /// angle at the far point of each search is the one of build_biarc_G1(), the given one at the last point. With two
+    /// points the route is build_dubins().
+    /// @param x x coordinates of the n >= 2 points.
+    /// @param y y coordinates of the points, same size as x.
+    /// @param theta_init Angle at the first point.
+    /// @param theta_end Angle at the last point.
+    /// @param k_max Largest curvature, > 0.
+    /// @param options Method of the searches of build_dubins_3p().
+    /// @return Status::invalid_input for fewer than 2 points or sizes that differ, the status of a failed
+    ///         build_dubins() or build_dubins_3p(), or that of the reservation of the storage; the list is left empty
+    ///         on failure.
+    Status build_dubins_route(std::span<const real_type> x,
+                              std::span<const real_type> y,
+                              real_type theta_init,
+                              real_type theta_end,
+                              real_type k_max,
+                              const Dubins3pOptions &options = {}) noexcept;
+
     /// @brief The polyline through the points: n - 1 segments (clothoids with zero curvature).
     ///
     /// The angle jumps at the inner points; an offset curve of the polyline is made of the offsets of its segments,
