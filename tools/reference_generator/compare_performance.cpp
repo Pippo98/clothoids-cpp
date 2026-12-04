@@ -190,7 +190,7 @@ int main() {
     });
     const double t1 = best_time_us([&] {
       loop([&](double th0, double k0, double th1, double k1) {
-        sink = sink + clothoids::solve_G2_3arc({ 0, 0, th0, k0 }, { 1, 0, th1, k1 }).iterations;
+        sink = sink + clothoids::build_G2_3clothoids({ 0, 0, th0, k0 }, { 1, 0, th1, k1 }).iterations;
       });
     });
     report("G2 3-arc Hermite", t0, t1, ops);

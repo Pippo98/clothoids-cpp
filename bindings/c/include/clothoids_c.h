@@ -192,33 +192,33 @@ CLOTHOIDS_C_API int clothoids_build_G1_DD(double x0,
                                           double second_derivatives[12]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief Three clothoids joining two curve states, see clothoids::solve_G2_3arc().
+ * @brief Three clothoids joining two curve states, see clothoids::build_G2_3clothoids().
  * @param p0 Initial state.
  * @param p1 Final state.
  * @param[out] clothoids The three clothoids.
- * @return The status of clothoids::solve_G2_3arc().
+ * @return The status of clothoids::build_G2_3clothoids().
  */
 CLOTHOIDS_C_API int clothoids_G2_3arc(const double p0[4],
                                       const double p1[4],
                                       double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief Two clothoids joining two curve states, see clothoids::solve_G2_2arc().
+ * @brief Two clothoids joining two curve states, see clothoids::build_G2_2clothoids().
  * @param p0 Initial state.
  * @param p1 Final state.
  * @param[out] clothoids The two clothoids.
- * @return The status of clothoids::solve_G2_2arc().
+ * @return The status of clothoids::build_G2_2clothoids().
  */
 CLOTHOIDS_C_API int clothoids_G2_2arc(const double p0[4],
                                       const double p1[4],
                                       double clothoids[12]) CLOTHOIDS_C_NOEXCEPT;
 
 /**
- * @brief Clothoid, segment and clothoid joining two curve states, see clothoids::solve_G2_CLC().
+ * @brief Clothoid, segment and clothoid joining two curve states, see clothoids::build_G2_CLC().
  * @param p0 Initial state, with nonzero curvature.
  * @param p1 Final state, with nonzero curvature.
  * @param[out] clothoids The three clothoids.
- * @return The status of clothoids::solve_G2_CLC().
+ * @return The status of clothoids::build_G2_CLC().
  */
 CLOTHOIDS_C_API int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) CLOTHOIDS_C_NOEXCEPT;
 

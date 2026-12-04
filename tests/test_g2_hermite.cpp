@@ -67,7 +67,7 @@ TEST_CASE("G2 three arcs matches the original library", "[g2]") {
   compare_with_reference<3>(
       reference::g2_3arc,
       [](const CurveState &a, const CurveState &b) {
-        return clothoids::solve_G2_3arc(a, b);
+        return clothoids::build_G2_3clothoids(a, b);
       },
       512);
 }
@@ -76,7 +76,7 @@ TEST_CASE("G2 two arcs matches the original library", "[g2]") {
   compare_with_reference<2>(
       reference::g2_2arc,
       [](const CurveState &a, const CurveState &b) {
-        return clothoids::solve_G2_2arc(a, b);
+        return clothoids::build_G2_2clothoids(a, b);
       },
       66);
 }
@@ -85,7 +85,7 @@ TEST_CASE("G2 clothoid-line-clothoid matches the original library", "[g2]") {
   compare_with_reference<3>(
       reference::g2_clc,
       [](const CurveState &a, const CurveState &b) {
-        return clothoids::solve_G2_CLC(a, b);
+        return clothoids::build_G2_CLC(a, b);
       },
       11);
 }
@@ -102,7 +102,7 @@ TEST_CASE("G2 three arcs on a grid of problems", "[g2]") {
           const double th1 = -0.999 * clothoids::pi + 1.998 * clothoids::pi * j / 8;
           const CurveState p0{ 0, 0, th0, k0 };
           const CurveState p1{ 1, 0, th1, k1 };
-          const auto sol = clothoids::solve_G2_3arc(p0, p1);
+          const auto sol = clothoids::build_G2_3clothoids(p0, p1);
           if (!sol.ok()) {
             ++failures;
             continue;
@@ -119,24 +119,24 @@ TEST_CASE("G2 solvers special configurations", "[g2]") {
   SECTION("straight line") {
     const CurveState p0{ 0, 0, 0, 0 };
     const CurveState p1{ 2, 0, 0, 0 };
-    const auto s3 = clothoids::solve_G2_3arc(p0, p1);
+    const auto s3 = clothoids::build_G2_3clothoids(p0, p1);
     REQUIRE(s3.ok());
     CHECK_THAT(s3.length(), WithinAbs(2, 1e-10));
-    const auto s2 = clothoids::solve_G2_2arc(p0, p1);
+    const auto s2 = clothoids::build_G2_2clothoids(p0, p1);
     REQUIRE(s2.ok());
     CHECK_THAT(s2.length(), WithinAbs(2, 1e-10));
   }
   SECTION("symmetric example of the paper") {
     const CurveState p0{ -1, 0, -2, 0.909297426825682 };
     const CurveState p1{ 1, 0, 2, 0.909297426825682 };
-    const auto s = clothoids::solve_G2_3arc(p0, p1);
+    const auto s = clothoids::build_G2_3clothoids(p0, p1);
     REQUIRE(s.ok());
     check_g2(s, p0, p1, 1e-12);
   }
   SECTION("fixed lengths") {
     const CurveState p0{ 0, 0, 0.3, 0.2 };
     const CurveState p1{ 4, 1, -0.4, -0.1 };
-    const auto s = clothoids::solve_G2_3arc_fixed_length(0.8, p0, 1.1, p1);
+    const auto s = clothoids::build_G2_3clothoids_fixed_length(0.8, p0, 1.1, p1);
     REQUIRE(s.ok());
     CHECK_THAT(s.segments[0].length(), WithinAbs(0.8, 1e-12));
     CHECK_THAT(s.segments[2].length(), WithinAbs(1.1, 1e-12));
@@ -145,20 +145,20 @@ TEST_CASE("G2 solvers special configurations", "[g2]") {
   SECTION("options are honored") {
     const CurveState p0{ 0, 0, 1.0, 0.5 };
     const CurveState p1{ 3, 0, -1.2, 0.2 };
-    clothoids::G2ThreeArcOptions opt;
+    clothoids::G2ThreeClothoidOptions opt;
     opt.max_iterations = 1;
-    CHECK(clothoids::solve_G2_3arc(p0, p1, opt).status == Status::not_converged);
+    CHECK(clothoids::build_G2_3clothoids(p0, p1, opt).status == Status::not_converged);
     opt.max_iterations       = 100;
     opt.max_angle_variation  = 1.0;
     opt.max_angle_divergence = 0.2;
-    const auto s             = clothoids::solve_G2_3arc(p0, p1, opt);
+    const auto s             = clothoids::build_G2_3clothoids(p0, p1, opt);
     REQUIRE(s.ok());
     check_g2(s, p0, p1, 1e-9);
   }
   SECTION("invalid input") {
     const CurveState p{ 1, 1, 0, 0 };
-    CHECK(clothoids::solve_G2_3arc(p, p).status == Status::invalid_input);
-    CHECK(clothoids::solve_G2_2arc(p, p).status == Status::invalid_input);
-    CHECK(clothoids::solve_G2_CLC({ 0, 0, 0, 0 }, { 1, 0, 0, 1 }).status == Status::invalid_input);  // zero curvature
+    CHECK(clothoids::build_G2_3clothoids(p, p).status == Status::invalid_input);
+    CHECK(clothoids::build_G2_2clothoids(p, p).status == Status::invalid_input);
+    CHECK(clothoids::build_G2_CLC({ 0, 0, 0, 0 }, { 1, 0, 0, 1 }).status == Status::invalid_input);  // zero curvature
   }
 }

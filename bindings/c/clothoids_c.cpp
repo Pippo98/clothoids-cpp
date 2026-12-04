@@ -398,15 +398,15 @@ int clothoids_build_G1_DD(double x0,
 }
 
 int clothoids_G2_3arc(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
-  return write(solve_G2_3arc(state(p0), state(p1)), clothoids);
+  return write(build_G2_3clothoids(state(p0), state(p1)), clothoids);
 }
 
 int clothoids_G2_2arc(const double p0[4], const double p1[4], double clothoids[12]) noexcept {
-  return write(solve_G2_2arc(state(p0), state(p1)), clothoids);
+  return write(build_G2_2clothoids(state(p0), state(p1)), clothoids);
 }
 
 int clothoids_G2_CLC(const double p0[4], const double p1[4], double clothoids[18]) noexcept {
-  return write(solve_G2_CLC(state(p0), state(p1)), clothoids);
+  return write(build_G2_CLC(state(p0), state(p1)), clothoids);
 }
 
 int clothoids_segment(double x0, double y0, double x1, double y1, double clothoid[6]) noexcept {

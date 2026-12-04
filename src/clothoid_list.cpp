@@ -639,7 +639,7 @@ namespace clothoids {
     const CurveState p_begin{ x[0], y[0], theta_init, kappa_init };
     const CurveState p_end{ x[n - 1], y[n - 1], theta_end, kappa_end };
     if (n == 2) {
-      const G2Solution<3> s = solve_G2_3arc(p_begin, p_end);
+      const G2Solution<3> s = build_G2_3clothoids(p_begin, p_end);
       if (!s.ok()) {
         return s.status;
       }
@@ -666,7 +666,7 @@ namespace clothoids {
     if (!c.ok()) {
       return fail(c.status);
     }
-    G2Solution<3> s = solve_G2_3arc(p_begin, { x[1], y[1], c.curve.theta_end(), c.curve.kappa_end() });
+    G2Solution<3> s = build_G2_3clothoids(p_begin, { x[1], y[1], c.curve.theta_end(), c.curve.kappa_end() });
     if (!s.ok()) {
       return fail(s.status);
     }
@@ -680,7 +680,7 @@ namespace clothoids {
       append(c.curve);
     }
     // last segment
-    s = solve_G2_3arc(m_segments[last()].state_end(), p_end);
+    s = build_G2_3clothoids(m_segments[last()].state_end(), p_end);
     if (!s.ok()) {
       return fail(s.status);
     }

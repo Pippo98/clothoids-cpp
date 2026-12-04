@@ -47,7 +47,7 @@ namespace clothoids {
 
   // g2_hermite.hpp
   struct G2Options;
-  struct G2ThreeArcOptions;
+  struct G2ThreeClothoidOptions;
   template <std::size_t N>
   struct G2Solution;
 

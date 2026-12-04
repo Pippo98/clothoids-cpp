@@ -906,7 +906,7 @@ PYBIND11_MODULE(clothoids, m) {
   m.def(
       "solve_G2_2arc",
       [](const CurveState &p0, const CurveState &p1, double tolerance, int max_iterations) {
-        return solve_G2_2arc(p0, p1, G2Options{ tolerance, max_iterations });
+        return build_G2_2clothoids(p0, p1, G2Options{ tolerance, max_iterations });
       },
       py::arg("p0"),
       py::arg("p1"),
@@ -915,7 +915,7 @@ PYBIND11_MODULE(clothoids, m) {
   m.def(
       "solve_G2_CLC",
       [](const CurveState &p0, const CurveState &p1, double tolerance, int max_iterations) {
-        return solve_G2_CLC(p0, p1, G2Options{ tolerance, max_iterations });
+        return build_G2_CLC(p0, p1, G2Options{ tolerance, max_iterations });
       },
       py::arg("p0"),
       py::arg("p1"),
@@ -929,16 +929,17 @@ PYBIND11_MODULE(clothoids, m) {
          int max_iterations,
          double max_angle_variation,
          double max_angle_divergence) {
-        return solve_G2_3arc(p0,
-                             p1,
-                             G2ThreeArcOptions{ tolerance, max_iterations, max_angle_variation, max_angle_divergence });
+        return build_G2_3clothoids(
+            p0,
+            p1,
+            G2ThreeClothoidOptions{ tolerance, max_iterations, max_angle_variation, max_angle_divergence });
       },
       py::arg("p0"),
       py::arg("p1"),
-      py::arg("tolerance")            = G2ThreeArcOptions{}.tolerance,
-      py::arg("max_iterations")       = G2ThreeArcOptions{}.max_iterations,
-      py::arg("max_angle_variation")  = G2ThreeArcOptions{}.max_angle_variation,
-      py::arg("max_angle_divergence") = G2ThreeArcOptions{}.max_angle_divergence);
+      py::arg("tolerance")            = G2ThreeClothoidOptions{}.tolerance,
+      py::arg("max_iterations")       = G2ThreeClothoidOptions{}.max_iterations,
+      py::arg("max_angle_variation")  = G2ThreeClothoidOptions{}.max_angle_variation,
+      py::arg("max_angle_divergence") = G2ThreeClothoidOptions{}.max_angle_divergence);
   m.def(
       "solve_G2_3arc_fixed_length",
       [](double length0,
@@ -947,17 +948,17 @@ PYBIND11_MODULE(clothoids, m) {
          const CurveState &p1,
          double tolerance,
          int max_iterations) {
-        G2ThreeArcOptions opt;
+        G2ThreeClothoidOptions opt;
         opt.tolerance      = tolerance;
         opt.max_iterations = max_iterations;
-        return solve_G2_3arc_fixed_length(length0, p0, length1, p1, opt);
+        return build_G2_3clothoids_fixed_length(length0, p0, length1, p1, opt);
       },
       py::arg("length0"),
       py::arg("p0"),
       py::arg("length1"),
       py::arg("p1"),
-      py::arg("tolerance")      = G2ThreeArcOptions{}.tolerance,
-      py::arg("max_iterations") = G2ThreeArcOptions{}.max_iterations);
+      py::arg("tolerance")      = G2ThreeClothoidOptions{}.tolerance,
+      py::arg("max_iterations") = G2ThreeClothoidOptions{}.max_iterations);
 
   // -- Splines --------------------------------------------------------------------------------------------------------
   py::class_<SplineOptions>(m, "SplineOptions")

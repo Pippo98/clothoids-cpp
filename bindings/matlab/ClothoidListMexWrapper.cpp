@@ -289,7 +289,8 @@ namespace {
     plhs[0] = new_scalar(solution.iterations);
   }
 
-  // solve_G2_2arc, solve_G2_CLC or solve_G2_3arc between the states of prhs[2] .. prhs[5] and prhs[6] .. prhs[9].
+  // build_G2_2clothoids, build_G2_CLC or build_G2_3clothoids between the states of prhs[2] .. prhs[5] and prhs[6] ..
+  // prhs[9].
   template <auto Solve>
   void do_build_hermite(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[]) {
     check_call(nlhs, nrhs, 1, 10, 10);
@@ -514,7 +515,7 @@ namespace {
     const CurveState p0  = get_state(prhs, 3, 0);
     const double length1 = get_scalar(prhs[7], "L1");
     const CurveState p1  = get_state(prhs, 8, 1);
-    set_solution(plhs, list, clothoids::solve_G2_3arc_fixed_length(length0, p0, length1, p1));
+    set_solution(plhs, list, clothoids::build_G2_3clothoids_fixed_length(length0, p0, length1, p1));
   }
 
   // -- Segments -------------------------------------------------------------------------------------------------------
@@ -909,13 +910,13 @@ namespace {
     { "build_G2_cyclic", do_build_G2_cyclic, "list.build_G2_cyclic(x, y)" },
     { "build_G2_optimal", do_build_G2_optimal, "list.build_G2_optimal(x, y, target)" },
     { "build_G2_2arc",
-      do_build_hermite<clothoids::solve_G2_2arc>,
+      do_build_hermite<clothoids::build_G2_2clothoids>,
       "iter = list.build_G2_2arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
     { "build_G2_CLC",
-      do_build_hermite<clothoids::solve_G2_CLC>,
+      do_build_hermite<clothoids::build_G2_CLC>,
       "iter = list.build_G2_CLC(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
     { "build_G2_3arc",
-      do_build_hermite<clothoids::solve_G2_3arc>,
+      do_build_hermite<clothoids::build_G2_3clothoids>,
       "iter = list.build_G2_3arc(x0, y0, theta0, kappa0, x1, y1, theta1, kappa1)" },
     { "build_G2_3arc_fixed_length",
       do_build_G2_3arc_fixed_length,

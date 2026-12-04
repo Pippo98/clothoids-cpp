@@ -335,7 +335,7 @@ namespace clothoids {
             m_p1(p1) {}
 
       // Free lengths: s0 and s1 from the G1 guess.
-      G2Solution<3> solve(const G2ThreeArcOptions &opt) noexcept {
+      G2Solution<3> solve(const G2ThreeClothoidOptions &opt) noexcept {
         G2Solution<3> sol;
         if (!setup_frame(sol)) {
           return sol;
@@ -400,7 +400,7 @@ namespace clothoids {
       }
 
       // Assigned lengths of the first and last arc.
-      G2Solution<3> solve_fixed_length(real_type s0, real_type s1, const G2ThreeArcOptions &opt) noexcept {
+      G2Solution<3> solve_fixed_length(real_type s0, real_type s1, const G2ThreeClothoidOptions &opt) noexcept {
         G2Solution<3> sol;
         if (!setup_frame(sol)) {
           return sol;
@@ -525,7 +525,7 @@ namespace clothoids {
 
       G2Solution<3> &newton(real_type sM_guess,
                             real_type thM_guess,
-                            const G2ThreeArcOptions &opt,
+                            const G2ThreeClothoidOptions &opt,
                             G2Solution<3> &sol) const noexcept {
         real_type X[2]{ sM_guess, thM_guess };
         int iter       = 0;
@@ -632,25 +632,27 @@ namespace clothoids {
 
   // -- Three arcs -----------------------------------------------------------------------------------------------------
 
-  G2Solution<3> solve_G2_3arc(const CurveState &p0, const CurveState &p1, const G2ThreeArcOptions &options) noexcept {
+  G2Solution<3> build_G2_3clothoids(const CurveState &p0,
+                                    const CurveState &p1,
+                                    const G2ThreeClothoidOptions &options) noexcept {
     return ThreeArc(p0, p1).solve(options);
   }
 
-  G2Solution<3> solve_G2_3arc_fixed_length(real_type length0,
-                                           const CurveState &p0,
-                                           real_type length1,
-                                           const CurveState &p1,
-                                           const G2ThreeArcOptions &options) noexcept {
+  G2Solution<3> build_G2_3clothoids_fixed_length(real_type length0,
+                                                 const CurveState &p0,
+                                                 real_type length1,
+                                                 const CurveState &p1,
+                                                 const G2ThreeClothoidOptions &options) noexcept {
     return ThreeArc(p0, p1).solve_fixed_length(length0, length1, options);
   }
 
   // -- Two arcs and clothoid-line-clothoid ----------------------------------------------------------------------------
 
-  G2Solution<2> solve_G2_2arc(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
+  G2Solution<2> build_G2_2clothoids(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
     return TwoArc(p0, p1).solve(options);
   }
 
-  G2Solution<3> solve_G2_CLC(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
+  G2Solution<3> build_G2_CLC(const CurveState &p0, const CurveState &p1, const G2Options &options) noexcept {
     return ClothoidLineClothoid(p0, p1).solve(options);
   }
 

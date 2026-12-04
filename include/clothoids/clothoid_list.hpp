@@ -153,12 +153,12 @@ namespace clothoids {
     Status push_back(real_type kappa0, real_type dkappa, real_type length) noexcept;
 
     /// @brief Appends the two segments of a G2 Hermite solution, or none of them.
-    /// @param sol The solution, see solve_G2_2arc().
+    /// @param sol The solution, see build_G2_2clothoids().
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const G2Solution<2> &sol) noexcept;
 
     /// @brief Appends the three segments of a G2 Hermite solution, or none of them.
-    /// @param sol The solution, see solve_G2_3arc().
+    /// @param sol The solution, see build_G2_3clothoids().
     /// @return As push_back(const ClothoidCurve &).
     Status push_back(const G2Solution<3> &sol) noexcept;
 
@@ -334,14 +334,14 @@ namespace clothoids {
     /// @brief G2 spline with assigned angle and curvature at both ends: n + 3 segments, 3 when n = 2.
     ///
     /// The spline of target P1 whose first and last segments are replaced by the three-arc G2 Hermite solution (see
-    /// solve_G2_3arc()).
+    /// build_G2_3clothoids()).
     /// @param x x coordinates of the n >= 2 points.
     /// @param y y coordinates of the points, same size as x.
     /// @param begin Angle and curvature at the first point.
     /// @param end Angle and curvature at the last point.
     /// @param workspace At least list_workspace_size(n) reals of scratch memory.
     /// @param options Options of the spline solver.
-    /// @return The status of spline_angles_G2(), build_G1() or solve_G2_3arc().
+    /// @return The status of spline_angles_G2(), build_G1() or build_G2_3clothoids().
     Status build_G2(std::span<const real_type> x,
                     std::span<const real_type> y,
                     const EndCondition &begin,

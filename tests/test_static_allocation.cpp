@@ -109,7 +109,7 @@ TEST_CASE("the static API does not allocate", "[static]") {
   st[2]         = list.build_G2(x, y, { 0.1, 0.0 }, { -0.2, 0.3 }, workspace);
   st[3]         = list.build_G2_optimal(x, y, clothoids::SplineTarget::min_kappa2, workspace);
   st[4]         = list.build_G1(x, y);
-  const auto g2 = clothoids::solve_G2_3arc({ 0, 0, 0.3, 0.1 }, { 2, 1, -0.4, 0.2 });
+  const auto g2 = clothoids::build_G2_3clothoids({ 0, 0, 0.3, 0.1 }, { 2, 1, -0.4, 0.2 });
   st[5]         = g2.status;
   sum += clothoids::generalized_fresnel_moments<5>(0.3, 1.2, 0.4).C[4];
   // offset curves, sampling, parts and joints

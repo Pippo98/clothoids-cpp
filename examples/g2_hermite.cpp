@@ -7,7 +7,7 @@ int main() {
   const clothoids::CurveState start{ 0, 0, 0.5, 0.2 };  // x, y, theta, kappa
   const clothoids::CurveState goal{ 6, 2, -1.0, -0.3 };
 
-  const clothoids::G2Solution<3> sol = clothoids::solve_G2_3arc(start, goal);
+  const clothoids::G2Solution<3> sol = clothoids::build_G2_3clothoids(start, goal);
   if (!sol.ok()) {
     std::printf("solver failed: %s\n", clothoids::to_string(sol.status).data());
     return 1;

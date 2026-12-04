@@ -209,7 +209,7 @@ TEST_CASE("building a list by hand", "[list]") {
   CHECK_THAT(L.y_end(), WithinAbs(3, 1e-10));
   CHECK(L.push_back_G1({ L.x_end(), L.y_end(), 0 }) == Status::invalid_input);
 
-  const auto g2 = clothoids::solve_G2_3arc({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
+  const auto g2 = clothoids::build_G2_3clothoids({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
   REQUIRE(g2.ok());
   REQUIRE(L.push_back(g2) == Status::ok);
   CHECK(L.num_segments() == 6);
@@ -267,7 +267,7 @@ TEST_CASE("fixed capacity list", "[list]") {
   CHECK(L.segments().data() == buffer.segments.data());  // no copy
   CHECK(L.push_back(ClothoidCurve({ 0, 0, 0, 0 }, 0, 1)) == Status::capacity_exceeded);
   CHECK(L.num_segments() == 3);
-  const auto g2 = clothoids::solve_G2_3arc({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
+  const auto g2 = clothoids::build_G2_3clothoids({ 5, 3, 0.4, 0 }, { 8, 3, 0, 0 });
   REQUIRE(g2.ok());
   L.clear();
   REQUIRE(L.push_back(ClothoidCurve({ 0, 0, 0, 0 }, 0, 1)) == Status::ok);

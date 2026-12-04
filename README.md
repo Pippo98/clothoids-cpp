@@ -146,7 +146,7 @@ Set `CLOTHOIDS_BUILD_SHARED` (or `CLOTHOIDS_BUILD_STATIC`) to `OFF` before
 // G2 Hermite interpolation: position, angle and curvature at both ends
 const clothoids::CurveState start{ 0, 0, 0.5, 0.2 };   // x, y, theta, kappa
 const clothoids::CurveState goal{ 6, 2, -1.0, -0.3 };
-const clothoids::G2Solution<3> sol = clothoids::solve_G2_3arc(start, goal);
+const clothoids::G2Solution<3> sol = clothoids::build_G2_3clothoids(start, goal);
 if (!sol.ok()) { /* sol.status says why */ }
 
 // G2 spline through points
@@ -178,7 +178,7 @@ More in [`examples/`](examples).
 | `clothoids/fresnel.hpp` | `fresnel_cs`, `fresnel_moments<N>`, `generalized_fresnel_cs`, `generalized_fresnel_moments<N>` |
 | `clothoids/clothoid_curve.hpp` | `ClothoidCurve`: evaluation, offset curves with their length and box, closest point, intersections, bounding box, sampling, integrals, transformations |
 | `clothoids/g1.hpp` | `build_G1`, `build_G1_D`, `build_G1_DD` |
-| `clothoids/g2_hermite.hpp` | `solve_G2_3arc`, `solve_G2_3arc_fixed_length`, `solve_G2_2arc`, `solve_G2_CLC` |
+| `clothoids/g2_hermite.hpp` | `build_G2_3clothoids`, `build_G2_3clothoids_fixed_length`, `build_G2_2clothoids`, `build_G2_CLC` |
 | `clothoids/spline_g2.hpp` | `spline_angles_G2` (P1), `spline_angles_G2_cyclic` (P2), `spline_angles_G2_optimal` (P4..P9), `spline_adjoint_G2`, `spline_adjoint_G2_cyclic` |
 | `clothoids/clothoid_list.hpp` | `ClothoidList`, `FixedClothoidList`, `StaticClothoidList<N>`, `ClothoidListBuffer<N>`, builders, closest point queries, intersections, `trim`, `joint_gap`, sampling |
 | `clothoids/io.hpp` | `save`, `load`, `export_table`, `import_table`: lists as text, on streams |
@@ -898,8 +898,8 @@ solution, stationarity of the optimal splines.
 | `c.build_G1(x0, y0, th0, x1, y1, th1)` → iterations | `build_G1({ x0, y0, th0 }, { x1, y1, th1 })` (two `Pose`) → `G1Result{status, iterations, curve}` |
 | `c.build_G1_D(..., G2derivative &G)`, `G.L__L`, `G.k__R`, ... | `build_G1_D(...).derivatives.length.d_theta0`, `.kappa0.d_theta1`, ... |
 | `c.build_G1_DD(..., G2derivative &G)`, `G.L__LL`, `G.k__LR`, ... | `build_G1_DD(...).second_derivatives.length.d_theta0_theta0`, `.kappa0.d_theta0_theta1`, ... |
-| `G2solve3arc s; int it = s.build(x0, ..., k1, Dmax, dmax); s.S0()` | `solve_G2_3arc(p0, p1, G2ThreeArcOptions{...}).segments[0]` (`Dmax`, `dmax` are `max_angle_variation`, `max_angle_divergence`) |
-| `G2solve2arc`, `G2solveCLC` | `solve_G2_2arc`, `solve_G2_CLC` |
+| `G2solve3arc s; int it = s.build(x0, ..., k1, Dmax, dmax); s.S0()` | `build_G2_3clothoids(p0, p1, G2ThreeClothoidOptions{...}).segments[0]` (`Dmax`, `dmax` are `max_angle_variation`, `max_angle_divergence`) |
+| `G2solve2arc`, `G2solveCLC` | `build_G2_2clothoids`, `build_G2_CLC` |
 | `ClothoidSplineG2::build_P1(n, x, y, theta, th0, th1)` | `spline_angles_G2(x, y, theta_init, theta_end, theta, workspace)` |
 | `ClothoidSplineG2::build_P2(n, x, y, theta)` | `spline_angles_G2_cyclic(x, y, theta, workspace)` |
 | `ClothoidSplineG2::build_PN(n, x, y, theta, TargetType::P7)` | `spline_angles_G2_optimal(x, y, SplineTarget::min_kappa2, theta, workspace)` |
