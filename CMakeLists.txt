@@ -16,6 +16,7 @@ option(CLOTHOIDS_BUILD_C_API      "Build the C API (used by Maple)"         OFF)
 option(CLOTHOIDS_BUILD_DOCS       "Build the API documentation (Doxygen)"   OFF)
 option(CLOTHOIDS_INSTALL          "Generate the install and package rules"  ${PROJECT_IS_TOP_LEVEL})
 option(CLOTHOIDS_ENABLE_IPO       "Link time optimization of the library"   OFF)
+option(CLOTHOIDS_BUILD_COMPAT     "Build clothoids::compat, the deprecated interface of the original library" ON)
 
 if(PROJECT_IS_TOP_LEVEL)
   set(CMAKE_EXPORT_COMPILE_COMMANDS ON)

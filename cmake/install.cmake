@@ -1,7 +1,7 @@
 include(CMakePackageConfigHelpers)
 
 set(_clothoids_targets)
-foreach(_t clothoids_static clothoids_shared)
+foreach(_t clothoids_static clothoids_shared clothoids_compat)
   if(TARGET ${_t})
     list(APPEND _clothoids_targets ${_t})
   endif()

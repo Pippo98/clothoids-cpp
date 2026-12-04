@@ -898,6 +898,36 @@ solution, stationarity of the optimal splines.
 
 ## Migration from the original library
 
+`clothoids/compat.hpp` (the library `clothoids::compat`, built by default,
+`-DCLOTHOIDS_BUILD_COMPAT=OFF` to skip it) has the interface of the original
+library in the namespace `clothoids::compat`, on top of this one, so that old
+code builds first and is ported one call at a time:
+
+```cpp
+#include <clothoids/compat.hpp>   // instead of "Clothoids.hh"
+namespace G2lib = clothoids::compat;
+
+G2lib::ClothoidCurve C{ "C" };
+C.build_G1(0, 0, 0.3, 4, 1, -0.2);   // warning: 'ClothoidCurve' is deprecated: use clothoids::ClothoidCurve
+```
+
+Every class and function is deprecated and names its replacement, so each use
+is a compiler warning until it is replaced. It covers the Fresnel integrals,
+`BaseCurve`, `ClothoidCurve` and `ClothoidList` (pointers to `BaseCurve` work,
+with the global `intersect` and `collision`), `G2solve2arc`, `G2solve3arc`,
+`G2solveCLC`, `ClothoidSplineG2`, `G2derivative`, `xy_to_guess_angle` and the
+settings `lib_use_ISO`/`lib_use_SAE`; the return codes, out parameters and
+exceptions are those of the original (`ClothoidList::load` reads files as the
+original does). The results are those of this library, also where the original
+is wrong (see [Fixed](#fixed)). The original test program
+`src_tests/testG2.cc` builds against it unchanged (with a two-line
+`Clothoids.hh` that includes `compat.hpp` and defines the alias) and passes.
+Not provided: the line, circle, biarc, polyline and Dubins classes, triangles
+and AABB trees, `GenericContainer` setup, autodiff, and the original's own
+deprecated names.
+
+The table below maps the original interface to the new one.
+
 | Original (`G2lib`) | Here (`clothoids`) |
 |--------------------|--------------------|
 | `FresnelCS(x, C, S)` | `fresnel_cs(x)` → `FresnelCS{C, S}` |

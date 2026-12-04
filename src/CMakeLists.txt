@@ -107,3 +107,17 @@ if(TARGET clothoids_shared AND (BUILD_SHARED_LIBS OR NOT TARGET clothoids_static
 else()
   add_library(clothoids::clothoids ALIAS clothoids_static)
 endif()
+
+# The deprecated interface of the original library (namespace clothoids::compat), a library of its own on top of
+# clothoids::clothoids, so that the core library stays as it is.
+if(CLOTHOIDS_BUILD_COMPAT)
+  add_library(clothoids_compat ${CMAKE_CURRENT_SOURCE_DIR}/compat.cpp)
+  add_library(clothoids::compat ALIAS clothoids_compat)
+  target_link_libraries(clothoids_compat PUBLIC clothoids::clothoids PRIVATE $<BUILD_INTERFACE:clothoids_warnings>)
+  target_compile_features(clothoids_compat PUBLIC cxx_std_20)
+  set_target_properties(clothoids_compat PROPERTIES
+    CXX_EXTENSIONS OFF
+    POSITION_INDEPENDENT_CODE ON
+    EXPORT_NAME compat
+    WINDOWS_EXPORT_ALL_SYMBOLS ON)
+endif()

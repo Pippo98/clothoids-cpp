@@ -72,3 +72,29 @@ if(MSVC)
   target_compile_options(clothoids_mex_emulation PRIVATE /EHc-)
 endif()
 add_test(NAME matlab_gateway_emulated COMMAND clothoids_mex_emulation)
+
+# The deprecated interface of the original library: its tests, without the deprecation warnings, and a check that the
+# warnings are there for code that uses it (the check target must fail to build with them as errors).
+if(TARGET clothoids_compat)
+  add_executable(clothoids_compat_tests test_compat.cpp)
+  target_include_directories(clothoids_compat_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_link_libraries(clothoids_compat_tests PRIVATE clothoids::compat Catch2::Catch2WithMain clothoids_warnings)
+  if(MSVC)
+    target_compile_options(clothoids_compat_tests PRIVATE /wd4996)
+  else()
+    target_compile_options(clothoids_compat_tests PRIVATE -Wno-deprecated-declarations)
+  endif()
+  catch_discover_tests(clothoids_compat_tests TEST_SUFFIX " (compat)")
+
+  add_executable(clothoids_compat_deprecation_check EXCLUDE_FROM_ALL compat_deprecation_check.cpp)
+  target_link_libraries(clothoids_compat_deprecation_check PRIVATE clothoids::compat)
+  if(MSVC)
+    target_compile_options(clothoids_compat_deprecation_check PRIVATE /we4996)
+  else()
+    target_compile_options(clothoids_compat_deprecation_check PRIVATE -Werror=deprecated-declarations)
+  endif()
+  add_test(NAME compat_deprecation_warnings
+    COMMAND ${CMAKE_COMMAND} --build ${CMAKE_BINARY_DIR} --target clothoids_compat_deprecation_check
+            --config $<CONFIG>)
+  set_tests_properties(compat_deprecation_warnings PROPERTIES WILL_FAIL TRUE)
+endif()
