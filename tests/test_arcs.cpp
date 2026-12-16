@@ -86,7 +86,7 @@ TEST_CASE("circle arcs from a point with an angle to a point", "[arcs]") {
   CHECK_THAT(r.curve.length(), WithinAbs(std::sqrt(8.0), 1e-15));
   // the angle between the tangent and the chord is taken in [-pi, pi]: also with a tangent given as theta + 2 pi k,
   // and when the chord is behind the tangent, where the original builds an arc of negative length
-  // (docs/ORIGINAL_LIBRARY.md, Fixed)
+  // (docs/original_library.md, Fixed)
   for (double theta0 : { 3.0, 3.0 + 4 * pi, 3.0 - 2 * pi }) {
     r = clothoids::build_arc_G1({ 0, 0, theta0 }, { std::cos(-3.0), std::sin(-3.0) });
     REQUIRE(r.ok());
@@ -179,7 +179,7 @@ TEST_CASE("biarcs", "[arcs]") {
 TEST_CASE("biarcs through three points match the original library", "[arcs]") {
   for (const auto &row : reference::biarcs_3P) {
     const BiarcResult b = clothoids::build_biarc_3P({ row.x0, row.y0 }, { row.x1, row.y1 }, { row.x2, row.y2 });
-    // the original fails where its Halley iterations wander off (see docs/ORIGINAL_LIBRARY.md, Fixed); this library
+    // the original fails where its Halley iterations wander off (see docs/original_library.md, Fixed); this library
     // falls back to a safeguarded solver, and both arcs turn the same way
     REQUIRE(b.ok());
     if (row.ok != 0) {
@@ -327,7 +327,7 @@ TEST_CASE("polylines", "[arcs][polyline]") {
   // offsets: the offsets of the segments, with a gap at the corners
   CHECK_THAT(P.length(0.3), WithinAbs(P.length(), 1e-14));
   // a part of a polyline (the in-place trim of the original gives segments of negative length, see
-  // docs/ORIGINAL_LIBRARY.md, Fixed)
+  // docs/original_library.md, Fixed)
   ClothoidList Q = P;
   REQUIRE(Q.trim(0.5, 1.5) == Status::ok);
   CHECK(Q.num_segments() == 2);

@@ -198,7 +198,7 @@ TEST_CASE("intersections of lines and circles", "[intersection]") {
     }
   }
   SECTION("two crossings close together") {
-    // an arc of radius 100 just above the line y = 0: the original finds one of the two (docs/ORIGINAL_LIBRARY.md,
+    // an arc of radius 100 just above the line y = 0: the original finds one of the two (docs/original_library.md,
     // Fixed)
     const ClothoidCurve arc({ -100 * std::sin(0.05), -99.9 + 100 * std::cos(0.05), 0.05, -0.01 }, 0, 10);
     const IntersectionResult r = arc.intersect(ClothoidCurve({ -20, 0, 0, 0 }, 0, 40), out);
@@ -350,7 +350,7 @@ TEST_CASE("the output buffer, the count and the SAE convention", "[intersection]
 }
 
 TEST_CASE("intersections match the original library", "[intersection]") {
-  // the original finds a subset of the intersections, some of them more than once (see docs/ORIGINAL_LIBRARY.md, Fixed)
+  // the original finds a subset of the intersections, some of them more than once (see docs/original_library.md, Fixed)
   Buffer out;
   std::size_t found = 0;
   for (const reference::IntersectRow &row : reference::curve_intersections) {

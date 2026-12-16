@@ -105,7 +105,7 @@ they do not go through the dynamic linker indirection of the shared library:
 A function defined in `src/` is a real call, unless link time optimization
 inlines it, and for a function that does almost nothing the call costs as much
 as the work. Those functions are defined `inline` at the end of their header
-(see [Headers](GUIDE.md#headers)); nanoseconds per call, with each function
+(see [Headers](guide.md#headers)); nanoseconds per call, with each function
 defined in `src/`, inline in the header, and inline with ThinLTO:
 
 | Operation | in `src/` | inline | inline, ThinLTO |

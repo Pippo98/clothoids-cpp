@@ -56,7 +56,7 @@ object files make both libraries:
 | `CLOTHOIDS_MAPLE_EXECUTABLE` | searched         | command-line Maple, to build the archive and the help of the toolbox |
 | `CLOTHOIDS_MAPLE_TOOLBOX_DIR` | `share/clothoids/maple/toolbox` | where `cmake --install` puts the Maple toolbox: relative to the prefix, or absolute (`$HOME/maple/toolbox`) |
 | `CLOTHOIDS_BUILD_DOCS`       | OFF              | target `clothoids_docs`, API documentation (needs Doxygen) |
-| `CLOTHOIDS_ENABLE_IPO`       | OFF              | link time optimization, see [Performance](PERFORMANCE.md#inline-functions) |
+| `CLOTHOIDS_ENABLE_IPO`       | OFF              | link time optimization, see [Performance](performance.md#inline-functions) |
 | `CLOTHOIDS_INSTALL`          | ON at top level  | install rules and CMake package                 |
 
 When the submodules are not checked out, installed Catch2 and pybind11 are

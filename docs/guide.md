@@ -43,7 +43,7 @@ angle and curvature, the derivatives of its position, the bounding box
 distance, the size and the segments of a list, `locate(s, hint)`) are defined
 `inline` at the end of their header, below an `Inline definitions` line, so
 that the compiler inlines them into the calling code (see
-[Inline functions](PERFORMANCE.md#inline-functions)). Every other function is defined in
+[Inline functions](performance.md#inline-functions)). Every other function is defined in
 `src/` (the templates `fresnel_moments<N>`, `generalized_fresnel_moments<N>`
 and `G2Solution<N>` are instantiated there for the supported `N`). The only
 other expressions in the headers are the constants of `config.hpp` and the
@@ -291,7 +291,7 @@ stretch are joined only at the end, so it can be larger than the final
 count). The results are checked against brute force on thousands of random
 pairs of curves and lists (all the crossings, no others) and against the
 original library, which misses some crossings and reports others more than
-once (see [Fixed](ORIGINAL_LIBRARY.md#fixed), rows 24-26).
+once (see [Fixed](original_library.md#fixed), rows 24-26).
 
 Repeated collision checks of a path that moves a little at a time (a planner
 trying nearby poses) can keep a `CollisionHint`, one per pair of lists:
@@ -307,7 +307,7 @@ The check solves the pair of segments of the hint first, and stores in it the
 pair where it finds a collision; the result is the same as without the hint.
 It saves the pairs whose boxes overlap but do not meet, visited before the
 colliding one: a path crossing a moved copy of itself at a small angle is
-checked in about half the time (see [Fixed or dynamic list, static or shared library](PERFORMANCE.md#fixed-or-dynamic-list-static-or-shared-library)). A search also
+checked in about half the time (see [Fixed or dynamic list, static or shared library](performance.md#fixed-or-dynamic-list-static-or-shared-library)). A search also
 evaluates the parts of each segment (their end points on the offset curve)
 once, for all the segments of the other list it meets, without keeping
 anything after it returns. Python has `cl.CollisionHint()` and the keyword
@@ -344,7 +344,7 @@ the reference problems. The length is not continuous in the middle angle, and
 the shortest path is often at a jump: the default method, pattern search by
 thirds with roots, refines down to an angle bracket of 1e-8 instead of the
 original's one degree, and rejects a root longer than the samples around it
-(see [Fixed](ORIGINAL_LIBRARY.md#fixed), rows 34-35), so it is never longer than sampling
+(see [Fixed](original_library.md#fixed), rows 34-35), so it is never longer than sampling
 every degree. The ellipse method is fast but approximate.
 
 ## Reeds-Shepp paths

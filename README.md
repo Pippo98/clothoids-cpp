@@ -73,7 +73,7 @@ cmake --build build
 cmake --install build --prefix <prefix>
 ```
 
-[Building](docs/BUILDING.md) lists the options, the targets and how to run the tests.
+[Building](docs/building.md) lists the options, the targets and how to run the tests.
 
 ### Python
 
@@ -83,7 +83,7 @@ pip install git+https://github.com/Pippo98/clothoids-cpp.git
 
 ### MATLAB, C and Maple
 
-They are built from source, with one CMake option each: see [Language bindings](docs/BINDINGS.md).
+They are built from source, with one CMake option each: see [Language bindings](docs/bindings.md).
 
 ## Quick start
 
@@ -142,14 +142,14 @@ More programs are in [`examples/`](examples).
 
 | Document | Content |
 |----------|---------|
-| [User guide](docs/GUIDE.md) | headers, conventions, every topic of the C++ API, embedded use |
-| [Building](docs/BUILDING.md) | options, targets, install components, tests, API documentation, source layout |
-| [Language bindings](docs/BINDINGS.md) | Python, MATLAB and Octave, C, Maple |
-| [Performance](docs/PERFORMANCE.md) | benchmarks, fixed and dynamic lists, inline functions |
-| [Relation to the original library](docs/ORIGINAL_LIBRARY.md) | validation, migration table, defects fixed, known limits |
+| [User guide](docs/guide.md) | headers, conventions, every topic of the C++ API, embedded use |
+| [Building](docs/building.md) | options, targets, install components, tests, API documentation, source layout |
+| [Language bindings](docs/bindings.md) | Python, MATLAB and Octave, C, Maple |
+| [Performance](docs/performance.md) | benchmarks, fixed and dynamic lists, inline functions |
+| [Relation to the original library](docs/original_library.md) | validation, migration table, defects fixed, known limits |
 | [Changelog](CHANGELOG.md) | changes of each version |
 
-The public headers have Doxygen comments: [API documentation](docs/BUILDING.md#api-documentation) tells how to build the
+The public headers have Doxygen comments: [API documentation](docs/building.md#api-documentation) tells how to build the
 reference.
 
 ## Performance
@@ -166,13 +166,13 @@ Microseconds per operation, against the original library on the same inputs (App
 | Intersection of two lists of 199 segments | 142 | 28.9 | 4.9x |
 
 The original is faster in one case measured, intersecting the same two curves again, because it caches their bounding
-triangles. [Performance](docs/PERFORMANCE.md) has the full table and the method.
+triangles. [Performance](docs/performance.md) has the full table and the method.
 
 ## Relation to the original library
 
 The algorithms come from the original library and its papers. The tests compare the results with it on more than a
 thousand problems, and check them independently with quadrature, finite differences and brute force.
-[Relation to the original library](docs/ORIGINAL_LIBRARY.md) has the table for porting code, and the defects of the
+[Relation to the original library](docs/original_library.md) has the table for porting code, and the defects of the
 original found and fixed on the way.
 
 It covers the G2 part only, with a different API. Both projects name their library after clothoids, so be careful when

@@ -1,7 +1,7 @@
 # Language bindings
 
 The bindings are built on the same C++ code and keep its names. They are off by default: see the options in
-[Building](BUILDING.md#options).
+[Building](building.md#options).
 
 - [Python](#python)
 - [MATLAB and Octave](#matlab-and-octave)
@@ -60,7 +60,7 @@ NumPy is not needed; any sequence of numbers is accepted as input. A `Pose`,
 the offsets positive on the left and `_SAE` twins; the length of an offset
 curve is `offset_length(offset)`, since `length` is a property.
 `cmake --install` puts the module in `CLOTHOIDS_PYTHON_INSTALL_DIR` (install
-component `python`, see [Install components](BUILDING.md#install-components)).
+component `python`, see [Install components](building.md#install-components)).
 
 ## MATLAB and Octave
 

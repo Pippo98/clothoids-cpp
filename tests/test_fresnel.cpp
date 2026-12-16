@@ -95,7 +95,7 @@ namespace {
 
 TEST_CASE("generalized Fresnel moments against quadrature", "[fresnel]") {
   // For |a| >= 0.01 the moments come from a transformation to C(x), S(x) that is ill conditioned for small |a|
-  // (inherited from the original, see docs/ORIGINAL_LIBRARY.md): the bounds are the worst errors on this grid, moments
+  // (inherited from the original, see docs/original_library.md): the bounds are the worst errors on this grid, moments
   // k >= 3 are not checked there. The series used for |a| < 0.01 is accurate for every k.
   constexpr double large_a_tolerance[5] = { 2e-12, 1e-11, 5e-8, 0, 0 };
   for (const auto &row : reference::generalized_fresnel) {

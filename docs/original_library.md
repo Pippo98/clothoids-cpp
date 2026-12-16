@@ -76,7 +76,7 @@ solution, stationarity of the optimal splines.
 
 Not reimplemented (outside the G2 scope): line segments, circle arcs and
 biarcs as separate classes (they are built as clothoids with `dkappa = 0`,
-see the [guide](GUIDE.md#segments-circle-arcs-and-biarcs)) and polylines (lists of segments), triangle covers (`bbTriangle`, `bb_triangles`),
+see the [guide](guide.md#segments-circle-arcs-and-biarcs)) and polylines (lists of segments), triangle covers (`bbTriangle`, `bb_triangles`),
 `closest_point_by_sample`, `export_ruby` (its output is not Ruby), the
 Asymptote library, target P3 (`build_forward`, documented as unstable),
 `smooth_quasi_G2`,
@@ -159,7 +159,7 @@ Stubs, dead code and functions that do not do what they promise.
 | Where (original) | What |
 |------------------|------|
 | `ClothoidList_LBFGS.cc`, `build_G2_with_target` | The active branch (`#if 1`) ignores `target`, `w_min`, `w_max` and `theta`, sets all the offsets to zero and calls `build_G2`: a wrapper that does nothing of what it promises. The alternative branch is disabled. |
-| `ClothoidListG2.cc`, `objective`, `gradient`, `lagrangian_hessian` | Call `Utils::Error("target not supported")` for P1, P2, P3. P1 and P2 are separate solvers here; there is no NLP interface (the optimal targets are solved internally, see [Spline targets](GUIDE.md#spline-targets)). |
+| `ClothoidListG2.cc`, `objective`, `gradient`, `lagrangian_hessian` | Call `Utils::Error("target not supported")` for P1, P2, P3. P1 and P2 are separate solvers here; there is no NLP interface (the optimal targets are solved internally, see [Spline targets](guide.md#spline-targets)). |
 | `ClothoidList_ClothoidSplineG2.hxx`, `build(xvec, yvec, npts)`, `allocate` | Marked "vecchio da rimuovere" (old, to be removed). |
 | `ClothoidSplineG2.m`, target P3 / `build_forward` | Documented as "not recommended (it's unstable), used only for debugging". |
 | `ClothoidList.cc`, `smooth_quasi_G2` | Heuristic smoothing of a G1 spline, outside the G2 scope. |
