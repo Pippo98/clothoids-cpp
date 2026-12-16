@@ -30,7 +30,7 @@ minimum-version = "build-system.requires"
 cmake.version = ">=3.25"
 install.components = ["python"]
 wheel.packages = []
-sdist.exclude = ["reference", "build*", "external/Catch2", "tests/data"]
+sdist.exclude = ["reference", "build*", "external/Catch2", "external/doxygen-awesome-css", "tests/data"]
 
 [tool.scikit-build.cmake.define]
 CLOTHOIDS_BUILD_PYTHON = "ON"

@@ -9,6 +9,7 @@ on:
       - include/**
       - bindings/c/include/**
       - docs/**
+      - external/doxygen-awesome-css
       - README.md
       - CMakeLists.txt
       - .github/workflows/docs.yml
@@ -33,6 +34,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+      - name: Check out the theme
+        run: git submodule update --init --depth 1 external/doxygen-awesome-css
       - name: Install Doxygen
         run: |
           archive="$RUNNER_TEMP/doxygen.tar.gz"

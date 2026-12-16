@@ -1,7 +1,8 @@
 # Building
 
-Only CMake (>= 3.25) and a C++20 compiler are needed. The third-party code is two git submodules in `external/`, Catch2
-for the tests and pybind11 for the Python module: the library itself does not need them.
+Only CMake (>= 3.25) and a C++20 compiler are needed. The third-party code is git submodules in `external/`: Catch2
+for the tests, pybind11 for the Python module and the Doxygen Awesome theme for the API documentation. The library itself
+does not need them.
 
 - [From source](#from-source)
 - [As a subproject](#as-a-subproject)
@@ -119,7 +120,7 @@ bindings/matlab/     MEX files, MATLAB classes, example, MEX API emulation for t
 bindings/c/          C interface (libclothoids_c) and its dlopen test
 bindings/maple/      Maple package on the C interface, help pages, example, tests
 tools/reference_generator/  tools that need the original library
-external/            git submodules: Catch2, pybind11
+external/            git submodules: Catch2, pybind11, doxygen-awesome-css
 cmake/               install and package configuration
 docs/                guides, Doxygen configuration (CMakeLists.txt)
 .github/workflows/   CI, documentation on GitHub Pages

@@ -5,7 +5,8 @@ find_package(Doxygen REQUIRED)
 
 set(DOXYGEN_PROJECT_NAME "clothoids")
 set(DOXYGEN_PROJECT_NUMBER ${PROJECT_VERSION})
-set(DOXYGEN_PROJECT_BRIEF ${PROJECT_DESCRIPTION})
+# one line in the sidebar, or it covers the search box
+set(DOXYGEN_PROJECT_BRIEF "Clothoid curves, splines and paths")
 set(DOXYGEN_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set(DOXYGEN_USE_MDFILE_AS_MAINPAGE ${clothoids_SOURCE_DIR}/README.md)
 # anchors of the markdown headings as on GitHub, for the links of README.md
@@ -23,6 +24,34 @@ set(DOXYGEN_WARN_IF_UNDOCUMENTED YES)
 set(DOXYGEN_MACRO_EXPANSION YES)
 set(DOXYGEN_EXPAND_ONLY_PREDEF YES)
 set(DOXYGEN_PREDEFINED CLOTHOIDS_C_API=)
+
+# Doxygen Awesome theme (git submodule), light and dark: the default style of Doxygen without it.
+set(_awesome ${clothoids_SOURCE_DIR}/external/doxygen-awesome-css)
+if(EXISTS ${_awesome}/doxygen-awesome.css)
+  set(DOXYGEN_HTML_EXTRA_STYLESHEET
+    ${_awesome}/doxygen-awesome.css
+    ${_awesome}/doxygen-awesome-sidebar-only.css
+    ${_awesome}/doxygen-awesome-sidebar-only-darkmode-toggle.css)
+  set(DOXYGEN_HTML_EXTRA_FILES ${_awesome}/doxygen-awesome-darkmode-toggle.js)
+  # settings the theme requires
+  set(DOXYGEN_HTML_COLORSTYLE LIGHT)
+  set(DOXYGEN_DISABLE_INDEX NO)
+  set(DOXYGEN_FULL_SIDEBAR NO)
+  # the header of the installed Doxygen, with the button that switches between light and dark
+  execute_process(
+    COMMAND ${DOXYGEN_EXECUTABLE} -w html header.html footer.html style.css
+    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+    OUTPUT_QUIET
+    COMMAND_ERROR_IS_FATAL ANY)
+  file(READ ${CMAKE_CURRENT_BINARY_DIR}/header.html _header)
+  string(REPLACE "</head>" [[<script type="text/javascript" src="$relpath^doxygen-awesome-darkmode-toggle.js"></script>
+<script type="text/javascript">DoxygenAwesomeDarkModeToggle.init()</script>
+</head>]] _header "${_header}")
+  file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/header_awesome.html "${_header}")
+  set(DOXYGEN_HTML_HEADER ${CMAKE_CURRENT_BINARY_DIR}/header_awesome.html)
+else()
+  message(STATUS "clothoids: external/doxygen-awesome-css is not checked out, the documentation uses the default style")
+endif()
 
 # the headers in the order of the topics
 doxygen_add_docs(clothoids_docs

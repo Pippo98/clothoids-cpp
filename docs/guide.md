@@ -1,7 +1,7 @@
 # User guide
 
 The C++ API by topic. The first example is in the [README](../README.md#quick-start), complete programs are in
-[`examples/`](../examples), and every function is documented in its header.
+[`examples/`](https://github.com/Pippo98/clothoids-cpp/tree/main/examples), and every function is documented in its header.
 
 - [Headers](#headers)
 - [Conventions](#conventions)

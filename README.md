@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Pippo98/clothoids-cpp/actions/workflows/ci.yml/badge.svg)](https://github.com/Pippo98/clothoids-cpp/actions/workflows/ci.yml)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
-[![License](https://img.shields.io/badge/license-BSD--2--Clause-green)](LICENSE)
+[![License](https://img.shields.io/badge/license-BSD--2--Clause-green)](https://github.com/Pippo98/clothoids-cpp/blob/main/LICENSE)
 
 A small, fast C++20 library for clothoids (Euler spirals), the curves whose curvature varies linearly with the arc
 length: interpolation, splines, shortest paths and geometric queries, for roads, race tracks and vehicle paths. It has
@@ -136,7 +136,7 @@ p = path.closest_point(2.5, 0.5)
 print(p.s, p.distance)
 ```
 
-More programs are in [`examples/`](examples).
+More programs are in [`examples/`](https://github.com/Pippo98/clothoids-cpp/tree/main/examples).
 
 ## Documentation
 
@@ -200,5 +200,5 @@ tag, and read the [changelog](CHANGELOG.md) before updating.
 
 ## License
 
-BSD 2-Clause, see [LICENSE](LICENSE). The algorithms and their constants come from the original library by Enrico
+BSD 2-Clause, see [LICENSE](https://github.com/Pippo98/clothoids-cpp/blob/main/LICENSE). The algorithms and their constants come from the original library by Enrico
 Bertolazzi and Marco Frego.
