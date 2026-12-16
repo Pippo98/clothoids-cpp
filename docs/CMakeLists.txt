@@ -27,6 +27,12 @@ set(DOXYGEN_PREDEFINED CLOTHOIDS_C_API=)
 # the headers in the order of the topics
 doxygen_add_docs(clothoids_docs
   ${clothoids_SOURCE_DIR}/README.md
+  ${clothoids_SOURCE_DIR}/CHANGELOG.md
+  ${clothoids_SOURCE_DIR}/docs/GUIDE.md
+  ${clothoids_SOURCE_DIR}/docs/BUILDING.md
+  ${clothoids_SOURCE_DIR}/docs/BINDINGS.md
+  ${clothoids_SOURCE_DIR}/docs/PERFORMANCE.md
+  ${clothoids_SOURCE_DIR}/docs/ORIGINAL_LIBRARY.md
   ${clothoids_SOURCE_DIR}/include/clothoids/clothoids.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/config.hpp
   ${clothoids_SOURCE_DIR}/include/clothoids/fwd.hpp

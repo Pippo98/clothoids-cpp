@@ -1,5 +1,5 @@
 # Example of the Maple package, installed as a toolbox (see Clothoids.mpl and
-# the README). Without the toolbox, read the source and set the path of the C
+# docs/BINDINGS.md). Without the toolbox, read the source and set the path of the C
 # library built with -DCLOTHOIDS_BUILD_C_API=ON instead:
 #   read "Clothoids.mpl":
 #   Clothoids:-SetLibrary("build/bindings/c/libclothoids_c.so"):  # .dylib on macOS

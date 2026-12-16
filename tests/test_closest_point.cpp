@@ -229,7 +229,7 @@ TEST_CASE("closest point conventions", "[closest]") {
   const ClothoidCurve c({ 0, 0, 0, 0.1 }, 0.02, 10);
 
   SECTION("t is the signed distance from the offset curve") {
-    // the original library returned t = 0.409... here (see README.md, Fixed)
+    // the original library returned t = 0.409... here (see docs/ORIGINAL_LIBRARY.md, Fixed)
     const ClosestPoint r0 = c.closest_point(4, 3);
     const ClosestPoint r  = c.closest_point(4, 3, 0.5);
     CHECK(r.orthogonal);
