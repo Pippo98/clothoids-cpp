@@ -1,6 +1,6 @@
 # clothoids
 
-[![CI](https://github.com/Pippo98/cloth/actions/workflows/ci.yml/badge.svg)](https://github.com/Pippo98/cloth/actions/workflows/ci.yml)
+[![CI](https://github.com/Pippo98/clothoids-cpp/actions/workflows/ci.yml/badge.svg)](https://github.com/Pippo98/clothoids-cpp/actions/workflows/ci.yml)
 
 A small, fast C++20 library for G2 clothoid curves:
 
@@ -580,7 +580,7 @@ Precondition violations (e.g. an out of range segment index) are checked by
 ## Python
 
 ```sh
-pip install git+https://github.com/Pippo98/cloth.git
+pip install git+https://github.com/Pippo98/clothoids-cpp.git
 ```
 
 pip runs the same CMake build through

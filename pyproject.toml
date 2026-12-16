@@ -1,7 +1,7 @@
 # Python package: pip runs the CMake build through scikit-build-core and the
 # wheel contains only the extension module (CMake install component "python").
 #
-#   pip install git+https://github.com/Pippo98/cloth.git
+#   pip install git+https://github.com/Pippo98/clothoids-cpp.git
 
 [build-system]
 requires = ["scikit-build-core>=0.10", "pybind11>=3.0"]
@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Pippo98/cloth"
+Homepage = "https://github.com/Pippo98/clothoids-cpp"
 
 [tool.scikit-build]
 minimum-version = "build-system.requires"
