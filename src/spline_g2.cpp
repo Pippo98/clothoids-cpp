@@ -421,7 +421,7 @@ namespace clothoids {
             }
           }
         } while (alpha > opt.min_damping);
-        // TOFIX: as in the original, once alpha reaches min_damping the last trial step is taken even if it reduces
+        // As in the original, once alpha reaches min_damping the last trial step is taken even if it reduces
         // neither the residual nor the Newton correction.
 
         if (!trial_ok) {

@@ -146,8 +146,7 @@ More programs are in [`examples/`](examples).
 | [Building](docs/BUILDING.md) | options, targets, install components, tests, API documentation, source layout |
 | [Language bindings](docs/BINDINGS.md) | Python, MATLAB and Octave, C, Maple |
 | [Performance](docs/PERFORMANCE.md) | benchmarks, fixed and dynamic lists, inline functions |
-| [Relation to the original library](docs/ORIGINAL_LIBRARY.md) | validation, migration table, defects fixed |
-| [Open points](docs/TOFIX.md) | known limits, and differences from the original that are not bugs |
+| [Relation to the original library](docs/ORIGINAL_LIBRARY.md) | validation, migration table, defects fixed, known limits |
 | [Changelog](CHANGELOG.md) | changes of each version |
 
 The public headers have Doxygen comments: [API documentation](docs/BUILDING.md#api-documentation) tells how to build the

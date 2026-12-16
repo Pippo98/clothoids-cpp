@@ -121,7 +121,7 @@ bindings/maple/      Maple package on the C interface, help pages, example, test
 tools/reference_generator/  tools that need the original library
 external/            git submodules: Catch2, pybind11
 cmake/               install and package configuration
-docs/                guides, open points (TOFIX.md), Doxygen configuration (CMakeLists.txt)
+docs/                guides, Doxygen configuration (CMakeLists.txt)
 .github/workflows/   CI, documentation on GitHub Pages
 ```
 

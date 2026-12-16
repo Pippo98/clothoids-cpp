@@ -7,6 +7,8 @@ describes how the results are checked against it, how to port code from it, and 
 - [Validation](#validation)
 - [Migration from the original library](#migration-from-the-original-library)
 - [Fixed](#fixed)
+- [Known limits](#known-limits)
+- [Differences that are not bugs](#differences-that-are-not-bugs)
 
 ## Validation
 
@@ -88,9 +90,8 @@ The defects of the original library
 library handles them; the file names refer to the original repository. Every
 bug but row 22 was reproduced by running the original library (see
 `tools/reference_generator`); row 22 was found reading the MEX source (the
-MATLAB toolbox of the original was not built). What is still open here, and
-the differences from the original that are not bugs, are in
-[TOFIX.md](TOFIX.md).
+MATLAB toolbox of the original was not built). See also the
+[known limits](#known-limits) and the [differences that are not bugs](#differences-that-are-not-bugs).
 
 ### Bugs
 
@@ -198,3 +199,55 @@ Stubs, dead code and functions that do not do what they promise.
   spiral of 256 turns). Here the query halves the arc and skips the halves
   bounded away by nested osculating circles: about 2 µs at any number of turns,
   with nothing cached.
+
+## Known limits
+
+Behaviors of the original kept here.
+
+| Where (here) | What |
+|--------------|------|
+| `src/g2_hermite.cpp`, `TwoArc::solve` and `ThreeArc::newton` | The result of `Solve2x2::solve` is ignored (it is `false` when the Jacobian is singular and the right-hand side is not in its range: the pseudo-inverse step is taken anyway). The three-arc Newton step is not damped. Kept to reproduce the solutions of the original. |
+| `src/spline_g2.cpp`, `damped_newton` | Once the damping factor reaches `min_damping`, the last trial step is taken even if it reduces neither the residual nor the Newton correction. |
+| `src/fresnel.cpp`, `eval_xy_a_large` | Accuracy of the moments just above `|a| = 0.01`: absolute errors up to 1e-12 for `k = 0, 1`, 2e-8 for `k = 2`, 1e-4 for `k = 3` and 0.3 for `k = 4` (measured at `|b| = 40`). Positions use `k = 0` only; `k = 2` enters only Jacobians and the G1 derivatives (the spline gradients are accurate to about 1e-10 near this regime, which is why the optimizer accepts convergence at the noise floor). Moving the threshold of the series to `|a| < 1` for `N > 1` would fix it, at the cost of a slower Newton step. |
+| `src/dubins3p.cpp`, `search_ellipse` (`Dubins3p_ellipse.cc`, `build_ellipse` of the original) | The candidates of the ellipse construction miss the shortest path often: on 28 of the 60 golden problems the path is more than 1% longer than that of the pattern search (6.213 against 5.681). Ported as it is and documented as approximate; the default method is the pattern search. |
+
+## Differences that are not bugs
+
+- The optimal targets P4..P9 are solved with a different method (reduced
+  space projected BFGS instead of PIPAL on the full KKT system). For a
+  non-convex functional the two methods can stop at different local minima:
+  the tests require the same angles (to 1e-6) and a functional not larger than
+  the original one on every reference problem with a G2 reference solution.
+  The reduced method also escapes saddle points: on the symmetric problem
+  `(0,0) (2,3) (4,1) (6,4)` with target P9 a plain BFGS stops at a saddle
+  (reduced Hessian eigenvalue -0.079), as PIPAL would on the symmetric line.
+- The interior angles of the optimal targets are not bounded (the original
+  bounds them through PIPAL); the end angles are kept within 0.99π of the first
+  and last chord as in the original.
+- `build_from_curvature` (`ClothoidList::build(x0, y0, theta0, s, kappa)` in
+  the original) returns `Status::invalid_input` when the abscissae do not
+  increase; the original accepts decreasing ones (segments of negative length)
+  and skips, printing a message, those closer than 10 machine epsilons times
+  the total length.
+- `trim` of an open list clips the range to the list; the original wraps the
+  abscissae of every list by its length (`while (s > L) s -= L`) and, for
+  `s_begin > s_end`, returns the part across the end and the start even of an
+  open list.
+- `build_biarc_G1(x, y)` (`BiarcList::build_G1(n, x, y)`) takes the same
+  angle at both ends when the last point coincides with the first one: the
+  mean of the last and of the first chord, weighted as at the other points.
+  The original takes the direction of the first chord at the start and that
+  of the last chord at the end, so the closed curve has a corner there.
+- `build_polyline(x, y)` returns `Status::invalid_input` when two
+  consecutive points coincide; `PolyLine::build` makes a segment of length 0
+  with angle 0 there. Polylines have offset curves (with a gap at each corner);
+  `PolyLine::length_ISO` and `bbox_ISO` of the original raise "not available".
+- For P1 the returned `theta[0]` and `theta[n-1]` are exactly the assigned
+  values (the original may return them shifted by a multiple of 2π).
+- In the G2 spline Newton method (`damped_newton`) the iteration that finds the
+  residual below the tolerance takes the full Newton step without a line
+  search. The original runs the line search there too, and at round-off level
+  neither of its acceptance tests can hold: it backtracks down to
+  `min_damping` (up to 9 trial evaluations of the whole spline) and takes that
+  short step. The full step is taken only when the clothoids at the new angles
+  exist. The golden tests pass with their tolerances unchanged.

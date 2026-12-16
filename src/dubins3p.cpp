@@ -446,8 +446,8 @@ namespace clothoids {
 
     // Dubins3p::build_ellipse: the middle angles where the middle point is on the ellipse of the construction, for the
     // four pairs of turning circles at the ends.
-    // TOFIX: as in the original, the candidates often miss the shortest path (more than 1% longer on 28 of the 60
-    // golden problems, see docs/TOFIX.md).
+    // As in the original, the candidates often miss the shortest path (more than 1% longer on 28 of the 60
+    // golden problems, see docs/ORIGINAL_LIBRARY.md).
     bool search_ellipse(Problem &P, Pair &best) noexcept {
       best.len           = std::numeric_limits<real_type>::infinity();
       const real_type RR = 1 / P.k_max;

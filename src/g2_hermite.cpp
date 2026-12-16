@@ -69,7 +69,7 @@ namespace clothoids {
           if (!solver.factorize(J)) {
             break;
           }
-          // TOFIX: as in the original, the result of solve() (false when the system is singular and inconsistent) is
+          // As in the original, the result of solve() (false when the system is singular and inconsistent) is
           // not checked.
           static_cast<void>(solver.solve(F, d));
           const real_type lenF = std::hypot(F[0], F[1]);
@@ -538,7 +538,7 @@ namespace clothoids {
           if (converged || !solver.factorize(J)) {
             break;
           }
-          // TOFIX: as in the original, the result of solve() (false when the system is singular and inconsistent) is
+          // As in the original, the result of solve() (false when the system is singular and inconsistent) is
           // not checked and the Newton step is not damped.
           static_cast<void>(solver.solve(F, d));
           X[0] -= d[0];
